@@ -159,8 +159,11 @@ Remaining:
 - **Live tests, smallest amounts first, per chain:**
   - BTC send with change: confirm on mempool.space that the change went to a **new** address and the tx signals RBF.
   - BTC Max: confirm one output, no change, and a fee sized for one output.
-  - ETH on Base and USDC on Base.
-  - DOT on Asset Hub: keep-alive send, then send-all.
+  - ETH on Base and USDC on Base. Check the fee shown includes the L1 data fee (compare with the receipt's `l1Fee` on Basescan). ETH Max on Base: the tx goes through, and what's left is only unused max-fee headroom (WP8).
+  - ETH on Ethereum: a normal send confirms within a few blocks at the Recommended tier (WP8 base-fee fix).
+  - DOT on Asset Hub: keep-alive send, then send-all. Send-all on an account that also holds USDC keeps 0.01 DOT (WP8), and the amount shown matches what arrived.
+  - USDC on Asset Hub with less than fee + 0.01 DOT: "Not enough DOT for the network fee", Send disabled (WP8).
+  - A dApp `approve` (e.g. on a testnet dApp): the TO row shows the spender, not the token contract (WP8).
 - **Restore test:** BTC in Sparrow, ETH in MetaMask or Rabby, DOT in Nova. Each should show the same balances from the seed alone.
 
 ### WP7 — Combined portfolio view
@@ -184,6 +187,39 @@ The BTC review (WP4) found design-level problems, not just edge cases. ETH, Base
 - **Output:** fix what's wrong in the fork, and add each finding to the live tests in WP6.
 - Do this together with WP9's EVM and DOT parts: same files, same session.
 
+**Status (2026-10-30): done.** Unit-tested (fee tiers, DOT spendable/send-all/fee maths, DOT paths vs polkadot-js, decoder addresses; 62 pass) and checked in Firefox with the reset `abandon … about` wallet: Base activity loads; the Base fee includes the L1 data fee (cross-checked against Base's RPC and fee oracle); the Ethereum fee loads with no L1 part; DOT account 1 is the polkadot-js root address; DOT Max with 0 DOT shows amount 0, the fee and "Not enough DOT for the network fee"; a dApp `approve` shows its spender (declined, nothing sent). Live sends are WP6.
+
+EVM findings, fixed:
+- Base-fee tiers used BN.js `muln(1.25)`, which truncates fractions per 26-bit word: "×1.25" was ×1.216 at 1 gwei. Now integer percent.
+- Fees started from the latest block's base fee, not the next block's (already known from `eth_feeHistory`), so Economy had no headroom. Now the next block's.
+- Base L1 data fee: a failed oracle call counted as 0 (fee shown too low; Max then rejected). Now the L1 fee is 0 only when the oracle contract doesn't exist (non-OP-stack chain); on Base a failure blocks Send with "Couldn't estimate the network fee". A failed estimate on the send screen used to just grey out Send; it now says why.
+- A failed fee or gas lookup at "Confirm and send" (and in the dApp popup) left a spinner running forever (the dApp never got an answer). Now shows the error.
+- dApp `approve`: TO showed the token contract, never the spender. Now the spender, with "<site> asks you to let the address below (TO) spend N TOKEN".
+- Decoded addresses lost leading zero bytes (`0x00ab…` shown as `0xab…`). Padded.
+- A failed `decimals()` lookup fell back to 18: the dApp popup showed 100 USDC as 0.0000000001, and `wallet_watchAsset` could save a token with wrong decimals. Now raw base units of an "unknown" token, and watchAsset refuses.
+- Base activity was always empty: Etherscan's free API no longer serves Base ("Free API access is not supported for this chain"), and any API error looked like "no activity". Base now uses `base.blockscout.com` (Blockscout then sees your Base address, as eth.blockscout.com does for ETH), and errors show "Couldn't load activity". Other networks still on Etherscan's free API (BSC, Optimism, Arbitrum, Blast, …) now show that error instead of an empty list.
+
+EVM, checked and fine or decided:
+- ERC-20 sends encode `toBase(amount, decimals)` from the typed string (exact); Max = the exact base-unit balance. The verify screen shows the same value that's encoded.
+- Max ETH: amount = balance − (gas limit × max fee + L1 fee); the unused max-fee headroom stays behind (inherent to EIP-1559; cents at most).
+- Decided, no L1 buffer for Max on Base: the L1 fee is re-estimated at confirm, but if it rises before inclusion the node rejects the tx ("insufficient funds for l1Fee + l2Fee + value"). Nothing is lost; resend. OP's docs prescribe no buffer.
+- Known gap: no speed-up/cancel. A stuck tx stays "pending" in the activity list forever (a dropped one too); replace it from Rabby (custom nonce) on the same key. Fee tiers are a fixed max fee from the send screen; waiting long on the confirm screen during a fee spike can leave the tx pending until fees fall.
+- eth_sign is signed as personal_sign (prefixed), so a dApp can't get a raw-hash signature. Typed-data permits show token, spender and amount.
+
+DOT findings, fixed:
+- Asset (USDC) sends never checked DOT for the fee: with 0 DOT Send was enabled and failed with a raw `1010` error. Fees are withdrawn keeping the account alive, so now DOT ≥ fee + locks/ED is required ("Not enough DOT for the network fee").
+- Sends used `free`, which includes frozen DOT (staking/governance locks, on Asset Hub since the migration). Now the spendable balance (free − max(frozen − reserved, 0)); Max shows what `transferAll(to, false)` will actually move: it keeps locks, and keeps the 0.01 DOT ED when the account can't be reaped (e.g. it holds an asset). `libs/transferable.ts`.
+- Native DOT was recognised by name/symbol, so an asset named "Polkadot"/"DOT" got DOT's Max and fee handling. Now by type.
+- Failed balance or fee lookups left a spinner or a silently disabled Send; now an error. The asset minimum-balance warning named DOT's ED; it now names the asset's `minBalance`, and no longer subtracts the DOT fee in the asset's units.
+- Every Asset Hub asset without an account was queried again one by one (hundreds of RPC calls per load); now 0.
+
+DOT, checked and fine or decided:
+- Paths match polkadot-js/Nova: sr25519 from the mnemonic's mini-secret, account 1 = root `""`, account 2 = `//0` (unit test against `@polkadot/keyring`).
+- Fees: `paymentInfo(...).partialFee` of the real extrinsic, no fallback.
+- Normal sends are `transferKeepAlive` (can't reap); asset Max is `assets.transfer` of the whole balance (any dust goes to the recipient, not burned).
+- Over-strict, kept: sending any asset to an address with no DOT is refused, also for sufficient assets like USDC that could create the account.
+- Balances shown in the asset list are still `free` (locked DOT included); only send uses spendable.
+
 ### WP9 — Landmines: what can arrive at your addresses, and what the wallet then does
 Anyone can send any asset to your addresses. The danger isn't receiving it but what the wallet does next: **destroys or gives away value** (worst), **misleads** you (fake values, look-alike addresses), or **hides** it (recoverable elsewhere, least bad). Review per chain family, not per token: all ERC-20s on all ~60 EVM networks share one code path. Scope is the families you hold.
 - **BTC**
@@ -192,15 +228,16 @@ Anyone can send any asset to your addresses. The danger isn't receiving it but w
   - Dust sent to used addresses (to link them): the changeless search skips uneconomic coins, largest-first adds them last. Decide whether coins below a threshold are never auto-spent.
   - Unconfirmed incoming coins: whether they're spent before confirming (the sender can RBF them away).
 - **EVM (ETH, Base)**
-  - Spam and phishing tokens: unknown tokens are listed (at $0, via `getTokenInfo`), names can carry URLs. Check whether any can show a fake price, and whether they can be hidden.
-  - Address poisoning (zero-value or look-alike transfers in history): the "recently sent" list only records your own sends (good); check the activity list and address shortening don't invite copying a look-alike.
-  - Token quirks on send: no-return-value ERC-20s (USDT-style), fee-on-transfer and rebasing tokens, unusual or reverting `decimals()`; Max = exact balance.
-  - Same symbol on different chains or bridges (Base USDC vs bridged USDbC): check labels.
+  - Spam and phishing tokens: unknown tokens are listed (at $0, via `getTokenInfo`), names can carry URLs. **Decided (2026-10-30):** no fake prices: a priced token's name, symbol and price all come from CoinGecko by contract address, so a look-alike contract gets $0 and its own on-chain name. A token whose metadata lookup fails is not listed. Hiding tokens is not built (a later feature); spam stays visible at $0.
+  - Address poisoning: **checked (2026-10-30)**. "Recently sent" only records your own sends. Activity lists only transactions you're from/to (`txlist`), so third-party `transferFrom` spoofs don't appear; an outgoing token transfer shows the decoded recipient. Unsolicited 0-value transactions to you do appear as "Received 0 ETH" from their sender (seen on Base); never copy an address from activity. Shortening shows 4+6 hex characters.
+  - Token quirks on send: Max = exact balance (WP8). The wallet only encodes `transfer(to, amount)` and doesn't read a return value, so no-return tokens (USDT-style) send fine; a fee-on-transfer token delivers less than the amount shown; a rebasing balance can change between Max and inclusion (the tx then reverts, fee lost). Reverting `decimals()`: see WP8 (no longer falls back to 18).
+  - Same symbol on different chains or bridges: labels come from CoinGecko by contract, so bridged USDbC shows CoinGecko's own name for it, not "USDC". ❓ check once funded.
+  - Incoming ERC-20 transfers never appear in activity (only `txlist` is fetched); balances still show them. Least bad (hides).
   - Received NFTs and assets on unlisted EVM chains are invisible but sit on standard keys (`m/44'/60'`), so MetaMask or Rabby recovers them.
 - **DOT (Asset Hub)**
-  - Only USDC (1337), USDt (1984) and DED (30) are known; other assets and `foreignAssets` (bridged ETH etc.) are invisible but recoverable in Nova.
-  - Existential deposit and sufficiency: what Max DOT (`transferAll`, keep-alive off) does on an account that also holds assets; asset sends vs each asset's `minBalance`; receiving a non-sufficient asset needs DOT for its deposit.
-  - Fees are paid in DOT: with zero DOT but some USDC, sends fail. Check the error is clear.
+  - **Corrected (2026-10-30):** every `assets`-pallet asset you hold is listed, with its on-chain name and symbol; only USDC (1337), USDt (1984) and DED (30) get a price and icon. Assets are permissionless, so anyone can send a fake "USD Coin"; unknown ids now show as "#<id> <name>". `foreignAssets` (bridged ETH etc.) stay invisible, recoverable in Nova.
+  - Existential deposit and sufficiency: fixed in WP8 (Max on an account holding assets keeps 0.01 DOT and says so; the asset warning uses the asset's `minBalance`). Receiving a non-sufficient asset needs DOT for its deposit; the send screen refuses asset sends to an address without DOT.
+  - Fees are paid in DOT: fixed in WP8 ("Not enough DOT for the network fee").
 - **Not held, out of scope:** Solana, Kadena, Massa, Litecoin, Dogecoin and non-Asset-Hub Substrate chains each have their own code paths. Don't hold assets on them in this wallet.
 - **Output:** a fix or a documented decision per item, and live tests in WP6 for anything fixed.
 
