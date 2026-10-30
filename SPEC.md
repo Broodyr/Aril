@@ -152,19 +152,35 @@ Remaining:
 4. ❓ check: QR scanning for addresses. It's probably absent; add it later if wanted.
 
 ### WP6 — Verification (do not skip)
-- **Derivation fixtures** (unit tests in `packages/keyring`):
-  - BIP-84 official test vector (`abandon … about` → `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` at `m/84'/0'/0'/0/0`).
-  - Your real seed (local only, never committed): BTC Account 1 receive #0 = Trust address and its receive #1 = Sparrow `m/84'/0'/0'` receive #1; BTC Account 2 = SubWallet derived address; ETH #0 = Trust ETH address; DOT #0 = Nova/Talisman root address.
-- **Amounts:** the WP3 table tests.
-- **Live tests, smallest amounts first, per chain:**
-  - BTC send with change: confirm on mempool.space that the change went to a **new** address and the tx signals RBF.
-  - BTC Max: confirm one output, no change, and a fee sized for one output.
-  - ETH on Base and USDC on Base. Check the fee shown includes the L1 data fee (compare with the receipt's `l1Fee` on Basescan). ETH Max on Base: the tx goes through, and what's left is only unused max-fee headroom (WP8).
-  - ETH on Ethereum: a normal send confirms within a few blocks at the Recommended tier (WP8 base-fee fix).
-  - DOT on Asset Hub: keep-alive send, then send-all. Send-all on an account that also holds USDC keeps 0.01 DOT (WP8), and the amount shown matches what arrived.
-  - USDC on Asset Hub with less than fee + 0.01 DOT: "Not enough DOT for the network fee", Send disabled (WP8).
-  - A dApp `approve` (e.g. on a testnet dApp): the TO row shows the spender, not the token contract (WP8).
-- **Restore test:** BTC in Sparrow, ETH in MetaMask or Rabby, DOT in Nova. Each should show the same balances from the seed alone.
+**Status (2026-10-30):** the automated part is done. Your-seed check, live sends and the restore test are yours to run (they need your seed or funds); tick them below.
+
+**Automated (part of the normal test run):**
+- ✅ `packages/extension/src/providers/tests/wallet-fixtures.test.ts` (in the extension, not `packages/keyring`, because it uses the networks' own base paths and address display): for accounts 1–3, the fork's keyring derives the same BTC addresses (receive #0–2, change #0), ETH addresses and DOT addresses as independent code that shares nothing with Enkrypt's signers (@scure/bip32 + bitcoinjs-lib for BIP-84, @scure/bip32 + @ethereumjs/util for `m/44'/60'/0'/0/<i>`, `@polkadot/keyring` for `""`, `//0`, `//1`). For `abandon … about`: the BIP-84 vectors (receive #0 `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu`, receive #1, change #0) and MetaMask's first address `0x9858EfFD232B4033E47d90003D41EC34EcaEda94`. Base uses Ethereum's path and signer, so the Base address is the ETH address.
+- ✅ Already there: `providers/bitcoin/tests/bip84.derivation.test.ts` (keyring accounts, xpub, per-address signing), `providers/polkadot/tests/derivation.test.ts`, and the WP3 amount table in `libs/utils/number-formatter.test.ts` (0.1532, 0.15324567, 10.717232).
+
+**Your seed (local only, nothing is committed):**
+1. Copy `wallet-fixtures.example.json` to `wallet-fixtures.local.json` in the same folder (gitignored) and fill in what your other wallets show; leave unknown ones empty (their tests are skipped):
+   - `btcAccount1Receive0`: Trust Wallet's BTC address
+   - `btcAccount1Receive1`: Sparrow (P2WPKH, `m/84'/0'/0'`) receive #1
+   - `btcAccount2Receive0`: SubWallet's derived BTC address
+   - `eth0`: Trust Wallet's ETH address
+   - `dot0`: Nova or Talisman root address (Polkadot format, starts with 1)
+2. Run `pwsh packages/extension/src/providers/tests/check-wallet-fixtures.ps1` from the repo root. It reads the seed masked, keeps it only in that process's environment for the run, and prints only addresses.
+- [ ] All match, and the independent cross-check passes on your seed.
+
+**Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
+- [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
+- [ ] **BTC Max:** one output, no change; the fee rate on mempool.space equals the rate you picked (the fee was sized for one output, WP4-D).
+- [ ] **BTC restore in Sparrow** before relying on change: Sparrow with the seed (Native SegWit, `m/84'/0'/0'`) shows the same balance, including the change.
+- [ ] **ETH on Base, then USDC on Base:** the fee shown on the confirm screen is at least what Basescan reports (Transaction Fee, with the L1 fee rows under "More details"); the shown fee is a maximum, so it may be higher, but not lower.
+- [ ] **ETH Max on Base:** the tx goes through; what's left is only unused max-fee headroom (cents at most, WP8).
+- [ ] **ETH on Ethereum:** a normal send at Recommended confirms within a few blocks (WP8 base-fee fix).
+- [ ] **DOT on Asset Hub:** a keep-alive send, then a send-all. Subscan shows the amounts the wallet showed. Send-all from an account that also holds USDC keeps 0.01 DOT and says so (WP8).
+- [ ] **USDC on Asset Hub with less than fee + 0.01 DOT:** "Not enough DOT for the network fee", Send disabled (WP8).
+- [ ] **dApp `approve`** (a testnet dApp, or decline on mainnet): the TO row shows the spender, not the token contract (WP8).
+
+**Restore test:**
+- [ ] BTC in Sparrow (one wallet per account: `m/84'/0'/0'`, `m/84'/0'/1'`…), ETH and Base in MetaMask or Rabby, DOT in Nova. Each shows the same balances from the seed alone.
 
 ### WP7 — Combined portfolio view
 A home screen listing every non-zero balance across all pinned networks and all accounts, with a total.

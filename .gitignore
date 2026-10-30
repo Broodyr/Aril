@@ -119,3 +119,6 @@ dist
 
 # IDE
 .history
+
+# Fork (WP6): addresses of your real wallet, for the local seed check
+packages/extension/src/providers/tests/wallet-fixtures.local.json
