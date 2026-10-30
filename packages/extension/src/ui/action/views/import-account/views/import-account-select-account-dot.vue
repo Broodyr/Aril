@@ -94,7 +94,7 @@ const continueAction = () => {
       align-items: center;
       padding: 4px 4px 4px 8px;
       height: 24px;
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
       border-radius: 6px;
       text-decoration: none;
       font-style: normal;

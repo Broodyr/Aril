@@ -88,7 +88,7 @@ const goToRate = async () => {
 
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 0 40px 12px 0;
 

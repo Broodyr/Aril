@@ -36,7 +36,7 @@ defineProps({
   &__wrap {
     width: 18px;
     height: 18px;
-    background: @white;
+    background: @primaryBg;
     border: 2px solid @secondaryLabel;
     box-sizing: border-box;
     border-radius: 2px;
@@ -56,7 +56,7 @@ defineProps({
     &:checked {
       & + .base-checkbox__wrap {
         border: 0 none;
-        background-color: @white;
+        background-color: @primaryBg;
         svg {
           display: block;
         }

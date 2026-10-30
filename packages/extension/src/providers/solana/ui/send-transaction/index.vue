@@ -927,7 +927,7 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
     box-sizing: border-box;
     gap: 12px;
     z-index: 10;
-    background: @white;
+    background: @primaryBg;
 
     &-cancel {
       flex: 1;

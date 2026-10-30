@@ -350,7 +350,12 @@ onUnmounted(() => {
 .container {
   width: 100%;
   height: 600px;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 50%, @white 100%);
+  background: linear-gradient(
+    180deg,
+    @lightBg 0%,
+    @buttonBg 50%,
+    @primaryBg 100%
+  );
   box-shadow: none;
   margin: 0;
   padding-top: 0;

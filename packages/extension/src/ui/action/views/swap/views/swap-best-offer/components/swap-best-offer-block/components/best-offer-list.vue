@@ -42,7 +42,7 @@ const select = (trade: ProviderSwapResponse) => {
 @import '@action/styles/theme.less';
 
 .best-offer-list {
-  background: #ffffff;
+  background: @primaryBg;
   box-shadow:
     0px 0.5px 5px rgba(0, 0, 0, 0.039),
     0px 3.75px 11px rgba(0, 0, 0, 0.19);

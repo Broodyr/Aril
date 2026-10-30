@@ -146,7 +146,6 @@ const hasExtraWord = computed(() => {
           font-size: 16px;
           line-height: 24px;
           color: @primaryLabel;
-          color: black;
           margin-bottom: 6px;
         }
 
@@ -155,7 +154,7 @@ const hasExtraWord = computed(() => {
           font-weight: 400;
           font-size: 18px;
           line-height: 24px;
-          color: black;
+          color: @primaryLabel;
           background: @lightBg;
           border: 1px solid rgba(95, 99, 104, 0.1);
           box-sizing: border-box;

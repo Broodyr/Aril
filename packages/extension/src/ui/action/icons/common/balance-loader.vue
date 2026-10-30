@@ -36,7 +36,7 @@
       <rect
         width="100"
         height="18"
-        fill="#000000"
+        fill="currentColor"
         stroke="none"
         fill-opacity="1"
         opacity="0.05"

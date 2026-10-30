@@ -35,14 +35,12 @@ const openLink = () => {
     position: relative;
     box-sizing: border-box;
     width: 100%;
-    background: @buttonBg;
-    border-radius: 12px;
     text-decoration: none;
     box-shadow:
       0px 0px 1px rgba(0, 0, 0, 0.039),
       0px 0.5px 1.5px rgba(0, 0, 0, 0.19);
     border-radius: 12px;
-    background: @white;
+    background: @buttonBg;
     transition: background 300ms ease-in-out;
     display: block;
 

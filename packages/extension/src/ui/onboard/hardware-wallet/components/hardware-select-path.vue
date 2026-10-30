@@ -60,7 +60,7 @@ const selectPath = (path: PathType) => {
 
 .hardware-select-patch {
   height: 40px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 0 16px 0;
   box-sizing: border-box;
   border: 1px solid @gray02;
@@ -130,7 +130,7 @@ const selectPath = (path: PathType) => {
     height: auto;
     right: 0;
     top: 36px;
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 0.5px 5px rgba(0, 0, 0, 0.039),
       0px 3.75px 11px rgba(0, 0, 0, 0.19);

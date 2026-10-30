@@ -16,9 +16,7 @@
         type="text"
         :readonly="disableDirectInput"
         placeholder="address"
-        :style="{
-          color: !network.isAddress(solAddress) ? 'red' : 'black',
-        }"
+        :class="{ invalid: isInvalid }"
         @focus="changeFocus"
         @blur="changeFocus"
       />
@@ -67,6 +65,20 @@ const solAddress = computed(() => {
   else return props.value;
 });
 
+const isValidAddress = computed(() => {
+  if (!props.value) return false;
+  try {
+    return props.network.isAddress(solAddress.value);
+  } catch {
+    return false;
+  }
+});
+
+const isInvalid = computed(() => {
+  if (!props.value) return false;
+  return !isValidAddress.value;
+});
+
 const address = computed({
   get: () => {
     if (isFocus.value) return solAddress.value;
@@ -87,7 +99,7 @@ const changeFocus = (val: FocusEvent) => {
 
 .send-address-input {
   height: 60px;
-  background: @white;
+  background: @primaryBg;
   margin: 8px 24px;
   box-sizing: border-box;
   border: 1.5px solid rgba(98, 126, 234, 0.15);
@@ -158,10 +170,10 @@ const changeFocus = (val: FocusEvent) => {
       line-height: 22px;
       letter-spacing: 0.1px;
       color: @primaryLabel;
+      background: transparent;
       border: 0 none;
       outline: none;
       padding: 0;
-      background: transparent;
       text-overflow: ellipsis;
 
       &::placeholder {
@@ -172,6 +184,20 @@ const changeFocus = (val: FocusEvent) => {
       &:disabled {
         cursor: pointer;
         opacity: 1;
+      }
+
+      caret-color: @primary;
+
+      &.invalid {
+        color: @error;
+      }
+
+      &:-webkit-autofill,
+      &:-webkit-autofill:hover,
+      &:-webkit-autofill:focus {
+        -webkit-text-fill-color: @primaryLabel;
+        box-shadow: 0 0 0px 1000px transparent inset;
+        transition: background-color 9999s ease-out 0s;
       }
     }
   }

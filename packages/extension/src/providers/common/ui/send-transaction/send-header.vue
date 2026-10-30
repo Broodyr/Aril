@@ -147,7 +147,8 @@ const toggleType = (isTokenSend: boolean) => {
     position: absolute;
     width: 200px;
     padding: 6px;
-    background: @white;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
       0px 4px 16px rgba(0, 0, 0, 0.12),
       0px 1px 4px rgba(0, 0, 0, 0.08);

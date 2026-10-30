@@ -62,7 +62,7 @@ defineProps({
   &__inner-header {
     width: 100%;
     height: 56px;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 14px 56px 14px 56px;
 

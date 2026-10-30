@@ -52,6 +52,8 @@ const handleImageError = () => {
 </script>
 
 <style lang="less">
+@import '@action/styles/theme.less';
+
 .news_network {
   display: flex;
   align-items: center;
@@ -60,7 +62,7 @@ const handleImageError = () => {
   &__icon {
     width: 24px;
     height: 24px;
-    background-color: white;
+    background-color: transparent;
     border-radius: 50%;
     box-shadow: inset 0px 0px 1px rgba(0, 0, 0, 0.16);
     margin-right: 8px;
@@ -68,6 +70,7 @@ const handleImageError = () => {
 
   p {
     margin: 0;
+    color: @primaryLabel;
   }
 }
 </style>

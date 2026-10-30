@@ -1,6 +1,6 @@
 <template>
   <svg
-    fill="#000000"
+    fill="currentColor"
     width="30px"
     height="30px"
     viewBox="-3.5 0 32 32"

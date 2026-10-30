@@ -46,7 +46,7 @@ defineProps({
   left: 0;
   top: 0;
   z-index: 5;
-  background-color: @white;
+  background-color: @primaryBg;
 
   p {
     font-style: normal;

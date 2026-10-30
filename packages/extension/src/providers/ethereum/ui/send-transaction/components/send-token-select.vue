@@ -47,7 +47,7 @@ const balance = computed(() =>
 
 .send-token-select {
   height: 60px;
-  background: @white;
+  background: @primaryBg;
   margin: 0 24px 8px 24px;
   box-sizing: border-box;
   border: 1.5px solid rgba(98, 126, 234, 0.15);

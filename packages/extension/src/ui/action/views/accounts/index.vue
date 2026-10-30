@@ -298,6 +298,7 @@ const displayInactive = computed(() => {
     left: 0;
     top: 0;
     z-index: 106;
+    background: @overlayBg;
   }
 
   &__wrap {
@@ -307,10 +308,10 @@ const displayInactive = computed(() => {
     max-height: 530px;
     left: 348px;
     top: 50px;
-    background: #ffffff;
+    background: @primaryBg;
     box-shadow:
-      0px 3px 6px rgba(0, 0, 0, 0.039),
-      0px 7px 24px rgba(0, 0, 0, 0.19);
+      0px 3px 6px @shadowColor,
+      0px 7px 24px @shadowColor;
     border-radius: 12px;
     z-index: 107;
     overflow: hidden;
@@ -363,7 +364,7 @@ const displayInactive = computed(() => {
     left: 0px;
     bottom: 0px;
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 0px 6px rgba(0, 0, 0, 0.05),
       0px 0px 1px rgba(0, 0, 0, 0.25);

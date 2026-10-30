@@ -77,7 +77,7 @@ defineProps({
 
   &__wrap {
     height: 56px;
-    background: #ffffff;
+    background: @primaryBg;
     box-sizing: border-box;
     border-radius: 8px;
     padding: 6px 8px;

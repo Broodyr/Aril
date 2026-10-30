@@ -46,12 +46,7 @@ import { Vue3Lottie } from 'vue3-lottie';
   }
 
   &__overlay {
-    background: radial-gradient(
-        100% 50% at 100% 50%,
-        rgba(250, 250, 250, 0.92) 0%,
-        rgba(250, 250, 250, 0.98) 100%
-      )
-      @primary;
+    background: @defaultGradient;
     box-shadow:
       0px 3px 6px rgba(0, 0, 0, 0.039),
       0px 7px 24px rgba(0, 0, 0, 0.19);

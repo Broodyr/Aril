@@ -101,6 +101,10 @@ const connectAction = () => {
   width: 100%;
   position: relative;
 
+  > svg {
+    color: @secondaryLabel;
+  }
+
   &.process {
     height: 348px;
     overflow: hidden;

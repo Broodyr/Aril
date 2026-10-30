@@ -69,7 +69,8 @@ const route = useRoute();
   width: 460px;
   height: 56px;
   bottom: 0;
-  background: rgba(255, 255, 255, 0.8);
+  background: @primaryBg;
+  background: color-mix(in srgb, @primaryBg 82%, transparent);
   backdrop-filter: blur(50px);
   -webkit-backdrop-filter: blur(50px);
   box-shadow:
@@ -90,7 +91,7 @@ const route = useRoute();
     line-height: 16px;
     text-align: center;
     letter-spacing: 0.5px;
-    color: @primaryLabel;
+    color: @secondaryLabel;
     opacity: 1;
     transition: opacity 300ms ease-in-out;
 
@@ -104,6 +105,8 @@ const route = useRoute();
   }
 
   .router-link-active {
+    color: @primaryLabel;
+
     &:hover {
       opacity: 1 !important;
     }

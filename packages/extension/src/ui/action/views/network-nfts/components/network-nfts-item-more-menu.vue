@@ -79,7 +79,7 @@ const hideClicked = (isHide: boolean) => {
     width: 220px;
     top: 36px;
     right: -8px;
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 0.5px 5px rgba(0, 0, 0, 0.039),
       0px 3.75px 11px rgba(0, 0, 0, 0.19);
@@ -102,7 +102,7 @@ const hideClicked = (isHide: boolean) => {
       border-radius: 10px;
 
       &:hover {
-        background: rgba(0, 0, 0, 0.04);
+        background: @black004;
       }
 
       svg {

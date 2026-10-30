@@ -116,6 +116,7 @@ const finishAction = () => {
       a {
         display: block;
         margin-right: 24px;
+        color: @primaryLabel;
       }
     }
   }

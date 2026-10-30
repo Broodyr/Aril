@@ -40,7 +40,7 @@ defineProps({
 
 .settings-switch {
   height: 48px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 32px;
   box-sizing: border-box;
   box-sizing: border-box;

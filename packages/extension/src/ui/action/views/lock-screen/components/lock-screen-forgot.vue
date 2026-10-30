@@ -76,7 +76,7 @@ const resetAction = async () => {
 <style lang="less">
 @import '@action/styles/theme.less';
 .lock-screen-forgot {
-  background: @white;
+  background: @primaryBg;
   box-shadow: 0px 2px 16px rgba(0, 0, 0, 0.1);
   border-radius: 12px;
   width: 360px;

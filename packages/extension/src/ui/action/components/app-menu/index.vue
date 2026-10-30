@@ -31,6 +31,15 @@
           <expand-menu :is-expanded="isExpanded" />
         </button>
         <button
+          class="app__menu-link"
+          @click="toggleTheme"
+          aria-label="Toggle Dark Mode"
+        >
+          <tooltip :text="themeTooltip">
+            <theme-toggle :is-dark="isDark" />
+          </tooltip>
+        </button>
+        <button
           ref="toggle"
           class="app__menu-link"
           @click="toggleMoreMenu"
@@ -217,6 +226,8 @@ import SearchIcon from '@action/icons/common/search.vue';
 import { useMenuStore } from '@action/store/menu-store';
 import SolanaStakingBanner from './components/solana-staking-banner.vue';
 import BannersState from '@/libs/banners-state';
+import ThemeToggle from '@action/icons/actions/theme-toggle.vue';
+import { useThemeStore } from '@action/store/theme-store';
 
 const appMenuRef = ref(null);
 
@@ -289,6 +300,16 @@ const { isExpanded } = storeToRefs(menuStore);
 const setExpanded = (value: boolean) => {
   menuStore.setIsExpanded(value);
 };
+
+/** -------------------
+ * Theme
+ -------------------*/
+const themeStore = useThemeStore();
+const { isDark } = storeToRefs(themeStore);
+const toggleTheme = () => themeStore.toggle();
+const themeTooltip = computed(() =>
+  isDark.value ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+);
 
 /** -------------------
  * Updates
@@ -543,7 +564,7 @@ const updateGradient = (newGradient: string) => {
   //hack may be there is a better way. less.modifyVars doesnt work
   if (appMenuRef.value)
     (appMenuRef.value as HTMLElement).style.background =
-      `radial-gradient(137.35% 97% at 100% 50%, rgba(250, 250, 250, 0.94) 0%, rgba(250, 250, 250, 0.96) 28.91%, rgba(250, 250, 250, 0.98) 100%), linear-gradient(180deg, ${newGradient} 80%, #684CFF 100%)`;
+      `var(--enkrypt-radialBg), linear-gradient(180deg, ${newGradient} 80%, #684CFF 100%)`;
 };
 
 /** ------------------
@@ -672,7 +693,7 @@ const closeSolanaStakingBanner = () => {
   &-dropdown {
     padding: 8px;
     width: 172px;
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 0.5px 5px rgba(0, 0, 0, 0.039),
       0px 3.75px 11px rgba(0, 0, 0, 0.19);
@@ -709,7 +730,7 @@ const closeSolanaStakingBanner = () => {
 
       &:hover,
       &.active {
-        background: rgba(0, 0, 0, 0.04);
+        background: @black004;
       }
 
       svg {
@@ -773,7 +794,7 @@ const closeSolanaStakingBanner = () => {
       }
 
       &::-webkit-scrollbar-thumb {
-        background: rgba(0, 0, 0, 0.36);
+        background: @scrollbarThumb;
         border-radius: 20px;
       }
 
@@ -816,7 +837,7 @@ const closeSolanaStakingBanner = () => {
   }
 
   .has-bg {
-    background-color: rgba(247, 239, 244, 1);
+    background-color: @lightBg;
     box-shadow: inset 0px 1px 2px rgba(0, 0, 0, 0.25);
     backdrop-filter: blur(40px);
   }

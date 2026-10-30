@@ -23,7 +23,7 @@ defineEmits<{
   &__header {
     width: 100%;
     height: 68px;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 24px 72px 12px 32px;
     margin-bottom: 8px;

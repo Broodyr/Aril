@@ -382,7 +382,7 @@ const isHasScroll = () => {
   }
 
   &__info {
-    background: @white;
+    background: @primaryBg;
     border: 1.5px solid rgba(0, 0, 0, 0.06);
     box-sizing: border-box;
     border-radius: 16px;
@@ -424,7 +424,7 @@ const isHasScroll = () => {
 
     &.popup {
       padding: 24px 0;
-      background: @white;
+      background: @primaryBg;
       box-shadow: none !important;
       border-top: 1px solid rgba(0, 0, 0, 0.05);
     }

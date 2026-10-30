@@ -17,6 +17,8 @@ body {
   margin: 0;
   overflow: hidden;
   font-family: 'Roboto', sans-serif;
+  background: @actionBg;
+  color: @primaryLabel;
 }
 .provider-pages {
   &__container {
@@ -33,7 +35,7 @@ body {
     max-height: 600px;
     width: 100%;
     height: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     position: relative;
     overflow: hidden;

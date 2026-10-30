@@ -11,7 +11,7 @@
       rx="35"
       ry="35"
       fill="none"
-      stroke="#5f6368"
+      stroke="var(--enkrypt-secondaryLabel)"
       stroke-width="2"
       stroke-linecap="round"
       stroke-linejoin="round"
@@ -71,14 +71,14 @@ svg {
 }
 @keyframes a0_s_2 {
   0% {
-    stroke: #5f6368;
+    stroke: var(--enkrypt-secondaryLabel);
   }
   16.6667% {
-    stroke: #5f6368;
+    stroke: var(--enkrypt-secondaryLabel);
     animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
   }
   100% {
-    stroke: #5f6368;
+    stroke: var(--enkrypt-secondaryLabel);
   }
 }
 @keyframes a0_da {

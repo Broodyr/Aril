@@ -62,7 +62,7 @@ defineProps({
 
 .send-nft-select {
   height: 60px;
-  background: @white;
+  background: @primaryBg;
   margin: 0 24px 0 24px;
   box-sizing: border-box;
   border: 1.5px solid rgba(0, 0, 0, 0.08);

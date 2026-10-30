@@ -314,14 +314,14 @@ onMounted(() => {
     margin: 4px 16px;
     border-radius: 12px;
     transition: all 0.2s ease-in-out;
-    background: @white;
+    background: @primaryBg;
     border: 1px solid rgba(0, 0, 0, 0.04);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
     animation: fadeInUp 0.3s ease-out;
     animation-fill-mode: backwards;
 
     &:hover {
-      background: @white;
+      background: @primaryBg;
       border-color: rgba(98, 126, 234, 0.2);
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
       transform: translateY(-1px);

@@ -47,7 +47,8 @@ const openStakingLink = async () => {
   height: 128px;
   left: 8px;
   bottom: 8px;
-  background: #ffffff;
+  background: @primaryBg;
+  color: @primaryLabel;
   box-shadow:
     0px 8px 16px -6px rgba(0, 0, 0, 0.12),
     0px 6px 8px -6px rgba(0, 0, 0, 0.12);

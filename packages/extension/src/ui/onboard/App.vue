@@ -82,6 +82,8 @@ body {
   font-size: 0;
   font-family: 'Roboto', sans-serif;
   overflow-y: auto;
+  background: @actionBg;
+  color: @primaryLabel;
 }
 
 .onboard {
@@ -99,6 +101,7 @@ body {
     cursor: pointer;
     padding: 8px;
     transition: background 300ms ease-in-out;
+    color: @primaryLabel;
 
     &:hover {
       background: @black007;
@@ -120,7 +123,7 @@ body {
   &__wrap {
     width: 460px;
     height: 650px;
-    background: @white;
+    background: @primaryBg;
     box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);
     border-radius: 12px;
     padding: 56px;
@@ -160,7 +163,8 @@ body {
       font-weight: 500;
       font-size: 16px;
       line-height: 24px;
-      color: @primaryLabel;
+      color: @black;
+      opacity: 0.9;
       margin: 0;
     }
 
@@ -169,7 +173,8 @@ body {
       font-weight: 400;
       font-size: 16px;
       line-height: 24px;
-      color: @black07;
+      color: @black;
+      opacity: 0.7;
       margin: 0;
     }
   }

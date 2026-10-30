@@ -290,7 +290,7 @@ onUnmounted(() => {
 
 .app-menu-network-tag {
   background: rgba(0, 122, 255, 1);
-  color: #fff !important;
+  color: @white !important;
   border: 1px solid @white;
   position: absolute;
   left: 21px;
@@ -379,7 +379,7 @@ onUnmounted(() => {
         &__visible {
           transition: opacity 300ms ease-in;
           svg path {
-            fill: #5f6368;
+            fill: @secondaryLabel;
             fill-opacity: 0.4;
           }
           opacity: 1 !important;
@@ -427,7 +427,7 @@ onUnmounted(() => {
     }
 
     &.active {
-      background: @white;
+      background: @primaryBg;
       box-shadow: 0px 1px 3px 0px rgba(0, 0, 0, 0.16);
       position: -webkit-sticky;
       position: sticky;
@@ -437,7 +437,7 @@ onUnmounted(() => {
         font-weight: 500;
       }
       &:hover {
-        background: @white;
+        background: @primaryBg;
       }
 
       .app-menu__button-network__block__pin {

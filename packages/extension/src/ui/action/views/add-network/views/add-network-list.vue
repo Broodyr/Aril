@@ -251,7 +251,7 @@ const isHasScroll = () => {
 
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 24px 72px 12px 32px;
     position: relative;
@@ -323,7 +323,7 @@ const isHasScroll = () => {
     padding: 16px 0;
     line-height: 140%;
     text-align: center;
-    color: rgba(0, 0, 0, 0.38);
+    color: @tertiaryLabel;
     span {
       display: flex;
       justify-content: center;

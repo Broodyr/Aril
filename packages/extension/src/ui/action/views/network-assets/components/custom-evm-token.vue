@@ -12,7 +12,7 @@
           <p>Contract address:</p>
           <input
             v-model="contractAddress"
-            :class="{ invalid: !isValidAddress }"
+            :class="{ invalid: isInvalid }"
             type="text"
             placeholder="0x... address"
             @focus="changeFocus"
@@ -136,6 +136,10 @@ const isValidAddress = computed(() => {
   }
 
   return false;
+});
+
+const isInvalid = computed(() => {
+  return !!contractAddress.value && !isValidAddress.value;
 });
 
 watch([contractAddress, props], async () => {
@@ -290,7 +294,12 @@ const addToken = async () => {
   box-sizing: border-box;
   position: relative;
   border-radius: 12px;
-  background-color: white;
+  background-color: @primaryBg;
+  border: 1px solid @gray02;
+  box-shadow:
+    0px 8px 18px @shadowColor,
+    0px 18px 44px @shadowColor;
+  color: @primaryLabel;
 
   &__header {
     position: relative;
@@ -325,7 +334,7 @@ const addToken = async () => {
 
   &__contract-input {
     height: 64px;
-    background: #ffffff;
+    background: @primaryBg;
     margin: 12px 32px 8px 32px;
     box-sizing: border-box;
     border: 1px solid @gray02;
@@ -367,9 +376,23 @@ const addToken = async () => {
         line-height: 24px;
         letter-spacing: 0.25px;
         color: @primaryLabel;
+        background: transparent;
         border: 0 none;
         outline: none;
         padding: 0;
+        caret-color: @primary;
+
+        &::placeholder {
+          color: @tertiaryLabel;
+        }
+
+        &:-webkit-autofill,
+        &:-webkit-autofill:hover,
+        &:-webkit-autofill:focus {
+          -webkit-text-fill-color: @primaryLabel;
+          box-shadow: 0 0 0px 1000px transparent inset;
+          transition: background-color 9999s ease-out 0s;
+        }
       }
 
       .invalid {
@@ -380,7 +403,7 @@ const addToken = async () => {
 
   &__token-info {
     height: 64px;
-    background: #ffffff;
+    background: @primaryBg;
     margin: 0 32px 8px 32px;
     box-sizing: border-box;
     border: 1px solid @gray02;

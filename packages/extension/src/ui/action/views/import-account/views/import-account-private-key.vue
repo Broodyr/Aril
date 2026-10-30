@@ -163,7 +163,7 @@ const importAction = async () => {
   &__input {
     width: 100%;
     height: auto;
-    background: @white;
+    background: @primaryBg;
     font-family: 'Roboto';
     box-sizing: border-box;
     border-radius: 10px;

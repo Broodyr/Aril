@@ -123,12 +123,7 @@ const closeLockedAction = () => {
     left: 0;
     top: 0;
     z-index: 999;
-    background: radial-gradient(
-        100% 50% at 100% 50%,
-        rgba(250, 250, 250, 0.92) 0%,
-        rgba(250, 250, 250, 0.98) 100%
-      )
-      @primary;
+    background: @defaultGradient;
     display: flex;
     flex-direction: row;
     align-items: center;

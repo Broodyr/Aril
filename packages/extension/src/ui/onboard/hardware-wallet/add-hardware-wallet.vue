@@ -75,6 +75,10 @@ hwWallet
 .add-hardware-wallet {
   width: 100%;
 
+  > svg {
+    color: @secondaryLabel;
+  }
+
   h3 {
     font-style: normal;
     font-weight: 700;
@@ -97,7 +101,7 @@ hwWallet
   &__button {
     width: 100%;
     height: 64px;
-    border: 1px solid rgba(95, 99, 104, 0.2);
+    border: 1px solid @gray02;
     border-radius: 10px;
     display: flex;
     justify-content: space-between;
@@ -109,6 +113,11 @@ hwWallet
     cursor: pointer;
     margin: 0 0 12px 0;
     transition: background 300ms ease-in-out;
+    color: @primaryLabel;
+
+    svg:last-child {
+      color: @secondaryLabel;
+    }
 
     &:hover {
       background: @black004;

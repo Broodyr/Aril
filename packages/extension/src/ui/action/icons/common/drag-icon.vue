@@ -4,7 +4,7 @@
     width="24"
     height="24"
     viewBox="0 -960 960 960"
-    fill="black"
+    fill="currentColor"
     fill-opacity="0.38"
   >
     <path

@@ -128,7 +128,7 @@ const toggleForgot = () => {
   position: relative;
   width: 100%;
   height: 100%;
-  background: @white;
+  background: @primaryBg;
 
   &__content {
     display: flex;
@@ -203,7 +203,7 @@ const toggleForgot = () => {
 
   .common-popup {
     padding: 0 !important;
-    background: @white !important;
+    background: @primaryBg !important;
 
     &__header {
       padding: 16px 20px !important;
@@ -244,7 +244,7 @@ const toggleForgot = () => {
 
   .lock-screen-password-input {
     padding: 0 !important;
-    background: @white;
+    background: @primaryBg;
     border: 1px solid @gray01;
     border-radius: 12px;
     transition: all 0.2s ease;

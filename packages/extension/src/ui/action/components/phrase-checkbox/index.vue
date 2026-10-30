@@ -38,7 +38,7 @@ const checked = computed<boolean>({
   &__wrap {
     width: 110px;
     height: 40px;
-    background: @white;
+    background: @primaryBg;
     border: 1px solid rgba(95, 99, 104, 0.2);
     box-sizing: border-box;
     border-radius: 10px;

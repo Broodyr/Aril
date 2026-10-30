@@ -16,7 +16,7 @@
             <p>Contract address:</p>
             <input
               v-model="contractAddress"
-              :class="{ invalid: !isValidAddress }"
+              :class="{ invalid: isInvalid }"
               type="text"
               placeholder="Enter Massa contract address"
               @focus="changeFocus"
@@ -141,6 +141,10 @@ const isValidAddress = computed(() => {
     );
   }
   return false;
+});
+
+const isInvalid = computed(() => {
+  return !!contractAddress.value && !isValidAddress.value;
 });
 
 const close = () => {
@@ -272,7 +276,7 @@ watch(contractAddress, () => {
 }
 
 .add-custom-token {
-  background: @white;
+  background: @primaryBg;
   border-radius: 12px;
   width: 380px;
   max-width: 90vw;
@@ -333,6 +337,21 @@ watch(contractAddress, () => {
         border-radius: 8px;
         font-size: 14px;
         outline: none;
+        background: transparent;
+        color: @primaryLabel;
+        caret-color: @primary;
+
+        &::placeholder {
+          color: @tertiaryLabel;
+        }
+
+        &:-webkit-autofill,
+        &:-webkit-autofill:hover,
+        &:-webkit-autofill:focus {
+          -webkit-text-fill-color: @primaryLabel;
+          box-shadow: 0 0 0px 1000px transparent inset;
+          transition: background-color 9999s ease-out 0s;
+        }
 
         &.invalid {
           border-color: @error;
@@ -452,7 +471,7 @@ watch(contractAddress, () => {
     flex-shrink: 0;
     width: 100%;
     box-sizing: border-box;
-    background: @white;
+    background: @primaryBg;
     border-top: 1px solid @gray02;
     min-height: 70px;
 
@@ -474,7 +493,7 @@ watch(contractAddress, () => {
         transition: background 0.2s ease;
 
         &:hover:not(:disabled) {
-          background: darken(@primary, 10%);
+          background: @primaryDark;
         }
 
         &:disabled {

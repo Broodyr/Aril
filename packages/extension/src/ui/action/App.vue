@@ -538,6 +538,8 @@ body {
   padding: 0;
   overflow: hidden;
   font-family: 'Roboto', sans-serif;
+  background: @actionBg;
+  color: @primaryLabel;
 }
 
 .collapsed {
@@ -575,12 +577,7 @@ body {
     align-items: center;
     justify-content: center;
     position: relative;
-    background: radial-gradient(
-        100% 50% at 100% 50%,
-        rgba(250, 250, 250, 0.92) 0%,
-        rgba(250, 250, 250, 0.98) 100%
-      )
-      @primary;
+    background: @defaultGradient;
 
     svg {
       width: 132px;

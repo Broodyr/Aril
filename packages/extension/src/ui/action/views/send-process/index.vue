@@ -137,7 +137,7 @@ const model = defineModel<boolean>();
 
   &__wrap {
     position: relative;
-    background: @white;
+    background: @primaryBg;
     width: 320px;
     box-shadow:
       0 12px 40px rgba(0, 0, 0, 0.2),

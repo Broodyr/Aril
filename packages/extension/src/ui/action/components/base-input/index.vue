@@ -65,7 +65,7 @@ const toggleVisibility = () => {
 @import '@action/styles/theme.less';
 .base-input {
   outline: none;
-  background: @white;
+  background: @primaryBg;
   border: 1px solid rgba(95, 99, 104, 0.2);
   border-radius: 10px;
   margin: 0;

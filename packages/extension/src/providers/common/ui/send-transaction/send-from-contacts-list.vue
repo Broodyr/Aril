@@ -86,7 +86,8 @@ const close = () => {
     max-height: 530px;
     left: 24px;
     top: 140px;
-    background: @white;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
       0px 8px 24px rgba(0, 0, 0, 0.12),
       0px 2px 8px rgba(0, 0, 0, 0.08);

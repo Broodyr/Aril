@@ -62,7 +62,7 @@ defineProps({
 
 .hardware-select-account {
   height: 56px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 0 4px 0;
   box-sizing: border-box;
   border-radius: 8px;

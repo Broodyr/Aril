@@ -69,7 +69,7 @@ const selectLanguage = (value: string) => {
 
 .base-select {
   height: 56px;
-  background: #ffffff;
+  background: @primaryBg;
   box-sizing: border-box;
   border: 1px solid @gray02;
   box-sizing: border-box;
@@ -121,7 +121,7 @@ const selectLanguage = (value: string) => {
   }
 
   &__dropdown {
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 0.5px 5px rgba(0, 0, 0, 0.039),
       0px 3.75px 11px rgba(0, 0, 0, 0.19);
