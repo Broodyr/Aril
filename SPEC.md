@@ -81,7 +81,7 @@ Prefer **disabling at the registry level** over deleting files, so upstream merg
 - ✅ Done: **cloud backups off** (`BACKUPS_DISABLED` in `libs/backup-state/configs.ts`: no listing on restore, no uploads after account changes; the Settings backup entry is gone). Was: restoring a seed queries MEW for account-name backups made with it, so MEW learns which wallet you're restoring. Skip the backup-detected step and the backup upload.
 
 ### WP2 — Dark mode
-**Status:** ported from the Dec 2025 WIP onto `cd60f949` (branch `dark`; the original WIP is kept on `dark-wip`).
+**Status:** ported from the Dec 2025 WIP onto `cd60f949` (branch `dark`, now merged into `main`; the original WIP is kept on `dark-wip`).
 
 What exists:
 - `ui/action/styles/theme-vars.less`: the CSS custom properties, imported once (unscoped) by each app root (action, onboard, provider-pages). Light values on `:root`; dark values defined once (`.enkrypt-dark-vars()`) and applied under `prefers-color-scheme: dark` unless `data-theme='light'`, or under `data-theme='dark'`.
@@ -262,7 +262,7 @@ Still open (install **unmodified** upstream Enkrypt first):
 Your seed is the only backup required. The fork uses only standard BIP-84 paths, so any BIP-84 wallet finds the same accounts and coins.
 
 ## 5. Keeping up with upstream
-- Work on the `dark` branch; merge `upstream/main` monthly or when security fixes land.
+- Work on `main` (the fork's work moved there from `dark` on 2026-10-30); merge `upstream/main` monthly or when security fixes land.
 - Keep WP1 removals as registry and flag changes, not deletions, to minimise merge conflicts.
 - WP2 and WP4-B will conflict the most; accept that and do those merges by hand. The first port (Dec 2025 → v2.19.0) conflicted in 24 files, almost all upstream's send-screen restyle.
 
