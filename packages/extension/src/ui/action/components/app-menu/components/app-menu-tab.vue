@@ -23,17 +23,6 @@
     >
       Pinned
     </div>
-    <div
-      role="tab"
-      :aria-selected="activeCategory === NetworksCategory.New"
-      :class="[
-        'network-tab__container-tab hover-transition-no-bg',
-        activeCategory === NetworksCategory.New ? 'active' : '',
-      ]"
-      @click="setActiveCategory(NetworksCategory.New)"
-    >
-      New
-    </div>
   </div>
 </template>
 

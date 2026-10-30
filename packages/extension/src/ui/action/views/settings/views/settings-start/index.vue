@@ -13,16 +13,10 @@
 
     <div class="settings__block">
       <settings-button
-        title="Bug bounty program"
-        :is-link="true"
-        @click="bugAction"
-      />
-      <settings-button
         title="Privacy and terms"
         :is-link="true"
         @click="privacyAction"
       />
-      <settings-button title="About" @click="$emit('action:about')" />
     </div>
 
     <div class="settings__block">
@@ -72,14 +66,6 @@ defineEmits<{
   (e: 'action:general'): void;
   (e: 'action:about'): void;
 }>();
-
-const bugAction = () => {
-  window.open(
-    'https://hackerone.com/myetherwallet?type=team',
-    '_blank',
-    'noopener',
-  );
-};
 
 const privacyAction = () => {
   window.open(

@@ -308,7 +308,8 @@ onMounted(async () => {
         });
       }, 2000);
     }
-    updatesStore.init();
+    // Fork: no upstream release-notes fetch, so the Updates menu item and
+    // dialog stay hidden (both wait on updatesIsLoaded).
     menuStore.init();
     fetchAndSetRates();
   } else {

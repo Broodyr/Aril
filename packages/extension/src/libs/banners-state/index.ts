@@ -33,14 +33,13 @@ export default class BannersState {
     await this.storage.set(StorageKeys.bannersInfo, state);
   }
 
+  // Fork: promo banners and the survey popup are always off.
   async showSolanaStakingBanner(): Promise<boolean> {
-    const state = await this.getOrInitializeState();
-    return !state.isHideSolanStakingBanner;
+    return false;
   }
 
   async showNetworkAssetsSolanaStakingBanner(): Promise<boolean> {
-    const state = await this.getOrInitializeState();
-    return !state.isHideNetworkAssetSolanStakingBanner;
+    return false;
   }
 
   async hideNetworkAssetsSolanaStakingBanner() {
@@ -56,8 +55,7 @@ export default class BannersState {
   }
 
   async showSurveyPopup(): Promise<boolean> {
-    const state = await this.getOrInitializeState();
-    return !state.isHideSurveyPopup;
+    return false;
   }
 
   async hideSurveyPopup() {
