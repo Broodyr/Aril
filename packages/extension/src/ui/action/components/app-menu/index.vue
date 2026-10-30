@@ -14,12 +14,6 @@
         >
           <expand-menu :is-expanded="false" />
         </button>
-        <updated-icon
-          v-if="isExpanded && updatesIsLoaded && showUpdatesBtn"
-          @click="openUpdatesDialog(UpdatesOpenLocation.logo)"
-          class="app__menu-updated"
-          aria-label="Show Updates"
-        />
       </div>
 
       <div v-if="isExpanded">
@@ -193,7 +187,6 @@ import HoldIcon from '@action/icons/common/hold-icon.vue';
 import LogoMin from '@action/icons/common/logo-min.vue';
 import ManageNetworksIcon from '@action/icons/common/manage-networks-icon.vue';
 import SettingsIcon from '@action/icons/common/settings-icon.vue';
-import UpdatedIcon from '@/ui/action/icons/updates/updated.vue';
 import HeartIcon from '@/ui/action/icons/updates/heart.vue';
 import draggable from 'vuedraggable';
 import { BaseNetwork } from '@/types/base-network';
@@ -313,10 +306,9 @@ const themeLabel = computed(
  * Updates
  -------------------*/
 const updatesStore = useUpdatesStore();
-const { updatesIsLoaded, showUpdatesBtn } = storeToRefs(updatesStore);
+const { updatesIsLoaded } = storeToRefs(updatesStore);
 
 const openUpdatesDialog = (_location: UpdatesOpenLocation) => {
-  showUpdatesBtn.value = false;
   if (isOpenMore.value) {
     closeMoreMenu();
   }
@@ -616,18 +608,6 @@ const closeSolanaStakingBanner = () => {
 
   &-logo {
     margin-left: 8px;
-  }
-
-  &-updated {
-    height: 24px;
-    width: 90px;
-    cursor: pointer;
-    transition: 0.3s;
-    filter: brightness(1);
-
-    &:hover {
-      filter: brightness(0.9);
-    }
   }
 
   &-row {

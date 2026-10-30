@@ -64,7 +64,16 @@ Consequences:
 Prefer **disabling at the registry level** over deleting files, so upstream merges stay easy.
 - Hard-disable metrics: make `libs/metrics` a no-op and remove `@amplitude/analytics-browser`. Skip the analytics opt-in screen in onboarding (`ui/onboard/user-analytics.vue`).
 - Network list: keep Bitcoin, Ethereum, Base, Polkadot (relay, for recovering stray funds), Asset Hub DOT. Hide the rest from the default list (they can stay available under "add network").
-- Hide or remove: Swap, Buy/Deposit, NFTs/Ordinals, Kadena, Solana, Massa, hardware wallets (WebUSB doesn't work on Android anyway).
+- Hide or remove: Swap, Buy/Sell, NFTs/Ordinals, Kadena, Solana, Massa, hardware wallets (WebUSB doesn't work on Android anyway). Keep **Deposit**: it's the receive screen (address + QR).
+- **Ad-like and promo elements** (goal: none left):
+  - [x] "Updated!" badge in the sidebar header (`app-menu/index.vue`).
+  - [ ] Solana staking banner in the sidebar (`app-menu/components/solana-staking-banner.vue`) and on the Solana assets view (`network-assets/components/network-assets-solana-staking-banner.vue`), both gated by `libs/banners-state`.
+  - [ ] "Rate Enkrypt" popup (`views/modal-rate`, `libs/rate-state`), triggered from `App.vue` on open and after swaps.
+  - [ ] Survey popup (`app-menu/components/survey-popup.vue`): already commented out upstream; make sure it stays off.
+  - [ ] "Updates" menu item and its release-notes fetch (`store/updates-store.ts`, `getLatestEnkryptUpdates`): the notes describe upstream releases, not the fork's.
+  - [ ] Onboarding "Follow us" social links and "How to get started" (`onboard/create-wallet/wallet-ready.vue`, also used by restore).
+  - [ ] Settings: "Bug bounty program" (`settings-start`) and "Follow us on Twitter/Discord" (`settings-about`).
+  - [ ] Sidebar "New" tab in the network list (promotes newly added networks); optional.
 - **dApp injection** ✅ verified: on by default for every `http`, `https` and `file://` page. It's added at build time by `configs/vite/transform-manifest.ts` (`contentscript.js` + `inject.js` in the MAIN world, plus web-accessible resources), not in the manifest source. If you don't use dApps, remove those entries there: it's the biggest attack surface.
 - Remove the `clipboardRead` permission unless something needs it.
 - **Remove MEW screening** (`libs/utils/screening.ts`, ✅ verified): every viewed address goes to `partners.mewapi.io/o/walletscreen`, and a flagged address replaces the whole UI with "Access restricted" (seen live with the public `abandon … about` test seed). `isGeoRestricted` fails closed: if MEW's API is unreachable, you're treated as restricted. Make both return `false` and drop the calls.
