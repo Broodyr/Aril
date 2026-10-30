@@ -11,7 +11,7 @@
     <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
       <send-header
         :is-send-token="isSendToken"
-        :is-nft-available="!!network.NFTHandler"
+        :is-nft-available="false"
         @close="close"
         @toggle-type="toggleSelector"
       />
@@ -123,7 +123,7 @@
 
       <send-alert
         v-show="
-          showFeeError ||
+          !!loadError ||
           isInsufficient ||
           (Number(sendAmount) < (props.network as BitcoinNetwork).dust &&
             Number(sendAmount) > 0)
@@ -138,7 +138,7 @@
         "
         :dust="(props.network as BitcoinNetwork).dust.toString()"
         :not-enough="isInsufficient"
-        :fee-error="showFeeError ? feeError : ''"
+        :error="loadError"
       />
 
       <div class="send-transaction__buttons">
@@ -252,6 +252,7 @@ const isMaxSelected = ref<boolean>(false);
 const selectedFee = ref<GasPriceTypes>(GasPriceTypes.REGULAR);
 const feeRates = ref<Record<GasPriceTypes, number> | null>(null);
 const feeError = ref('');
+const utxoError = ref('');
 const customFeeRate = ref('');
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
@@ -293,9 +294,13 @@ const effectiveFeeRate = computed<number | null>(
   () => parsedCustomRate.value ?? feeRates.value?.[selectedFee.value] ?? null,
 );
 
-const showFeeError = computed(
-  () => !!feeError.value && parsedCustomRate.value === null,
-);
+// A failed coin lookup comes first: without coins nothing else is meaningful.
+// A failed fee lookup no longer matters once a custom rate is entered.
+const loadError = computed(() => {
+  if (utxoError.value) return utxoError.value;
+  if (feeError.value && parsedCustomRate.value === null) return feeError.value;
+  return '';
+});
 
 const feeETAs = computed(() =>
   [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
@@ -395,9 +400,17 @@ const setBaseCosts = () => {
 
 const updateUTXOs = async () => {
   const api = (await props.network.api()) as BitcoinAPI;
-  return api.getUTXOs(addressFrom.value).then(utxos => {
-    accountUTXOs.value = utxos;
-  });
+  return api
+    .getUTXOs(addressFrom.value)
+    .then(utxos => {
+      accountUTXOs.value = utxos;
+      utxoError.value = '';
+    })
+    .catch(() => {
+      accountUTXOs.value = [];
+      utxoError.value =
+        "Couldn't load your coins from the network. Close and reopen Send to try again.";
+    });
 };
 
 const fetchAssets = () => {
@@ -453,6 +466,7 @@ const isInputsValid = computed<boolean>(() => {
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
   if (!currentPlan.value || currentPlan.value.insufficient) return false;
+  if (utxoError.value) return false;
   return true;
 });
 

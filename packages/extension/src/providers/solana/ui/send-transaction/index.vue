@@ -11,7 +11,7 @@
     <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
       <send-header
         :is-send-token="isSendToken"
-        :is-nft-available="!!network.NFTHandler"
+        :is-nft-available="false"
         @close="close"
         @toggle-type="toggleSelector"
       />

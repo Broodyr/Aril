@@ -30,7 +30,7 @@ export const getAllOrdinals = (
     CACHE_TTL,
   ).then(json => {
     if (json.code !== 0)
-      throw Promise.reject('Unknown error, cant retrieve ordinals');
+      throw new Error("Unknown error, can't retrieve ordinals");
     const items: OridnalType[] = json.data.list as OridnalType[];
     currentItems = currentItems.concat(items);
     if (json.data.total === currentItems.length) return currentItems;
@@ -45,14 +45,12 @@ export const filterOutOrdinals = (
 ): Promise<HaskoinUnspentType[]> => {
   if (!supportedNetworks.includes(networkName as NetworkNames))
     return Promise.resolve(utxos);
+  // Fork: exclude exactly the outputs that hold inscriptions. Upstream's
+  // "<= 1000 sats is probably an ordinal" check ran inside this loop, so it
+  // hid every small coin, but only for addresses holding at least one
+  // ordinal; Max then sent less than the balance shown.
   return getAllOrdinals(address, networkName, []).then(ordinals => {
-    return utxos.filter(utxo => {
-      for (const ord of ordinals) {
-        const [txid, idx] = ord.output.split(':');
-        if (utxo.txid === txid && utxo.index === parseInt(idx)) return false;
-        if (utxo.value <= 1000) return false; // most likely ordinal, safety precaution
-      }
-      return true;
-    });
+    const inscribed = new Set(ordinals.map(ord => ord.output));
+    return utxos.filter(utxo => !inscribed.has(`${utxo.txid}:${utxo.index}`));
   });
 };

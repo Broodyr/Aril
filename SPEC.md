@@ -108,11 +108,11 @@ Remaining:
 - D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
 - Known gap: while a custom rate is active, the fee picker still highlights the preset tier and shows its fee in the header.
-- Known upstream issues, not fixed yet:
-  - A failed UTXO or ordinals lookup (MEW's node or `partners.mewapi.io/ordinals`) returns no coins, so the wallet shows a zero spendable balance and "Not enough balance" with no explanation. Show "couldn't load your coins" instead.
-  - The ordinals filter (`libs/filter-ordinals.ts`) sends your address to MEW on every UTXO lookup, and when the address holds any ordinal it also excludes every UTXO of 1,000 sats or less. The displayed balance comes from a different query, so Max can send less than the shown balance. Revisit with WP4-E.
-  - The BTC send header still offers the NFT/ordinal send toggle, although NFTs are hidden elsewhere.
-  - Litecoin and Dogecoin share the BTC send screen but keep MEW's fee source, which may still fall back to fixed rates silently.
+- Upstream BTC issues fixed (2026-10-30), checked in Firefox:
+  - A failed UTXO or ordinals lookup now shows "Couldn't load your coins…" and blocks Send, instead of looking like an empty wallet.
+  - The ordinals filter excludes exactly the inscribed outputs; upstream's misplaced "≤ 1000 sats" check hid small coins, so Max sent less than the balance. Your address still goes to MEW's ordinals service on each lookup (WP4-E).
+  - The NFT send toggle is off in the BTC, ETH and Solana send screens.
+  - Litecoin/Dogecoin fees never had a silent fallback; a malformed response now errors instead of becoming a zero/NaN rate.
 
 **A. Standard path (required).** Change `basePath` in `providers/bitcoin/networks/bitcoin.ts` from `m/49'/0'/0'/0` to `m/84'/0'/0'/0`.
 - This is a **breaking** change for any BTC account created by upstream Enkrypt, which is fine because this fork starts fresh.

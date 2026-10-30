@@ -1,7 +1,7 @@
 <template>
   <div class="send-alert">
     <alert-icon />
-    <p v-if="feeError">{{ feeError }}</p>
+    <p v-if="error">{{ error }}</p>
     <p v-else-if="isBalanceZero">Not enough balance.</p>
     <p v-else-if="belowDust">Minimum amount: {{ dust }}</p>
     <p v-else-if="notEnough">
@@ -26,7 +26,8 @@ interface IProps {
   belowDust: boolean;
   isBalanceZero: boolean;
   dust: string;
-  feeError?: string;
+  /** shown instead of the balance messages, e.g. a failed lookup */
+  error?: string;
 }
 
 const props = defineProps<IProps>();

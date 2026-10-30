@@ -89,25 +89,23 @@ class API implements ProviderAPIInterface {
         return true;
       });
   }
+  // Fork: rejects when the coins can't be loaded. Upstream returned [], which
+  // looked like an empty wallet ("Not enough balance") instead of an error.
   async getUTXOs(pubkey: string): Promise<HaskoinUnspentType[]> {
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
-    return fetch(`${this.node}address/${address}/unspent`)
-      .then(res => res.json())
-      .then((utxos: HaskoinUnspentType[]) => {
-        if ((utxos as any).error) return [];
-        return filterOutOrdinals(address, this.networkInfo.name, utxos).then(
-          futxos => {
-            futxos.sort((a, b) => {
-              return a.value - b.value;
-            });
-            return futxos;
-          },
-        );
-      })
-      .catch(e => {
-        console.error(e);
-        return [];
-      });
+    const res = await fetch(`${this.node}address/${address}/unspent`);
+    if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
+    const utxos = await res.json();
+    if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
+    const futxos = await filterOutOrdinals(
+      address,
+      this.networkInfo.name,
+      utxos as HaskoinUnspentType[],
+    );
+    futxos.sort((a, b) => {
+      return a.value - b.value;
+    });
+    return futxos;
   }
 }
 export default API;

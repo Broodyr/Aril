@@ -125,9 +125,14 @@ class API implements ProviderAPIInterface {
   async getUTXOs(pubkey: string): Promise<HaskoinUnspentType[]> {
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
     return fetch(`${this.node}/api/v1/account/${address}/utxos`)
-      .then(res => res.json())
+      .then(res => {
+        // Fork: a failed lookup rejects instead of looking like an empty wallet.
+        if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
+        return res.json();
+      })
       .then(async (utxos: SSUnspentType[]) => {
-        if ((utxos as any).message || !utxos.length) return [];
+        if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
+        if (!utxos.length) return [];
         return filterOutOrdinals(
           address,
           this.networkInfo.name,
