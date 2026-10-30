@@ -19,11 +19,12 @@ Consequences:
 - Importing your Trust Wallet seed into **upstream** Enkrypt shows a *different* BTC address than Trust Wallet does, and doesn't show the SubWallet derived address (`m/84'/0'/1'/0/0`) either.
 - Funds on the Enkrypt path are still recoverable elsewhere, but only in a wallet that lets you combine a custom path with a script type (Sparrow can: P2WPKH + `m/49'/0'/0'`).
 
-**Decision for this fork (WP4):** switch the BTC base path to the standard `m/84'/0'/0'/0`. Then:
-- Fork account #0 = your Trust Wallet BTC address (the exposed one).
-- Fork account #1, #2… = fresh standard BIP-84 receive addresses that Sparrow sees as one wallet.
+**Decision for this fork (WP4, revised 2026-10-30):** each fork BTC account is a full BIP-84 account, `m/84'/0'/<n>'`, with a receive chain and a change chain, like Sparrow, Electrum or BlueWallet. Then:
+- "Bitcoin Account 1" = `m/84'/0'/0'`. Its address (receive #0) is your Trust Wallet BTC address, and it is the same wallet Sparrow shows for `m/84'/0'/0'`.
+- "Bitcoin Account 2" = `m/84'/0'/1'`, whose receive #0 is the SubWallet derived address. Accounts 3… follow.
+- Earlier plan (one receive address per account on `m/84'/0'/0'/0/<i>`) was dropped: it can't give change its own address without fork-only state.
 
-**Practical upshot:** if you haven't moved the 0.1532 BTC yet, the cleanest target is **BIP-84 account 0, address index 1** (`m/84'/0'/0'/0/1`). That's Sparrow's second receive address on `m/84'/0'/0'`, and it becomes "Account 2" in the fork. If it already went to the SubWallet derived address, it's fine: it's recoverable in Sparrow on `m/84'/0'/1'` and can be moved later.
+**Practical upshot:** the 0.1532 BTC shows up either way. On `m/84'/0'/0'/0/1` it's receive #1 of Bitcoin Account 1 (found by the gap scan). On the SubWallet derived address (`m/84'/0'/1'/0/0`) it's Bitcoin Account 2, which restore discovers automatically.
 
 ---
 
@@ -40,8 +41,8 @@ Consequences:
 | R7 | Android | ⚠️ Not an app. Plan: same signed XPI in Firefox for Android. UI is a **fixed 800×600 desktop popup** ✅ verified (`ui/action/App.vue`) | WP5 |
 | R8 | Chrome (nice-to-have) | ✅ upstream builds for Chrome | optional: Chrome Web Store requires a paid dev account; or load unpacked |
 | R9 | Dark mode everywhere | ❌ none upstream; ported from the earlier WIP (see WP2) | WP2 |
-| R10 | Multiple accounts from one seed | ✅ verified: "Add account" increments the index per chain family (keyring `pathIndex`) | none, but see WP4 for BTC |
-| R11 | BTC change to fresh address | ❌ verified: change goes **back to the sending address** (`send-transaction/index.vue` pushes the remainder to `addressFrom`); every send also spends **all** UTXOs of the account | WP4 option B |
+| R10 | Multiple accounts from one seed | ✅ verified: "Add account" increments the index per chain family (keyring `pathIndex`) | BTC: each account is a BIP-84 account (WP4-B) |
+| R11 | BTC change to fresh address | ❌ verified: change goes **back to the sending address** (`send-transaction/index.vue` pushes the remainder to `addressFrom`); every send also spends **all** UTXOs of the account | ✅ WP4-B |
 | R12 | BTC Max button | ✅ verified: Max sets amount = balance − fee, so the tx has one output and no change. **Bug:** the fee is sized for 2 outputs, so Max overpays by one P2WPKH output (31 vB, ~25% of a 1-in/1-out tx). | WP4-D |
 | R13 | Exact amounts | ⚠️ Partial: amounts use BigNumber (no float bugs), but display rounds balances below 1 to **6 dp** and 1–10k to **4 dp** (`libs/utils/number-formatter.ts`). BTC needs 8. | WP3 |
 | R14 | Custom BTC fee rate | ❌ only 4 presets from `bitcoiner.live`; if that API fails, the fallback is **5–25 sat/vB** (an overpay when the network is quiet) | WP4 |
@@ -103,8 +104,8 @@ Remaining:
 - Tests: 0.15320000 BTC displays as `0.1532`; 0.15324567 BTC shows all 8 digits; 10.717232 USDC shows all 6.
 
 ### WP4 — BTC correctness
-**Status (2026-10-29):** A and D done, plus WP3. Unit-tested (BIP-84 vectors, send planning, formatter) and checked in Firefox: a new BTC account derives `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` (the BIP-84 vector), live mempool.space fees and Bitcoin ETAs show, a custom rate applies ("Custom" label), and a failed fee fetch shows an error and blocks Send. **Not yet done: a live testnet send** (confirm RBF, one-output Max, change). B, C and E are open.
-- A: `basePath` is `m/84'/0'/0'/0` (testnet `m/84'/1'/0'/0`). Existing upstream BTC accounts keep their old m/49 path.
+**Status (2026-10-29):** A and D done, plus WP3. Unit-tested (BIP-84 vectors, send planning, formatter) and checked in Firefox: a new BTC account derives `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` (the BIP-84 vector), live mempool.space fees and Bitcoin ETAs show, a custom rate applies ("Custom" label), and a failed fee fetch shows an error and blocks Send. **Not yet done: a live testnet send** (confirm RBF, one-output Max, change). B and C done (2026-10-30), see below. E is open.
+- A: superseded by B: `basePath` is now `m/84'/0'` (testnet `m/84'/1'`), and an account index is a BIP-84 account. Accounts made by upstream (m/49) or by the A-era build (`m/84'/0'/0'/0`) stay single-address.
 - D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
 - Known gap: while a custom rate is active, the fee picker still highlights the preset tier and shows its fee in the header.
@@ -119,12 +120,18 @@ Remaining:
 - Do the same for `bitcoin-testnet.ts` (`m/84'/1'/0'/0`) so tests run on testnet with the same logic.
 - Test: the fork's account 0 = Trust Wallet address; account 1 = Sparrow `m/84'/0'/0'` receive #1.
 
-**B. Change to a fresh address (strongly recommended).** Minimal version within Enkrypt's one-address-per-account model:
-- When a send leaves a remainder, derive the **next unused index** on the change chain `m/84'/0'/0'/1/<j>` and send the change there.
-- The account's balance and UTXO set must then include its change addresses. Either track change UTXOs per account (needs storing the used `j` values and querying them), or implement a proper BIP-84 account: receive and change chains, gap-limit scan of 20, aggregated UTXOs.
-- The proper version is the bigger refactor (keyring and accounts state assume one address per account). Scope it after reading `libs/accounts-state` and `keyring`. Fallback if it's too invasive: "change goes to a newly added account", which costs clutter but keeps things recoverable.
+**B. Change to a fresh address.** ✅ Done (2026-10-30) as proper BIP-84 accounts. (`libs/accounts-state` turned out to be only dApp connection approvals; the one-address limit was in the keyring.)
+- Keyring: a BTC base path that stops at the coin type (`m/84'/0'`) derives account `n` as `m/84'/0'/<n>'/0/0`; the account record stores its xpub (`extendedPublicKey`); `sign` takes an optional `addressPath {change, index}`, validated. Signer: `getExtendedPublicKey`, `deriveChildPublicKey`.
+- `providers/bitcoin/libs/hd-account.ts`: gap-limit scan (20) of both chains from the xpub. A failed lookup fails the scan (never treated as "unused"). The cache (`BitcoinHDState`: highest used index per chain) only sizes the first request; losing it costs a longer scan, never coins. Scans are shared for 20 s between callers.
+- Haskoin API: balance, coins and activity cover all of an account's addresses; balances use MEW's multi-address endpoint (100 per request; confirmed working 2026-10-30) with a per-address fallback and one retry on 5xx; history uses 20 addresses per request.
+- Send: change goes to the first unused change address; each input is signed with its own address's key; after a broadcast the change index is marked used so the next send moves on even before the indexer sees it. Deposit shows the first unused receive address (never past the gap limit). Activity merges all addresses; payments between them aren't "incoming".
+- Restore: account discovery (BIP-44) adds Bitcoin Account 2, 3… while each has receive history, stopping at the first unused one; capped at 20 s so unlock can't hang.
+- Checked in Firefox with the public `abandon … about` seed (mainnet, real history): discovery added the used accounts; the scan followed account 1 to receive #41 and Deposit showed receive #42 (cross-checked by an independent derivation); with fake coins on receive #3 and change #0, a 0.0008 BTC send picked two of three coins, sent change to change #1, and the signed tx (caught before broadcast) had valid signatures from both keys, RBF, and a fee of exactly 1 sat/vB × 209 vB.
+- Upstream bugs found on the way, fixed: initAccounts could run twice at once (Enter + click on unlock) and create duplicate accounts; now single-flight, and the lock screen ignores a second unlock. An outgoing tx whose only output is OP_RETURN (no address) crashed the activity list; shown as "(no address)".
+- Known gaps: Litecoin/Dogecoin stay single-address, and (upstream design) their accounts are the Bitcoin accounts' keys shown as LTC/DOGE addresses (`getAccountsByNetworkName` filters by signer type only), so funds there need a custom path to restore elsewhere; don't hold LTC/DOGE in this wallet. dApps (connect, `signPsbt`) see only the account's own address. A tx that is broadcast but never confirms leaves its change index skipped (harmless unless it happens 20 times in a row). The fix for the duplicate-accounts race is unit-level only: it needs a fresh restore to see live. Cached activity records are never rewritten by upstream's activity cache, only their status.
 
 **C. Coin selection.** Upstream spends **every** UTXO of the account on every send. That's fine for "Max", but it links all your coins and wastes fees on large wallets. Add simple selection (largest-first until covered, or branch-and-bound), unless Max is selected.
+- ✅ Done (`selectCoins` in `libs/tx-plan.ts`): branch-and-bound first looks for a set that needs no change output (inputs cover amount + one-output fee, and the leftover after a two-output fee is below dust), preferring the least overpay; otherwise largest-first until covered. Coins worth less than their own input fee are skipped by the changeless search. Max still spends every coin. The fee picker prices each tier with its own selection.
 
 **D. Fees and tx construction.**
 - Replace `bitcoiner.live` with `https://mempool.space/api/v1/fees/recommended`.
@@ -147,7 +154,7 @@ Remaining:
 ### WP6 — Verification (do not skip)
 - **Derivation fixtures** (unit tests in `packages/keyring`):
   - BIP-84 official test vector (`abandon … about` → `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` at `m/84'/0'/0'/0/0`).
-  - Your real seed (local only, never committed): BTC #0 = Trust address; BTC #1 = Sparrow `m/84'/0'/0'` receive #1; ETH #0 = Trust ETH address; DOT #0 = Nova/Talisman root address.
+  - Your real seed (local only, never committed): BTC Account 1 receive #0 = Trust address and its receive #1 = Sparrow `m/84'/0'/0'` receive #1; BTC Account 2 = SubWallet derived address; ETH #0 = Trust ETH address; DOT #0 = Nova/Talisman root address.
 - **Amounts:** the WP3 table tests.
 - **Live tests, smallest amounts first, per chain:**
   - BTC send with change: confirm on mempool.space that the change went to a **new** address and the tx signals RBF.
@@ -170,6 +177,12 @@ A home screen listing every non-zero balance across all pinned networks and all 
 
 ---
 
+### WP8 — Review the ETH, Base and DOT code paths
+The BTC review (WP4) found design-level problems, not just edge cases. ETH, Base USDC and DOT sit on the same seed, so give their send and balance paths the same reading before trusting them with funds. For each, check what happens on failure (an error vs a silent fallback or an empty-looking wallet) and compare amounts with an independent source.
+- **ETH / Base (EVM):** fee estimation (EIP-1559 tip and max fee, any hard-coded fallbacks; Base's L1 data fee is part of the cost), Max for the native coin (fee headroom, leftover dust), ERC-20 sends (decimals, the amount actually encoded, Max = exact balance), nonce handling and replacing a stuck tx, the token-balance source (MEW API, see WP7) and what a failed lookup shows, and how dApp signing and approvals are displayed.
+- **DOT (Asset Hub):** fee estimation, `transferKeepAlive` vs `transferAll` (R3) and the existential-deposit checks around Max, what a failed balance or fee lookup shows, and that the sr25519 path matches Nova/Talisman (WP6).
+- **Output:** fix what's wrong in the fork, and add each finding to the live tests in WP6.
+
 ## 3. Open hands-on checks
 
 Settled from source (2026-10-29), see the ✅ notes above: Base USDC detection, BTC add-account path, BTC Max output count, RBF, DOT send-all, dApp injection, Docker on Windows.
@@ -183,11 +196,11 @@ Still open (install **unmodified** upstream Enkrypt first):
 
 | Chain | Fork account `i` path | Restores in |
 |---|---|---|
-| BTC | `m/84'/0'/0'/0/<i>` (+ change `…/1/<j>` if WP4-B) | Sparrow, BlueWallet, Trust (i = 0 only), any BIP-84 wallet |
+| BTC | BIP-84 account `m/84'/0'/<i-1>'` (receive `…/0/<j>`, change `…/1/<j>`) | Sparrow, BlueWallet, Electrum, any BIP-84 wallet (one wallet per account); Trust shows account 1 receive #0 only |
 | ETH / Base | `m/44'/60'/0'/0/<i>` | MetaMask, Rabby, Trust (i = 0) |
 | DOT | sr25519, `""` for i = 0, then `//<i-1>` | Nova, Talisman, polkadot-js (enter the path when importing) |
 
-Your seed is the only backup required. The fork adds no custom paths beyond the change chain, which is part of BIP-84.
+Your seed is the only backup required. The fork uses only standard BIP-84 paths, so any BIP-84 wallet finds the same accounts and coins.
 
 ## 5. Keeping up with upstream
 - Work on the `dark` branch; merge `upstream/main` monthly or when security fixes land.

@@ -1,5 +1,5 @@
 import { ToTokenData } from '@/ui/action/types/token';
-import { EnkryptAccount } from '@enkryptcom/types';
+import { BTCAddressPath, EnkryptAccount } from '@enkryptcom/types';
 import { GasPriceTypes } from '@/providers/common/types';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { NFTItemWithCollectionName } from '@/types/nft';
@@ -31,6 +31,8 @@ export interface VerifyTransactionParams {
   gasFee: GasFeeInfo;
   gasPriceType: GasPriceTypes;
   TxInfo: string;
+  /** BIP-84 accounts: the change address used, marked used after broadcast */
+  changePath?: BTCAddressPath;
 }
 
 export interface SignerTransactionOptions {

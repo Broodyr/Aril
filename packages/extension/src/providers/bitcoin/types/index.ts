@@ -1,4 +1,4 @@
-import { NetworkNames } from '@enkryptcom/types';
+import { BTCAddressPath, NetworkNames } from '@enkryptcom/types';
 import type { Provider as InjectedProvider } from '../inject';
 import { PaymentType } from './bitcoin-network';
 
@@ -43,6 +43,10 @@ export interface HaskoinUnspentType {
   pkscript: string;
   value: number;
   raw?: string;
+  /** BIP-84 accounts: which address of the account holds it, to sign with */
+  hdPath?: BTCAddressPath;
+  /** public key of that address */
+  publicKey?: string;
 }
 export interface SSUnspentType {
   txid: string;

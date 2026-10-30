@@ -27,6 +27,7 @@
     "@enkryptcom/hw-wallets": "workspace:^",
     "@enkryptcom/keyring": "workspace:^",
     "@enkryptcom/request": "workspace:^",
+    "@enkryptcom/signer-bitcoin": "workspace:^",
     "@enkryptcom/storage": "workspace:^",
     "@enkryptcom/swap": "workspace:^",
     "@enkryptcom/types": "workspace:^",

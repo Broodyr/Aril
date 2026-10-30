@@ -1,0 +1,218 @@
+import { BTCAddressPath, EnkryptAccount, SignerType } from '@enkryptcom/types';
+import { deriveChildPublicKey } from '@enkryptcom/signer-bitcoin';
+import BrowserStorage from '@/libs/common/browser-storage';
+import PublicKeyRing from '@/libs/keyring/public-keyring';
+import { InternalStorageNamespace } from '@/types/provider';
+import { BitcoinNetworkInfo } from '../types';
+import { getAddress } from '../types/bitcoin-network';
+
+// Fork: a BTC account is a BIP-84 account (m/84'/0'/<n>'), with a receive
+// chain and a change chain. Which addresses are in use is discovered from the
+// chain with the standard gap limit, so any BIP-84 wallet restores the same
+// coins from the seed alone. The stored state is only a cache of how far each
+// chain is used; losing it costs a longer scan, never funds.
+
+/** Unused addresses in a row that end a chain (BIP-44). */
+export const GAP_LIMIT = 20;
+const SCAN_TTL_MS = 20_000;
+
+export interface AddressStats {
+  address: string;
+  /** confirmed and mempool transactions */
+  txCount: number;
+  /** confirmed + unconfirmed, in sats */
+  balance: number;
+}
+
+export interface HDAddress extends AddressStats {
+  path: BTCAddressPath;
+  publicKey: string;
+}
+
+export interface HDAccountScan {
+  /** used addresses of both chains, plus the first unused one of each */
+  addresses: HDAddress[];
+  /** first unused receive address */
+  nextReceive: HDAddress;
+  /** first unused change address */
+  nextChange: HDAddress;
+}
+
+export type StatsFetcher = (addresses: string[]) => Promise<AddressStats[]>;
+
+/** highest used index per chain, -1 if none: [receive, change] */
+type LastUsed = [number, number];
+
+const childKeys = new Map<string, string>();
+const childPublicKey = (xpub: string, path: BTCAddressPath): string => {
+  const id = `${xpub}/${path.change}/${path.index}`;
+  let key = childKeys.get(id);
+  if (!key) {
+    key = deriveChildPublicKey(xpub, path.change, path.index);
+    childKeys.set(id, key);
+  }
+  return key;
+};
+
+/**
+ * Walks both chains from index 0 until GAP_LIMIT unused addresses follow the
+ * last used one. knownLastUsed (from the cache) only sizes the first request:
+ * every address up to it is still checked, because balances are needed anyway.
+ * Lookup errors propagate: treating a failed lookup as "unused" would end a
+ * chain early and hide coins.
+ */
+export const scanHDAccount = async (options: {
+  extendedPublicKey: string;
+  networkInfo: BitcoinNetworkInfo;
+  fetchStats: StatsFetcher;
+  knownLastUsed?: LastUsed;
+  gapLimit?: number;
+}): Promise<{ scan: HDAccountScan; lastUsed: LastUsed }> => {
+  const { extendedPublicKey, networkInfo, fetchStats } = options;
+  const gapLimit = options.gapLimit ?? GAP_LIMIT;
+  const lastUsed: LastUsed = options.knownLastUsed
+    ? [...options.knownLastUsed]
+    : [-1, -1];
+  const chains: HDAddress[][] = [[], []];
+  for (const change of [0, 1] as const) {
+    const chain = chains[change];
+    for (;;) {
+      const end = lastUsed[change] + gapLimit; // inclusive
+      const batch: HDAddress[] = [];
+      for (let index = chain.length; index <= end; index++) {
+        const path = { change, index };
+        const publicKey = childPublicKey(extendedPublicKey, path);
+        batch.push({
+          path,
+          publicKey,
+          address: getAddress(publicKey, networkInfo),
+          txCount: 0,
+          balance: 0,
+        });
+      }
+      if (!batch.length) break;
+      const stats = new Map(
+        (await fetchStats(batch.map(a => a.address))).map(s => [s.address, s]),
+      );
+      for (const entry of batch) {
+        const found = stats.get(entry.address);
+        if (!found) throw new Error(`No data for ${entry.address}`);
+        entry.txCount = found.txCount;
+        entry.balance = found.balance;
+        chain.push(entry);
+        if (entry.txCount > 0)
+          lastUsed[change] = Math.max(lastUsed[change], entry.path.index);
+      }
+      if (lastUsed[change] + gapLimit <= end) break;
+    }
+  }
+  const [receive, change] = chains;
+  const nextReceive = receive[lastUsed[0] + 1];
+  const nextChange = change[lastUsed[1] + 1];
+  return {
+    scan: {
+      addresses: [
+        ...receive.filter(a => a.txCount > 0),
+        nextReceive,
+        ...change.filter(a => a.txCount > 0),
+        nextChange,
+      ],
+      nextReceive,
+      nextChange,
+    },
+    lastUsed,
+  };
+};
+
+let hdStorage: BrowserStorage | undefined;
+const storage = () =>
+  (hdStorage ??= new BrowserStorage(InternalStorageNamespace.bitcoinHDState));
+const storageKey = (networkInfo: BitcoinNetworkInfo, xpub: string) =>
+  `${networkInfo.name}:${xpub}`;
+
+const recentScans = new Map<
+  string,
+  { at: number; promise: Promise<HDAccountScan> }
+>();
+
+/**
+ * Scan with the stored cache, shared between callers for a few seconds (a
+ * view asks for the balance, coins and activity of the same account at once).
+ */
+export const getHDAccountScan = (
+  account: EnkryptAccount,
+  networkInfo: BitcoinNetworkInfo,
+  fetchStats: StatsFetcher,
+): Promise<HDAccountScan> => {
+  const xpub = account.extendedPublicKey!;
+  const key = storageKey(networkInfo, xpub);
+  const recent = recentScans.get(key);
+  if (recent && Date.now() - recent.at < SCAN_TTL_MS) return recent.promise;
+  const promise = (async () => {
+    const cached: { lastUsed: LastUsed } | undefined = await storage().get(key);
+    const { scan, lastUsed } = await scanHDAccount({
+      extendedPublicKey: xpub,
+      networkInfo,
+      fetchStats,
+      knownLastUsed: cached?.lastUsed,
+    });
+    await storage().set(key, { lastUsed });
+    return scan;
+  })();
+  recentScans.set(key, { at: Date.now(), promise });
+  promise.catch(() => recentScans.delete(key));
+  return promise;
+};
+
+/**
+ * Called after a broadcast that paid change to path, so the next send picks a
+ * new change address even before the indexer has seen this transaction.
+ */
+export const markHDAddressUsed = async (
+  account: EnkryptAccount,
+  networkInfo: BitcoinNetworkInfo,
+  path: BTCAddressPath,
+): Promise<void> => {
+  const key = storageKey(networkInfo, account.extendedPublicKey!);
+  recentScans.delete(key);
+  const cached: { lastUsed: LastUsed } | undefined = await storage().get(key);
+  const lastUsed: LastUsed = cached?.lastUsed ?? [-1, -1];
+  lastUsed[path.change] = Math.max(lastUsed[path.change], path.index);
+  await storage().set(key, { lastUsed });
+};
+
+/** BIP-44 account discovery: whether the account's receive chain has any
+ * history within the gap limit. */
+export const isHDAccountUsed = async (
+  extendedPublicKey: string,
+  networkInfo: BitcoinNetworkInfo,
+  fetchStats: StatsFetcher,
+): Promise<boolean> => {
+  const addresses = Array.from({ length: GAP_LIMIT }, (_, index) =>
+    getAddress(
+      childPublicKey(extendedPublicKey, { change: 0, index }),
+      networkInfo,
+    ),
+  );
+  const stats = await fetchStats(addresses);
+  return stats.some(s => s.txCount > 0);
+};
+
+/** The BIP-84 account behind a BTC public key, or behind its address on this
+ * network (the activity view passes addresses), if there is one. */
+export const getHDAccount = async (
+  pubkeyOrAddress: string,
+  networkInfo: BitcoinNetworkInfo,
+): Promise<EnkryptAccount | null> => {
+  const accounts = await new PublicKeyRing().getAccounts([
+    SignerType.secp256k1btc,
+  ]);
+  return (
+    accounts.find(
+      a =>
+        a.extendedPublicKey &&
+        (a.address === pubkeyOrAddress ||
+          getAddress(a.address, networkInfo) === pubkeyOrAddress),
+    ) ?? null
+  );
+};

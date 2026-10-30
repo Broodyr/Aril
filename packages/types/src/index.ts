@@ -64,6 +64,9 @@ interface KeyRecord extends KeyRecordAdd {
   address: string;
   publicKey: string;
   pathIndex: number;
+  /** BIP-84 BTC accounts: the account-level xpub, so every receive and change
+   * address can be derived without the seed */
+  extendedPublicKey?: string;
 }
 
 interface HWwalletOptions {
@@ -173,6 +176,15 @@ interface SignOptions {
   pathIndex: number;
   signerType: SignerType;
   walletType: WalletType;
+  /** BIP-84 BTC accounts: which address of the account signs (default
+   * receive #0, the account's own address) */
+  addressPath?: BTCAddressPath;
+}
+
+interface BTCAddressPath {
+  /** 0 = receive chain, 1 = change chain */
+  change: 0 | 1;
+  index: number;
 }
 
 interface EthEncryptedData {
@@ -197,6 +209,7 @@ export {
   CallbackFunction,
   OnMessageResponse,
   SignOptions,
+  BTCAddressPath,
   ProviderError,
   EthEncryptedData,
   EnkryptAccount,

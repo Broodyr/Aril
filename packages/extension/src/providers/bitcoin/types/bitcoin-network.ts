@@ -145,6 +145,11 @@ export class BitcoinNetwork extends BaseNetwork {
     };
     return [nativeAsset];
   }
+  /** First unused receive address of a BIP-84 account, else the account's
+   * own address. */
+  public async getReceiveAddress(pubkey: string): Promise<string> {
+    return ((await this.api()) as BitcoinAPI).getReceiveAddress(pubkey);
+  }
   public getAllActivity(address: string): Promise<Activity[]> {
     return this.activityHandler(this, address);
   }

@@ -24,6 +24,15 @@ export class BitcoinSigner implements SignerInterface {
     };
   }
 
+  /** xpub of the node at derivationPath (a BIP-84 account: m/84'/0'/<a>') */
+  async getExtendedPublicKey(
+    mnemonic: MnemonicWithExtraWord,
+    derivationPath: string,
+  ): Promise<string> {
+    const seed = await mnemonicToSeed(mnemonic.mnemonic, mnemonic.extraWord);
+    return HDkey.fromMasterSeed(seed).derive(derivationPath).publicExtendedKey;
+  }
+
   async verify(
     msgHash: string,
     sig: string,
@@ -56,3 +65,15 @@ export class BitcoinSigner implements SignerInterface {
     return bufferToHex(signature);
   }
 }
+
+/** Compressed public key of <xpub>/<change>/<index>, hex like KeyPair.address */
+export const deriveChildPublicKey = (
+  extendedPublicKey: string,
+  change: number,
+  index: number,
+): string =>
+  bufferToHex(
+    HDkey.fromExtendedKey(extendedPublicKey)
+      .deriveChild(change)
+      .deriveChild(index).publicKey!,
+  );

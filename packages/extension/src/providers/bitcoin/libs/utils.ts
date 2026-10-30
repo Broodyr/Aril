@@ -32,6 +32,8 @@ const getTxInfo = (
         script: u.pkscript,
         value: u.value,
       },
+      hdPath: u.hdPath,
+      publicKey: u.publicKey,
     });
   });
   if (ordinalUTXO) {

@@ -69,6 +69,7 @@ const isLocked = ref(false);
 const isUnlocking = ref(false);
 
 const unlockAction = async () => {
+  if (isUnlocking.value) return;
   isUnlocking.value = true;
   const unlockStatus = await sendToBackgroundFromAction({
     message: JSON.stringify({

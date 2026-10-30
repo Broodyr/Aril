@@ -1,5 +1,6 @@
 import { BTCRawInfo } from '@/types/activity';
 import { ProviderAPIInterface } from '@/types/provider';
+import { BTCAddressPath } from '@enkryptcom/types';
 import {
   BitcoinNetworkInfo,
   HaskoinBalanceType,
@@ -9,6 +10,48 @@ import {
 import { toBN } from 'web3-utils';
 import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
 import { filterOutOrdinals } from './filter-ordinals';
+import {
+  AddressStats,
+  getHDAccount,
+  getHDAccountScan,
+  HDAccountScan,
+} from './hd-account';
+import { EnkryptAccount } from '@enkryptcom/types';
+
+const BATCH_SIZE = 100;
+// the transaction limit applies to a whole multi-address request
+const TX_BATCH_SIZE = 20;
+const TX_LIMIT = 100;
+const PARALLEL_REQUESTS = 4;
+// nodes that refused a multi-address request; they get one request per address
+const noBatchNodes = new Set<string>();
+
+// One retry after a network error or a 5xx, which this node returns now and
+// then under bursts of requests.
+const fetchWithRetry = async (url: string): Promise<Response> => {
+  const res = await fetch(url).catch(() => null);
+  if (res && res.status < 500) return res;
+  await new Promise(resolve => setTimeout(resolve, 500));
+  return fetch(url);
+};
+
+const inParallel = async <T, R>(
+  items: T[],
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(PARALLEL_REQUESTS, items.length) }, worker),
+  );
+  return results;
+};
 
 /** Bitcoin API wrapper */
 class API implements ProviderAPIInterface {
@@ -62,6 +105,13 @@ class API implements ProviderAPIInterface {
       });
   }
   async getBalance(pubkey: string): Promise<string> {
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    if (hdAccount)
+      return this.getHDScan(hdAccount)
+        .then(scan =>
+          scan.addresses.reduce((sum, a) => sum + a.balance, 0).toString(),
+        )
+        .catch(() => '0');
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
     return fetch(`${this.node}address/${address}/balance`)
       .then(res => res.json())
@@ -91,8 +141,128 @@ class API implements ProviderAPIInterface {
   }
   // Fork: rejects when the coins can't be loaded. Upstream returned [], which
   // looked like an empty wallet ("Not enough balance") instead of an error.
+  // Fork: a BIP-84 account's coins are spread over its receive and change
+  // addresses; each coin carries the address path it is signed with.
   async getUTXOs(pubkey: string): Promise<HaskoinUnspentType[]> {
-    const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    if (!hdAccount)
+      return this.getAddressUTXOs(
+        pubkey.length < 64 ? pubkey : this.getAddress(pubkey),
+      );
+    const scan = await this.getHDScan(hdAccount);
+    const funded = scan.addresses.filter(a => a.balance > 0);
+    const perAddress = await inParallel(funded, a =>
+      this.getAddressUTXOs(a.address).then(utxos =>
+        utxos.map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey })),
+      ),
+    );
+    return perAddress.flat().sort((a, b) => a.value - b.value);
+  }
+
+  /** The account's used addresses, from cache or a fresh gap-limit scan. */
+  getHDScan(account: EnkryptAccount): Promise<HDAccountScan> {
+    return getHDAccountScan(account, this.networkInfo, addresses =>
+      this.getAddressStats(addresses),
+    );
+  }
+
+  /** Where to receive: the first unused receive address of a BIP-84 account. */
+  async getReceiveAddress(pubkey: string): Promise<string> {
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    if (!hdAccount) return this.getAddress(pubkey);
+    return (await this.getHDScan(hdAccount)).nextReceive.address;
+  }
+
+  /** Where change goes: the first unused change address of a BIP-84 account,
+   * else back to the sending address. */
+  async getChangeAddress(
+    pubkey: string,
+  ): Promise<{ address: string; path?: BTCAddressPath }> {
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    if (!hdAccount) return { address: this.getAddress(pubkey) };
+    const { nextChange } = await this.getHDScan(hdAccount);
+    return { address: nextChange.address, path: nextChange.path };
+  }
+
+  /** Transaction counts and balances, many addresses per request when the
+   * node allows it. Rejects on any failed lookup. */
+  async getAddressStats(addresses: string[]): Promise<AddressStats[]> {
+    const toStats = (b: HaskoinBalanceType): AddressStats => {
+      if (typeof b?.address !== 'string' || typeof b.txs !== 'number')
+        throw new Error('Unexpected balance response');
+      return {
+        address: b.address,
+        txCount: b.txs,
+        balance: b.confirmed + b.unconfirmed,
+      };
+    };
+    if (!noBatchNodes.has(this.node)) {
+      const results: AddressStats[] = [];
+      for (let i = 0; i < addresses.length; i += BATCH_SIZE) {
+        const chunk = addresses.slice(i, i + BATCH_SIZE);
+        const res = await fetchWithRetry(
+          `${this.node}address/balances?addresses=${chunk.join(',')}`,
+        );
+        if (res.status >= 400 && res.status < 500) {
+          noBatchNodes.add(this.node);
+          break;
+        }
+        if (!res.ok) throw new Error(`Balance lookup failed (${res.status})`);
+        const balances = await res.json();
+        if (!Array.isArray(balances))
+          throw new Error('Unexpected balance response');
+        results.push(...balances.map(toStats));
+      }
+      if (!noBatchNodes.has(this.node)) return results;
+    }
+    return inParallel(addresses, async address => {
+      const res = await fetchWithRetry(
+        `${this.node}address/${address}/balance`,
+      );
+      if (!res.ok) throw new Error(`Balance lookup failed (${res.status})`);
+      return toStats(await res.json());
+    });
+  }
+
+  /**
+   * Recent full transactions touching any of the addresses, newest first. For
+   * the activity list only: a request that still fails after one retry is
+   * left out (and logged) rather than emptying the whole list. The node
+   * answers bursts with "Service Temporarily Unavailable" now and then.
+   */
+  async getTransactions(addresses: string[]): Promise<HaskoinTxType[]> {
+    const urls = noBatchNodes.has(this.node)
+      ? addresses.map(a => `${this.node}address/${a}/transactions/full`)
+      : Array.from(
+          { length: Math.ceil(addresses.length / TX_BATCH_SIZE) },
+          (_, i) =>
+            `${this.node}address/transactions/full?addresses=${addresses
+              .slice(i * TX_BATCH_SIZE, (i + 1) * TX_BATCH_SIZE)
+              .join(',')}&limit=${TX_LIMIT}`,
+        );
+    const lists = await inParallel(urls, async url => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const txs = await fetch(url)
+          .then(res => res.json())
+          .catch(() => null);
+        if (Array.isArray(txs)) return txs as HaskoinTxType[];
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+      console.warn('Bitcoin activity: a transaction lookup failed', url);
+      return [];
+    });
+    const byId = new Map<string, HaskoinTxType>();
+    lists.flat().forEach(tx => byId.set(tx.txid, tx));
+    return [...byId.values()].sort((a, b) => {
+      const aPending = !!a.block.mempool;
+      if (aPending !== !!b.block.mempool) return aPending ? -1 : 1;
+      return b.time - a.time;
+    });
+  }
+
+  private async getAddressUTXOs(
+    address: string,
+  ): Promise<HaskoinUnspentType[]> {
     const res = await fetch(`${this.node}address/${address}/unspent`);
     if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
     const utxos = await res.json();

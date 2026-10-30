@@ -17,8 +17,8 @@
         <qrcode-vue
           :value="
             $props.network?.provider == ProviderName.kadena
-              ? network.displayAddress(account.address)
-              : network.provider + ':' + network.displayAddress(account.address)
+              ? depositAddress
+              : network.provider + ':' + depositAddress
           "
           :size="150"
           level="H"
@@ -32,13 +32,10 @@
 
         <div class="deposit__account-info">
           <h4>{{ account.name }}</h4>
-          <p>{{ network.displayAddress(account.address) }}</p>
+          <p>{{ depositAddress }}</p>
         </div>
 
-        <a
-          class="deposit__account-copy"
-          @click="copy(network.displayAddress(account.address))"
-        >
+        <a class="deposit__account-copy" @click="copy(depositAddress)">
           <CopyIcon /><span>copy</span>
         </a>
 
@@ -63,6 +60,7 @@ import { ProviderName } from '@/types/provider';
 import { BaseNetwork, SubNetworkOptions } from '@/types/base-network';
 import DomainState from '@/libs/domain-state';
 import AppDialog from '@action/components/app-dialog/index.vue';
+import type { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 
 const isCopied = ref(false);
 const subNetwork = ref<SubNetworkOptions | null>(null);
@@ -123,6 +121,27 @@ watch(
   () => {
     openDialog.value = props.showDeposit;
   },
+);
+
+// Fork: a BIP-84 Bitcoin account shows its first unused receive address, so
+// each payment can land on a fresh one. Until that's known (or if the lookup
+// fails) it shows the account's own address, which is always valid.
+const depositAddress = ref('');
+watch(
+  () => [props.account.address, props.network.name, props.showDeposit],
+  async () => {
+    const { account, network } = props;
+    depositAddress.value = account.address
+      ? network.displayAddress(account.address)
+      : '';
+    if (!props.showDeposit || network.provider !== ProviderName.bitcoin) return;
+    const fresh = await (network as BitcoinNetwork)
+      .getReceiveAddress(account.address)
+      .catch(() => null);
+    if (fresh && account === props.account && network === props.network)
+      depositAddress.value = fresh;
+  },
+  { immediate: true },
 );
 </script>
 

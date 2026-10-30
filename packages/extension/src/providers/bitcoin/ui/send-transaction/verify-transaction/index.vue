@@ -96,6 +96,7 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
+import { markHDAddressUsed } from '@/providers/bitcoin/libs/hd-account';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RateState from '@/libs/rate-state';
@@ -178,6 +179,12 @@ const sendAction = async () => {
           trackSendEvents(SendEventType.SendComplete, {
             network: network.value.name,
           });
+          if (txData.changePath && account.value?.extendedPublicKey)
+            markHDAddressUsed(
+              account.value,
+              network.value.networkInfo,
+              txData.changePath,
+            );
           activityState.addActivities(
             [
               {

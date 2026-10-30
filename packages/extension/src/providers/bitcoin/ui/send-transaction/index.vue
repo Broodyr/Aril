@@ -197,10 +197,15 @@ import PublicKeyRing from '@/libs/keyring/public-keyring';
 
 import { isAddress } from '../../libs/utils';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
-import { planBTCSend, BTCSendPlan } from '../../libs/tx-plan';
+import {
+  planBTCSend,
+  selectCoins,
+  BTCSendPlan,
+  CoinSelection,
+} from '../../libs/tx-plan';
 import { BTCFeeETAs } from '../../libs/btc-fee-handler';
 import SendFeeRate from './components/send-fee-rate.vue';
-import { NetworkNames } from '@enkryptcom/types';
+import { BTCAddressPath, NetworkNames } from '@enkryptcom/types';
 import { HaskoinUnspentType } from '../../types';
 import { VerifyTransactionParams } from '../types';
 import { getTxInfo as getBTCTxInfo } from '@/providers/bitcoin/libs/utils';
@@ -322,27 +327,48 @@ const UTXOBalance = computed(() => {
 
 // An ordinal send spends the ordinal input into its own output, so the plan
 // only covers the regular UTXOs: amount 0, the fee and change come from them.
-const planFor = (feeRate: number, isMax = isMaxSelected.value): BTCSendPlan => {
+// Max spends every coin; any other send picks only the coins it needs.
+const selectionFor = (
+  feeRate: number,
+  isMax = isMaxSelected.value,
+): CoinSelection<HaskoinUnspentType> => {
   const network = props.network as BitcoinNetwork;
+  const paymentType = network.networkInfo.paymentType;
+  const dust = Number(toBase(network.dust.toString(), network.decimals));
+  if (isSendToken.value && isMax) {
+    return {
+      coins: accountUTXOs.value,
+      plan: planBTCSend({
+        inputCount: accountUTXOs.value.length,
+        inputTotal: UTXOBalance.value.toNumber(),
+        amount: 0,
+        isMax: true,
+        feeRate,
+        paymentType,
+        dust,
+      }),
+    };
+  }
   let sendSats = 0;
   if (
     isSendToken.value &&
-    !isMax &&
     isNumericPositive(sendAmount.value) &&
     isValidDecimals(sendAmount.value, network.decimals)
   ) {
     sendSats = Number(toBase(sendAmount.value, network.decimals));
   }
-  return planBTCSend({
-    inputCount: accountUTXOs.value.length + (isSendToken.value ? 0 : 1),
-    inputTotal: UTXOBalance.value.toNumber(),
+  return selectCoins({
+    utxos: accountUTXOs.value,
     amount: sendSats,
-    isMax: isSendToken.value && isMax,
     feeRate,
-    paymentType: network.networkInfo.paymentType,
-    dust: Number(toBase(network.dust.toString(), network.decimals)),
+    paymentType,
+    dust,
+    fixedInputs: isSendToken.value ? 0 : 1,
   });
 };
+
+const planFor = (feeRate: number, isMax = isMaxSelected.value): BTCSendPlan =>
+  selectionFor(feeRate, isMax).plan;
 
 const toFeeInfo = (feeSats: number): GasFeeInfo => {
   const nativeValue = fromBase(feeSats.toString(), props.network.decimals);
@@ -367,8 +393,15 @@ const gasCostValues = computed<GasFeeType>(() => {
   };
 });
 
-const currentPlan = computed<BTCSendPlan | null>(() =>
-  effectiveFeeRate.value === null ? null : planFor(effectiveFeeRate.value),
+const currentSelection = computed<CoinSelection<HaskoinUnspentType> | null>(
+  () =>
+    effectiveFeeRate.value === null
+      ? null
+      : selectionFor(effectiveFeeRate.value),
+);
+
+const currentPlan = computed<BTCSendPlan | null>(
+  () => currentSelection.value?.plan ?? null,
 );
 
 const displayedFee = computed<GasFeeInfo>(() =>
@@ -398,12 +431,21 @@ const setBaseCosts = () => {
   });
 };
 
+// Fork: BIP-84 accounts pay change to their first unused change address.
+const changeTarget = ref<{ address: string; path?: BTCAddressPath } | null>(
+  null,
+);
+
 const updateUTXOs = async () => {
   const api = (await props.network.api()) as BitcoinAPI;
-  return api
-    .getUTXOs(addressFrom.value)
-    .then(utxos => {
+  changeTarget.value = null;
+  return Promise.all([
+    api.getUTXOs(addressFrom.value),
+    api.getChangeAddress(addressFrom.value),
+  ])
+    .then(([utxos, change]) => {
       accountUTXOs.value = utxos;
+      changeTarget.value = change;
       utxoError.value = '';
     })
     .catch(() => {
@@ -467,6 +509,7 @@ const isInputsValid = computed<boolean>(() => {
   if (sendAmountBigNumber.isNaN()) return false;
   if (!currentPlan.value || currentPlan.value.insufficient) return false;
   if (utxoError.value) return false;
+  if (currentPlan.value.change > 0 && !changeTarget.value) return false;
   return true;
 });
 
@@ -580,9 +623,10 @@ const sendAction = async () => {
 
   const keyring = new PublicKeyRing();
   const fromAccountInfo = await keyring.getAccount(addressFrom.value);
-  const plan = currentPlan.value;
-  if (!plan || plan.insufficient) return;
-  let txInfo = getBTCTxInfo(accountUTXOs.value);
+  const selection = currentSelection.value;
+  if (!selection || selection.plan.insufficient) return;
+  const { coins, plan } = selection;
+  let txInfo = getBTCTxInfo(coins);
   let toAmount = toBN(plan.amount);
   if (isSendToken.value) {
     txInfo.outputs.push({
@@ -594,7 +638,7 @@ const sendAction = async () => {
     const [txid, index] = selectedNft.value.id.split(':');
     const ordinalTx = await api.getTransactionStatus(txid);
     const ordinalOutput = ordinalTx!.outputs[parseInt(index)];
-    txInfo = getBTCTxInfo(accountUTXOs.value, {
+    txInfo = getBTCTxInfo(coins, {
       address: ordinalOutput.address,
       block: {
         height: ordinalTx!.blockNumber,
@@ -611,9 +655,11 @@ const sendAction = async () => {
       value: ordinalOutput.value,
     });
   }
+  const change = plan.change > 0 ? changeTarget.value : null;
   if (plan.change > 0) {
+    if (!change) return;
     txInfo.outputs.push({
-      address: props.network.displayAddress(addressFrom.value),
+      address: change.address,
       value: plan.change,
     });
   }
@@ -638,6 +684,7 @@ const sendAction = async () => {
     gasFee: displayedFee.value,
     gasPriceType: selectedFee.value,
     toAddress: addressTo.value,
+    changePath: change?.path,
   };
 
   const routedRoute = router.resolve({

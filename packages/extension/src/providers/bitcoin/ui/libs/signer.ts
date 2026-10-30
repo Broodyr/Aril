@@ -4,7 +4,11 @@ import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { hexToBuffer, bufferToHex } from '@enkryptcom/utils';
 import { Psbt, Transaction } from 'bitcoinjs-lib';
 import { BitcoinNetwork, PaymentType } from '../../types/bitcoin-network';
-import { EnkryptAccount, HWwalletType } from '@enkryptcom/types';
+import {
+  BTCAddressPath,
+  EnkryptAccount,
+  HWwalletType,
+} from '@enkryptcom/types';
 import {
   getPSBTMessageOfBIP322Simple,
   getSignatureFromSignedTransaction,
@@ -14,14 +18,23 @@ import { magicHash, toCompact } from '../../libs/sign-message-utils';
 import HWwallet from '@enkryptcom/hw-wallets';
 import type BitcoinAPI from '@/providers/bitcoin/libs/api';
 
-const PSBTSigner = (account: EnkryptAccount, network: BitcoinNetwork) => {
+// Fork: key, when given, is another address of a BIP-84 account (a change or
+// later receive address); the account's own address signs by default.
+const PSBTSigner = (
+  account: EnkryptAccount,
+  network: BitcoinNetwork,
+  key?: { publicKey: string; addressPath: BTCAddressPath },
+) => {
   return {
-    publicKey: hexToBuffer(account.address),
+    publicKey: hexToBuffer(key?.publicKey ?? account.address),
     network: network.networkInfo,
     sign: (hash: Buffer): Promise<Buffer> => {
       return sendUsingInternalMessengers({
         method: InternalMethods.sign,
-        params: [bufferToHex(hash), account],
+        params: [
+          bufferToHex(hash),
+          key ? { ...account, addressPath: key.addressPath } : account,
+        ],
       }).then(res => {
         if (res.error) {
           return Promise.reject({
@@ -97,11 +110,22 @@ const TransactionSigner = async (
         return Transaction.fromHex(strTx);
       });
   } else {
-    const signer = PSBTSigner(account, network);
-    return tx.signAllInputsAsync(signer).then(() => {
-      tx.finalizeAllInputs();
-      return tx.extractTransaction();
-    });
+    // Inputs can belong to different addresses of the account, so each is
+    // signed with its own key (bitcoinjs checks the key matches the input).
+    const accountSigner = PSBTSigner(account, network);
+    for (const [i, input] of payload.inputs.entries()) {
+      await tx.signInputAsync(
+        i,
+        input.hdPath
+          ? PSBTSigner(account, network, {
+              publicKey: input.publicKey,
+              addressPath: input.hdPath,
+            })
+          : accountSigner,
+      );
+    }
+    tx.finalizeAllInputs();
+    return tx.extractTransaction();
   }
 };
 

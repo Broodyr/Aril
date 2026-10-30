@@ -22,7 +22,7 @@ import { KadenaSigner } from "@enkryptcom/signer-kadena";
 import { MassaSigner } from "@enkryptcom/signer-massa";
 import assert from "assert";
 import configs from "./configs";
-import { pathParser } from "./utils";
+import { isBTCAccountBasePath, pathParser } from "./utils";
 
 class KeyRing {
   #storage: Storage;
@@ -166,7 +166,7 @@ class KeyRing {
         pathParser(key.basePath, nextIndex, key.signerType),
       );
     }
-    return {
+    const account: EnkryptAccount = {
       address: keypair.address,
       basePath: key.basePath,
       name: key.name,
@@ -176,6 +176,15 @@ class KeyRing {
       walletType: key.walletType,
       isHardware: false,
     };
+    if (
+      key.walletType === WalletType.mnemonic &&
+      isBTCAccountBasePath(key.basePath, key.signerType)
+    ) {
+      account.extendedPublicKey = await (
+        this.#signers[SignerType.secp256k1btc] as BitcoinSigner
+      ).getExtendedPublicKey(this.#mnemonic, `${key.basePath}/${nextIndex}'`);
+    }
+    return account;
   }
 
   async createAndSaveKey(key: KeyRecordAdd): Promise<EnkryptAccount> {
@@ -220,7 +229,12 @@ class KeyRing {
     } else {
       keypair = await this.#signers[options.signerType].generate(
         this.#mnemonic,
-        pathParser(options.basePath, options.pathIndex, options.signerType),
+        pathParser(
+          options.basePath,
+          options.pathIndex,
+          options.signerType,
+          options.addressPath,
+        ),
       );
     }
     return this.#signers[options.signerType].sign(msgHash, keypair);
@@ -387,4 +401,5 @@ class KeyRing {
   }
 }
 
+export { isBTCAccountBasePath };
 export default KeyRing;

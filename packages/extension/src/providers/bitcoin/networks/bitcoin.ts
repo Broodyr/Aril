@@ -25,8 +25,9 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   node: 'https://partners.mewapi.io/nodes/hk/btc/',
   coingeckoID: 'bitcoin',
   activityHandler: wrapActivityHandler(haskoinHandler),
-  // Fork: standard BIP-84 path for native SegWit (upstream used m/49').
-  basePath: "m/84'/0'/0'/0",
+  // Fork: each account is a standard BIP-84 account, m/84'/0'/<n>' (upstream
+  // used one address per account on m/49'/0'/0'/0).
+  basePath: "m/84'/0'",
   feeHandler: BTCFeeHandler,
   apiType: HaskoinAPI,
   dust: 0.00000546,

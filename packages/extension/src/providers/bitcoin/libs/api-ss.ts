@@ -28,6 +28,14 @@ class API implements ProviderAPIInterface {
   }
 
   async init(): Promise<void> {}
+  // Fork: Litecoin/Dogecoin accounts stay single-address; these match the
+  // Haskoin API's BIP-84 helpers so the shared send and deposit screens work.
+  async getReceiveAddress(pubkey: string): Promise<string> {
+    return this.getAddress(pubkey);
+  }
+  async getChangeAddress(pubkey: string): Promise<{ address: string }> {
+    return { address: this.getAddress(pubkey) };
+  }
   async getRawTransaction(hash: string): Promise<string | null> {
     return fetch(`${this.node}/api/v1/tx/${hash}/raw`)
       .then(res => res.json())
