@@ -37,6 +37,7 @@
     <network-activity-loading
       v-if="activities.length === 0"
       :is-empty="isNoActivity"
+      :error-msg="activityError"
     />
   </div>
 </template>
@@ -106,6 +107,7 @@ const {
 
 const forceUpdateVal = ref(0);
 const isNoActivity = ref(false);
+const activityError = ref('');
 const activities = ref<Activity[]>([]);
 const selectedAddress = computed(
   () => props.accountInfo.selectedAccount?.address || '',
@@ -296,27 +298,35 @@ const selectedNetworkName = computed(() => props.network.name);
 const setActivities = () => {
   activities.value = [];
   isNoActivity.value = false;
+  activityError.value = '';
   if (props.accountInfo.selectedAccount)
-    props.network.getAllActivity(activityAddress.value).then(all => {
-      activities.value = all;
-      isNoActivity.value = all.length === 0;
-      activities.value.forEach(act => {
-        if (
-          (act.status === ActivityStatus.pending ||
-            act.status === ActivityStatus.dropped) &&
-          act.type === ActivityType.transaction
-        ) {
-          checkActivity(act);
-        }
-        if (
-          (act.status === ActivityStatus.pending ||
-            act.status === ActivityStatus.dropped) &&
-          act.type === ActivityType.swap
-        ) {
-          checkSwap(act);
-        }
+    props.network
+      .getAllActivity(activityAddress.value)
+      .then(all => {
+        activities.value = all;
+        isNoActivity.value = all.length === 0;
+        activities.value.forEach(act => {
+          if (
+            (act.status === ActivityStatus.pending ||
+              act.status === ActivityStatus.dropped) &&
+            act.type === ActivityType.transaction
+          ) {
+            checkActivity(act);
+          }
+          if (
+            (act.status === ActivityStatus.pending ||
+              act.status === ActivityStatus.dropped) &&
+            act.type === ActivityType.swap
+          ) {
+            checkSwap(act);
+          }
+        });
+      })
+      .catch(e => {
+        // Fork: a failed lookup used to leave the loader spinning.
+        console.error(e);
+        activityError.value = e?.message ?? String(e);
       });
-    });
   else activities.value = [];
 };
 

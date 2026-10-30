@@ -144,15 +144,17 @@ const getBaseFeeBasedOnType = (
   gasPriceType: GasPriceTypes,
 ): BNType => {
   const baseFeeBN = toBN(baseFee);
+  // Fork: BN's muln truncates fractional multipliers per 26-bit word
+  // (muln(1.25) gave x1.216 at 1 gwei), so scale by integer percent.
   switch (gasPriceType) {
     case GasPriceTypes.ECONOMY:
       return baseFeeBN;
     case GasPriceTypes.REGULAR:
-      return baseFeeBN.muln(1.25);
+      return baseFeeBN.muln(125).divn(100);
     case GasPriceTypes.FAST:
-      return baseFeeBN.muln(1.35);
+      return baseFeeBN.muln(135).divn(100);
     case GasPriceTypes.FASTEST:
-      return baseFeeBN.muln(1.45);
+      return baseFeeBN.muln(145).divn(100);
     default:
       return baseFeeBN;
   }

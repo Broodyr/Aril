@@ -55,6 +55,13 @@ const method: MiddlewareFunction = async function (
   const api = await this.network.api();
 
   const tokenInfo = await (api as API).getTokenInfo(contractAddress);
+  // Fork: a failed lookup reports 18 decimals; saving that would show the
+  // token's balance and amounts wrongly from then on.
+  if (tokenInfo.symbol === 'UNKNWN') {
+    return res(
+      getCustomError("wallet_watchAsset: couldn't read the token's details"),
+    );
+  }
 
   let balance = '';
 

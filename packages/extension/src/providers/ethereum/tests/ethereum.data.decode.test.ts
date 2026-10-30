@@ -18,6 +18,16 @@ describe('Test Ethereum data decoding', () => {
       numberToHex(toBN('390343345')),
     );
   });
+  it('should keep leading zero bytes of decoded addresses', async () => {
+    const dataDecoder = new DataDecode({
+      data: '0x095ea7b30000000000000000000000000000ab12cd34ef56ab12cd34ef56ab12cd34ef560000000000000000000000000000000000000000000000000000000000000064',
+      value: '0x0',
+    });
+    expect(dataDecoder.decode().values[0]).to.eq(
+      '0x0000ab12cd34ef56ab12cd34ef56ab12cd34ef56',
+    );
+    expect(dataDecoder.decode().values[1]).to.eq('0x64');
+  });
   it('should not decode unknown data', async () => {
     const dataDecoder = new DataDecode({
       data: '0xa9058cbb0000000000',

@@ -66,14 +66,17 @@ export default async (
       return tokenOptions;
     })
     .map(tokenOption => {
-      if (knownTokens) {
-        const knownToken = knownTokens.find(
-          knownToken => knownToken.id === tokenOption.id,
-        );
-        if (knownToken) {
-          tokenOption.coingeckoID = knownToken.coingeckoID;
-          tokenOption.icon = knownToken.icon;
-        }
+      const knownToken = knownTokens?.find(
+        knownToken => knownToken.id === tokenOption.id,
+      );
+      if (knownToken) {
+        tokenOption.coingeckoID = knownToken.coingeckoID;
+        tokenOption.icon = knownToken.icon;
+      } else {
+        // Fork: anyone can create an asset with any name and symbol and
+        // send it to you; prefix the id so a fake "USD Coin" can't pass for
+        // the real one (known ids show as before).
+        tokenOption.name = `#${tokenOption.id} ${tokenOption.name}`;
       }
       return tokenOption;
     });
@@ -87,6 +90,9 @@ export default async (
         balance: string;
         status?: string;
       } = balanceInfo.toJSON() as any;
+      // Fork: no account means 0; left unset, every asset was queried again
+      // one by one.
+      tokenOptions[index].balance = '0';
       if (data) {
         tokenOptions[index].balance = data.balance.toString();
         if (data.status && data.status.toString() === 'Frozen') {

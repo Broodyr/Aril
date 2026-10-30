@@ -49,12 +49,16 @@ class Transaction {
       OPTIMISM_PRICE_ORACLE_ABI as any,
       OPTIMISM_PRICE_ORACLE,
     );
+    // Fork: only a chain without the OP-stack oracle has no L1 fee. On an
+    // OP-stack chain (Base) a failed call used to count as 0, which showed
+    // too low a fee and made Max fail; now it fails the estimate.
+    const code = await this.web3.getCode(OPTIMISM_PRICE_ORACLE);
+    if (!code || code === '0x') return toBN(0);
     const serializedTx = fTx.serialize();
     return OPContract.methods
       .getL1Fee(bufferToHex(serializedTx))
       .call()
-      .then((val: string) => toBN(val))
-      .catch(() => toBN(0));
+      .then((val: string) => toBN(val));
   }
   private getFeeMarketGasInfo = (
     baseFeePerGas: string,
@@ -157,8 +161,10 @@ class Transaction {
       };
     } else {
       // Fee market transaction (post EIP1559)
+      // Fork: the last entry is the next block's base fee, which is already
+      // fixed; the latest block's (upstream used -2) left Economy no headroom.
       const baseFeePerGas =
-        feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 2]; // -2 since -1 is the pending block
+        feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 1];
       const formattedFeeHistory = formatFeeHistory(feeHistory);
       const feeMarket = this.getFeeMarketGasInfo(
         baseFeePerGas!,

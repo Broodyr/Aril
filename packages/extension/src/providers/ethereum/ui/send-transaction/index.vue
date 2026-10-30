@@ -493,6 +493,11 @@ const errorMsg = computed(() => {
     return `Not enough balance.`;
   }
 
+  // Fork: a failed estimate used to just grey out Send.
+  if (!isEstimateValid.value) {
+    return `Couldn't estimate the network fee: the network may be unreachable, or this transaction would fail.`;
+  }
+
   return '';
 });
 

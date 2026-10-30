@@ -26,7 +26,13 @@ const getAddressActivity = async (
     },
     TTL,
   ).then(res => {
-    if (res.status === '0') return [];
+    // Fork: status '0' is also an API error (e.g. Etherscan's free tier
+    // dropped Base), which showed as an empty history. Only an empty result
+    // list means no transactions.
+    if (res.status === '0') {
+      if (Array.isArray(res.result)) return [];
+      throw new Error(`Activity lookup failed: ${res.result ?? res.message}`);
+    }
     const results = res.result as EtherscanTxType[];
     const newResults = results.map(tx => {
       const rawTx: EthereumRawInfo = {

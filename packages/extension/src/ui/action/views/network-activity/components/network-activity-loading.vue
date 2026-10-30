@@ -1,15 +1,20 @@
 <template>
   <div class="network-activity__loading">
-    <p v-if="!isEmpty">
+    <p v-if="errorMsg">Couldn't load activity.<br />{{ errorMsg }}</p>
+    <p v-else-if="!isEmpty">
       <loader />
     </p>
-    <p v-if="isEmpty">Account transactions will be<br />displayed here</p>
+    <p v-else>Account transactions will be<br />displayed here</p>
   </div>
 </template>
 <script setup lang="ts">
 import Loader from '@action/icons/common/loader.vue';
 defineProps({
   isEmpty: Boolean,
+  errorMsg: {
+    type: String,
+    default: '',
+  },
 });
 </script>
 <style lang="less" scoped>

@@ -11,6 +11,11 @@
         >What is Existential Deposit?</a
       >
     </p>
+    <p v-if="alertType === AlertType.FEE_FUNDS">
+      Not enough DOT for the network fee. Fees are paid in DOT, and
+      {{ existentialBalance }} must stay in the account.
+    </p>
+    <p v-if="alertType === AlertType.ERROR">{{ message }}</p>
     <p v-if="alertType === AlertType.DESTINATION_BALANCE">
       Destination address doesnt have minimum balance, please send
       {{ existentialBalance }} before sending any tokens.<br />
@@ -30,6 +35,10 @@ defineProps({
   existentialBalance: {
     type: String,
     default: () => '0',
+  },
+  message: {
+    type: String,
+    default: () => '',
   },
 });
 </script>

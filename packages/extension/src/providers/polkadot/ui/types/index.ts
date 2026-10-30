@@ -6,6 +6,8 @@ import { ExtrinsicPayload } from '@polkadot/types/interfaces';
 export enum AlertType {
   ED_WARN,
   DESTINATION_BALANCE,
+  FEE_FUNDS,
+  ERROR,
 }
 
 export interface CallData {

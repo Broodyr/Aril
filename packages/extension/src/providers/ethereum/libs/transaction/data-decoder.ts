@@ -1,5 +1,5 @@
 import { bufferToHex, hexToBuffer } from '@enkryptcom/utils';
-import { isHexStrict, toHex } from 'web3-utils';
+import { isHexStrict, padLeft, toHex } from 'web3-utils';
 import { rawDecode } from 'ethereumjs-abi';
 import { DataDecodeResponse } from './types';
 import funcSigs from './lists/4bytes';
@@ -47,7 +47,11 @@ class DataDecode {
       const decoded = rawDecode(params, hexToBuffer(this.valueData));
       const decodedData: DataDecodeResponse = {
         decoded: true,
-        values: decoded.map(a => toHex(a)),
+        // Fork: addresses decode as numbers, so toHex dropped leading zero
+        // bytes (0x00ab… became 0xab…); pad them back to 20 bytes.
+        values: decoded.map((a, i) =>
+          params[i] === 'address' ? padLeft(toHex(a), 40) : toHex(a),
+        ),
         function: sig[0],
         isToken: this.isTokenAction,
       };

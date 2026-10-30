@@ -33,7 +33,9 @@ const decodeTx = async (
     return (network.api() as Promise<EvmApi>).then(api => {
       return api.getTokenInfo(tx.to as string).then(tokenInfo => {
         tokenName = tokenInfo.name;
-        tokenDecimals = tokenInfo.decimals;
+        // Fork: a failed lookup reports 18 decimals, which showed e.g. 100
+        // USDC as 0.0000000001; show raw base units of an unknown token.
+        tokenDecimals = tokenInfo.symbol === 'UNKNWN' ? 0 : tokenInfo.decimals;
         tokenSymbol = tokenInfo.symbol;
         const decodedInfo = dataDecoder.decode();
         if (decodedInfo.tokenValue) {

@@ -265,6 +265,13 @@ const sendAction = async () => {
           });
           console.error(e);
         });
+    })
+    .catch(e => {
+      // Fork: a failed fee or gas lookup at confirm time left the send
+      // spinner running forever.
+      isProcessing.value = false;
+      errorMsg.value = e?.message ?? String(e);
+      console.error(e);
     });
 };
 const isHasScroll = () => {

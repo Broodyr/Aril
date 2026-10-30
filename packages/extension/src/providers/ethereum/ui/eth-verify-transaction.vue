@@ -81,7 +81,8 @@
             <span>Approval</span>
           </div>
           <p>
-            Allow <strong>{{ Options.domain }}</strong> to spend
+            <strong>{{ Options.domain }}</strong> asks you to let the address
+            below (TO) spend
             <span class="provider-verify-transaction__approval-amount">{{
               approvalAmount
             }}</span>
@@ -142,9 +143,12 @@
               <div class="provider-verify-transaction__flow-details full">
                 <p class="provider-verify-transaction__flow-address">
                   {{
-                    decodedTx?.tokenTo || decodedTx?.toAddress
+                    approvalSpender ||
+                    decodedTx?.tokenTo ||
+                    decodedTx?.toAddress
                       ? network.displayAddress(
-                          (decodedTx?.tokenTo ||
+                          (approvalSpender ||
+                            decodedTx?.tokenTo ||
                             decodedTx?.toAddress) as string,
                         )
                       : '~'
@@ -260,6 +264,9 @@ const fiatValue = ref<string>('~');
 const decodedTx = ref<DecodedTx>();
 const isApproval = ref(false);
 const approvalAmount = ref('');
+// Fork: the address an approve() hands the allowance to. TO used to show the
+// token contract, so the spender (who can move the tokens) was never shown.
+const approvalSpender = ref('');
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
 const marketdata = new MarketData();
 const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
@@ -303,14 +310,13 @@ onBeforeMount(async () => {
     Request.value.params![0] as EthereumTransaction,
     network.value as EvmNetwork,
   ).then(decoded => {
-    const realToAddress = decoded.tokenTo || decoded.toAddress || '';
-    identiconTo.value = network.value.identicon(realToAddress!.toLowerCase());
     if (
       decoded.decoded &&
       decoded.dataHex.startsWith(TokenSigs.approve) &&
       decoded.tokenValue === '0x0'
     ) {
       isApproval.value = true;
+      approvalSpender.value = decoded.decodedHex![0];
       if (
         decoded.decodedHex![1] ===
         '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
@@ -323,6 +329,9 @@ onBeforeMount(async () => {
         );
       }
     }
+    const realToAddress =
+      approvalSpender.value || decoded.tokenTo || decoded.toAddress || '';
+    identiconTo.value = network.value.identicon(realToAddress!.toLowerCase());
     decodedTx.value = decoded;
     fiatValue.value = new BigNumber(
       fromBase(decoded.tokenValue, decoded.tokenDecimals),
@@ -403,8 +412,8 @@ const approve = async () => {
     Request.value.params![0] as EthereumTransaction,
     web3,
   );
-  tx.getFinalizedTransaction({ gasPriceType: selectedFee.value }).then(
-    finalizedTx => {
+  tx.getFinalizedTransaction({ gasPriceType: selectedFee.value })
+    .then(finalizedTx => {
       const activityState = new ActivityState();
       TransactionSigner({
         account: account.value,
@@ -495,8 +504,14 @@ const approve = async () => {
           });
           Resolve.value(err);
         });
-    },
-  );
+    })
+    .catch(e => {
+      // Fork: a failed fee or gas lookup here left the popup spinning and
+      // the dApp without an answer; show it so the user can decline.
+      isProcessing.value = false;
+      errorMsg.value = e?.message ?? String(e);
+      console.error(e);
+    });
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {

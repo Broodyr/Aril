@@ -19,7 +19,8 @@ const NetworkEndpoints: Record<string, string> = {
   [NetworkNames.PuppyNet]: 'https://puppyscan.shib.io/api?',
   [NetworkNames.Shibarium]: 'https://www.shibariumscan.io/api?',
   [NetworkNames.MaticZK]: 'https://api.etherscan.io/v2/api?chainid=1101&',
-  [NetworkNames.Base]: 'https://api.etherscan.io/v2/api?chainid=8453&',
+  // Fork: Etherscan's free API no longer serves Base.
+  [NetworkNames.Base]: 'https://base.blockscout.com/api?',
   [NetworkNames.Celo]: 'https://explorer.celo.org/mainnet/api?',
   [NetworkNames.SyscoinNEVMTest]: 'https://explorer.tanenbaum.io/api?',
   [NetworkNames.SyscoinNEVM]: 'https://explorer.syscoin.org/api?',

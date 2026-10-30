@@ -81,7 +81,17 @@
       <send-alert
         v-if="!destinationBalanceCheck"
         :alert-type="AlertType.DESTINATION_BALANCE"
-        :existential-balance="existentialBalance"
+        :existential-balance="nativeExistentialBalance"
+      ></send-alert>
+      <send-alert
+        v-if="!hasFeeFunds && !edWarn"
+        :alert-type="AlertType.FEE_FUNDS"
+        :existential-balance="nativeExistentialBalance"
+      ></send-alert>
+      <send-alert
+        v-if="loadError"
+        :alert-type="AlertType.ERROR"
+        :message="loadError"
       ></send-alert>
 
       <div class="send-transaction__buttons">
@@ -141,6 +151,13 @@ import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import { BNType } from '@/providers/common/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
+import {
+  SubstrateAccountInfo,
+  canPayFee,
+  getSendAllAmount,
+  getSpendable,
+  parseAccountInfo,
+} from '../../libs/transferable';
 
 const props = defineProps({
   network: {
@@ -180,7 +197,31 @@ const selectedAsset = ref<SubstrateToken | Partial<SubstrateToken>>(
 const hasEnough = ref(false);
 const destinationHasEnough = ref(true);
 const sendMax = ref(false);
-const existentialBalance = ref('0');
+// Fork: the sender's system.account, for locks, ED and fee checks.
+const fromAccountInfo = ref<SubstrateAccountInfo | null>(null);
+const hasFeeFunds = ref(true);
+const loadError = ref('');
+// Fork: identify DOT by its class; upstream compared names and symbols,
+// which any Asset Hub asset can copy ("Polkadot" / "DOT").
+const isNative = computed(
+  () => selectedAsset.value instanceof SubstrateNativeToken,
+);
+const nativeExistentialBalance = computed(
+  () =>
+    `${fromBase(
+      props.network.existentialDeposit!.toString(),
+      props.network.decimals,
+    )} ${props.network.currencyName}`,
+);
+// Fork: the minimum of the asset being sent (an asset's minBalance, not DOT's).
+const existentialBalance = computed(() =>
+  isNative.value
+    ? nativeExistentialBalance.value
+    : `${fromBase(
+        (selectedAsset.value.existentialDeposit ?? toBN(0)).toString(),
+        selectedAsset.value.decimals ?? 0,
+      )} ${selectedAsset.value.symbol ?? ''}`,
+);
 const selected: string = route.params.id as string;
 const isLoadingAssets = ref(true);
 
@@ -206,15 +247,19 @@ const edWarn = computed(() => {
     ),
   );
   const ed = selectedAsset.value.existentialDeposit ?? toBN(0);
-  const userBalance = toBN(selectedAsset.value.balance ?? 0);
+  const userBalance =
+    isNative.value && fromAccountInfo.value
+      ? getSpendable(fromAccountInfo.value)
+      : toBN(selectedAsset.value.balance ?? 0);
 
   if (!sendMax.value && userBalance.sub(rawAmount).lte(ed)) {
     return true;
   }
 
-  const txFee = toBN(
-    toBase(fee.value.nativeValue, selectedAsset.value.decimals!),
-  );
+  // Fork: the fee is paid in DOT, so it only counts against a DOT send
+  // (upstream subtracted it in the asset's own units).
+  if (!isNative.value) return false;
+  const txFee = toBN(toBase(fee.value.nativeValue, props.network.decimals));
   if (!sendMax.value && userBalance.sub(txFee).sub(rawAmount).lt(ed)) {
     return true;
   } else {
@@ -233,15 +278,25 @@ const isAddress = computed(() => {
 
 onMounted(() => {
   isLoadingAssets.value = true;
-  existentialBalance.value = `${fromBase(
-    props.network.existentialDeposit!.toString(),
-    props.network.decimals,
-  )} ${props.network.currencyName}`;
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
   fetchTokens();
 });
 
+const FEE_ERROR = "Couldn't get the network fee or your balance:";
 const validateFields = async () => {
+  try {
+    await validate();
+    if (loadError.value.startsWith(FEE_ERROR)) loadError.value = '';
+  } catch (e: any) {
+    // Fork: a failed balance or fee lookup used to leave Send greyed out
+    // with no reason given.
+    console.error(e);
+    hasEnough.value = false;
+    loadError.value = `${FEE_ERROR} ${e?.message ?? e}`;
+  }
+};
+
+const validate = async () => {
   if (selectedAsset.value && isAddress.value) {
     destinationHasEnough.value = true;
     if (!isValidDecimals(amount.value || '0', selectedAsset.value.decimals!)) {
@@ -264,6 +319,10 @@ const validateFields = async () => {
     const sendOptions: SendOptions | undefined = sendMax.value
       ? { type: 'all' }
       : undefined;
+    const info = parseAccountInfo(
+      await api.query.system.account(addressFrom.value),
+    );
+    fromAccountInfo.value = info;
     const addressToBalance = await api.query.system
       .account(addressTo.value)
       .then((res: any) => {
@@ -285,31 +344,30 @@ const validateFields = async () => {
       await tx.paymentInfo(props.accountInfo.selectedAccount!.address)
     ).toJSON();
     const rawFee = toBN(partialFee?.toString() ?? '0');
-    const rawBalance = toBN(selectedAsset.value.balance!);
-    if (
-      sendMax.value &&
-      selectedAsset.value.name === accountAssets.value[0].name
-    ) {
-      rawAmount = rawAmount.sub(rawFee);
-      if (rawAmount.gtn(0)) {
-        amount.value = fromBase(
-          rawAmount.toString(),
-          selectedAsset.value.decimals!,
-        );
-      }
+    const ed = props.network.existentialDeposit!;
+    // Fork: DOT sends are checked against the spendable balance (free minus
+    // locks), and Max shows what transferAll will actually move.
+    const rawBalance = isNative.value
+      ? getSpendable(info)
+      : toBN(selectedAsset.value.balance!);
+    if (sendMax.value && isNative.value) {
+      rawAmount = getSendAllAmount(info, ed, rawFee);
+      amount.value = fromBase(
+        rawAmount.toString(),
+        selectedAsset.value.decimals!,
+      );
     }
     const nativeAsset = accountAssets.value[0];
-    if (rawAmount.ltn(0)) {
+    // Fork: every send's fee is paid in DOT, keeping locks and the ED;
+    // upstream never checked this for asset (USDC) sends.
+    hasFeeFunds.value = canPayFee(info, ed, rawFee);
+    if (rawAmount.lten(0)) {
       hasEnough.value = false;
-    } else if (
-      nativeAsset.symbol === selectedAsset.value.symbol &&
-      rawAmount.add(rawFee).gt(rawBalance)
-    ) {
+    } else if (isNative.value && sendMax.value) {
+      hasEnough.value = hasFeeFunds.value;
+    } else if (isNative.value && rawAmount.add(rawFee).gt(rawBalance)) {
       hasEnough.value = false;
-    } else if (
-      nativeAsset.symbol !== selectedAsset.value.symbol &&
-      rawAmount.gt(rawBalance)
-    ) {
+    } else if (!isNative.value && rawAmount.gt(rawBalance)) {
       hasEnough.value = false;
     } else {
       hasEnough.value = true;
@@ -337,8 +395,23 @@ watch(addressFrom, () => {
 });
 
 const fetchTokens = async () => {
-  const networkApi = (await props.network.api()) as SubstrateApi;
-  const networkAssets = await props.network.getAllTokens(addressFrom.value);
+  loadError.value = '';
+  // Fork: a failed lookup used to leave the token selector loading forever.
+  const onError = (e: any) => {
+    console.error(e);
+    isLoadingAssets.value = false;
+    loadError.value = `Couldn't load your balances: ${e?.message ?? e}`;
+  };
+  let networkApi: SubstrateApi;
+  let networkAssets: SubstrateToken[];
+  try {
+    networkApi = (await props.network.api()) as SubstrateApi;
+    networkAssets = (await props.network.getAllTokens(
+      addressFrom.value,
+    )) as SubstrateToken[];
+  } catch (e) {
+    return onError(e);
+  }
   const pricePromises = networkAssets.map(asset => asset.getLatestPrice());
   const balancePromises = networkAssets.map(asset => {
     if (!asset.balance) {
@@ -361,7 +434,7 @@ const fetchTokens = async () => {
     accountAssets.value = nonZeroAssets;
 
     isLoadingAssets.value = false;
-  });
+  }, onError);
 };
 
 const close = () => {
@@ -444,8 +517,8 @@ const setSendMax = () => {
       selectedAsset.value.decimals!,
     );
     amount.value = humanBalance;
-    validateFields();
     sendMax.value = true;
+    validateFields();
   }
 };
 
@@ -455,8 +528,7 @@ const destinationBalanceCheck = computed(() => {
     accountAssets.value &&
     accountAssets.value.length
   ) {
-    if (selectedAsset.value.symbol !== accountAssets.value[0].symbol)
-      return destinationHasEnough.value;
+    if (!isNative.value) return destinationHasEnough.value;
     else {
       const checkedValue = amount.value?.toString() ?? '0';
       const rawAmount = toBN(
@@ -491,7 +563,9 @@ const isDisabled = computed(() => {
     addressIsValid &&
     !edWarn.value &&
     edWarn.value !== undefined &&
-    destinationBalanceCheck.value
+    destinationBalanceCheck.value &&
+    hasFeeFunds.value &&
+    !loadError.value
   )
     isDisabled = false;
   return isDisabled;
