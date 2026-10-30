@@ -22,7 +22,6 @@ const rootstockTestnetOptions: EvmNetworkOptions = {
   currencyNameLong: 'Rootstock Testnet',
   node: 'wss://nodes.mewapi.io/ws/rsktest',
   icon,
-  basePath: "m/44'/37310'/0'/0",
   activityHandler: wrapActivityHandler(EtherscanActivity),
 };
 

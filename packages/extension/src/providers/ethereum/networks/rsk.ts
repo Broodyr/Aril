@@ -23,7 +23,6 @@ const rootstockOptions: EvmNetworkOptions = {
   currencyNameLong: 'Rootstock',
   node: 'wss://nodes.mewapi.io/ws/rsk',
   icon,
-  basePath: "m/44'/137'/0'/0",
   coingeckoID: CoingeckoPlatform.Rootstock,
   coingeckoPlatform: CoingeckoPlatform.Rootstock,
   activityHandler: wrapActivityHandler(EtherscanActivity),

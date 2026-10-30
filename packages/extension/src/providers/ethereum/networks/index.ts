@@ -1,7 +1,5 @@
 import ethNode from './eth';
-import etcNode from './etc';
 import maticNode from './matic';
-import maticZkNode from './maticzk';
 import bscNode from './bsc';
 import karuraEvmNode from './karura';
 import okcNode from './okc';
@@ -17,7 +15,6 @@ import arbNovaNode from './arb-nova';
 import ontEVMNode from './ontevm';
 import gnoNode from './gno';
 import avaxNode from './avax';
-import ftmNode from './ftm';
 import auroraNode from './aurora';
 import puppyNode from './puppy';
 import deriveNode from './derive';
@@ -32,8 +29,6 @@ import rolluxNode from './syscoin/rollux';
 import sonicNode from './sonic';
 import telosNode from './tlos';
 import blastNode from './blast';
-import sankoNode from './dmt';
-import degenNode from './degen';
 import immutableZkevmNode from './immutable-zkevm';
 import formaNode from './forma';
 import xlayerNode from './xlayer';
@@ -67,9 +62,7 @@ import nibiruTestnet from './nibiru-testnet';
 export default {
   sepolia: sepoliaNode,
   ethereum: ethNode,
-  etc: etcNode,
   matic: maticNode,
-  maticzk: maticZkNode,
   bsc: bscNode,
   karuraEvm: karuraEvmNode,
   okc: okcNode,
@@ -85,7 +78,6 @@ export default {
   arbitrumNova: arbNovaNode,
   gnosis: gnoNode,
   avax: avaxNode,
-  fantom: ftmNode,
   aurora: auroraNode,
   puppy: puppyNode,
   base: baseNode,
@@ -98,8 +90,6 @@ export default {
   sonic: sonicNode,
   telos: telosNode,
   blast: blastNode,
-  sanko: sankoNode,
-  degen: degenNode,
   immutableZkevm: immutableZkevmNode,
   forma: formaNode,
   xlayer: xlayerNode,

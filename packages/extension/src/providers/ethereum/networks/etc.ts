@@ -16,7 +16,6 @@ const etcOptions: EvmNetworkOptions = {
   currencyNameLong: 'Ethereum Classic',
   node: 'wss://nodes.mewapi.io/ws/etc',
   icon,
-  basePath: "m/44'/61'/0'/0",
   coingeckoID: 'ethereum-classic',
   coingeckoPlatform: CoingeckoPlatform.EthereumClassic,
   activityHandler: wrapActivityHandler(EtherscanActivity),

@@ -3,7 +3,6 @@ import { NetworkNames } from '@enkryptcom/types';
 import EthereumNetworks from '@/providers/ethereum/networks';
 import PolkadotNetworks from '@/providers/polkadot/networks';
 import BitcoinNetworks from '@/providers/bitcoin/networks';
-import KadenaNetworks from '@/providers/kadena/networks';
 import SolanaNetworks from '@/providers/solana/networks';
 import { BaseNetwork } from '@/types/base-network';
 import CustomNetworksState from '../custom-networks-state';
@@ -13,16 +12,17 @@ import Polkadot from '@/providers/polkadot/networks/polkadot';
 import Bitcoin from '@/providers/bitcoin/networks/bitcoin';
 import Kadena from '@/providers/kadena/networks/kadena';
 import Solana from '@/providers/solana/networks/solana';
-import MassaNetworks from '@/providers/massa/networks';
 import Massa from '@/providers/massa/networks/mainnet';
 
+// Fork: Kadena and Massa are cut (2026-10-30). Their code stays, unreachable, to
+// keep upstream merges small.
 const providerNetworks: Record<ProviderName, Record<string, BaseNetwork>> = {
   [ProviderName.ethereum]: EthereumNetworks,
   [ProviderName.polkadot]: PolkadotNetworks,
   [ProviderName.bitcoin]: BitcoinNetworks,
-  [ProviderName.kadena]: KadenaNetworks,
+  [ProviderName.kadena]: {},
   [ProviderName.solana]: SolanaNetworks,
-  [ProviderName.massa]: MassaNetworks,
+  [ProviderName.massa]: {},
   [ProviderName.enkrypt]: {},
 };
 const getAllNetworks = async (
@@ -36,9 +36,7 @@ const getAllNetworks = async (
   const allNetworks = (Object.values(EthereumNetworks) as BaseNetwork[])
     .concat(Object.values(PolkadotNetworks) as BaseNetwork[])
     .concat(Object.values(BitcoinNetworks) as BaseNetwork[])
-    .concat(Object.values(KadenaNetworks) as BaseNetwork[])
-    .concat(Object.values(SolanaNetworks) as BaseNetwork[])
-    .concat(Object.values(MassaNetworks) as BaseNetwork[]);
+    .concat(Object.values(SolanaNetworks) as BaseNetwork[]);
 
   if (!includeCustom) {
     return allNetworks;
@@ -85,7 +83,6 @@ const POPULAR_NAMES = [
   NetworkNames.Bitcoin,
   NetworkNames.Ethereum,
   NetworkNames.Solana,
-  NetworkNames.Massa,
   NetworkNames.Matic,
   NetworkNames.Polkadot,
   NetworkNames.Binance,

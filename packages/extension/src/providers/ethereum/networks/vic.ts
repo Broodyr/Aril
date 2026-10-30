@@ -18,7 +18,6 @@ const tomoOptions: EvmNetworkOptions = {
   node: 'wss://ws.viction.xyz',
   icon,
   coingeckoID: 'tomochain',
-  basePath: "m/44'/889'/0'/0",
   assetsInfoHandler,
   activityHandler: wrapActivityHandler(TomoScan),
 };

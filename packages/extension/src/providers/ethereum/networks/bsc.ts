@@ -19,7 +19,6 @@ const bscOptions: EvmNetworkOptions = {
   icon,
   coingeckoID: 'binancecoin',
   coingeckoPlatform: CoingeckoPlatform.Binance,
-  basePath: "m/44'/714'",
   NFTHandler,
   assetsInfoHandler,
   activityHandler: wrapActivityHandler(() => Promise.resolve([])),
