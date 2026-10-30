@@ -64,7 +64,7 @@ Consequences:
 ### WP1 — Strip telemetry and bloat (keep the diff small)
 Prefer **disabling at the registry level** over deleting files, so upstream merges stay easy.
 - ✅ Done: metrics are a no-op (`libs/metrics/amplitude.ts` keeps the interface, sends nothing), `@amplitude/analytics-browser` is removed, Firefox onboarding starts at Create/Restore (no analytics screen), and the "Disable Amplitude Events" toggle is gone from Settings → General.
-- Network list: **keep the full list** (decided 2026-10-29). With the portfolio view (WP7) it's useful to see every network; pin the ones you use.
+- Network list: **keep it, minus Kadena, Massa, Ethereum Classic, Polygon zkEVM, Fantom, Degen and Sanko** (revised 2026-10-30; was the full list). With the portfolio view (WP7) it's useful to see every network; pin the ones you use. Kadena and Massa are removed at the registry level (`libs/utils/networks.ts`, `providers/index.ts`, the Kadena inject script, provider-page routes, account creation), the five EVM networks from `providers/ethereum/networks/index.ts` (their backends were dead or flaky, and Polygon zkEVM is being sunset); all the code stays, unreachable. The other networks are meant to be properly supported (WP10), except small no-name L2s, which stay listed without review.
 - ✅ Done: Swap and Buy/Sell buttons removed (assets view and asset detail), NFTs tab removed, "Add hardware wallet account" removed. Their routes and code stay, unreachable, to keep merges small. **Deposit** stays: it's the receive screen (address + QR). Not touched: the DApps tab (a curated list of dApp links on some networks).
 - **Ad-like and promo elements**: removed (2026-10-29). Switched off at the source where possible, to keep upstream merges easy:
   - "Updated!" badge in the sidebar header (`app-menu/index.vue`).
@@ -104,7 +104,7 @@ Remaining:
 - Tests: 0.15320000 BTC displays as `0.1532`; 0.15324567 BTC shows all 8 digits; 10.717232 USDC shows all 6.
 
 ### WP4 — BTC correctness
-**Status (2026-10-29):** A and D done, plus WP3. Unit-tested (BIP-84 vectors, send planning, formatter) and checked in Firefox: a new BTC account derives `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` (the BIP-84 vector), live mempool.space fees and Bitcoin ETAs show, a custom rate applies ("Custom" label), and a failed fee fetch shows an error and blocks Send. **Not yet done: a live testnet send** (confirm RBF, one-output Max, change). B and C done (2026-10-30), see below. E is open.
+**Status (2026-10-29):** A and D done, plus WP3. Unit-tested (BIP-84 vectors, send planning, formatter) and checked in Firefox: a new BTC account derives `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` (the BIP-84 vector), live mempool.space fees and Bitcoin ETAs show, a custom rate applies ("Custom" label), and a failed fee fetch shows an error and blocks Send. **Not yet done: a live testnet send** (confirm RBF, one-output Max, change; steps in WP6). B and C done (2026-10-30), see below. E is open.
 - A: superseded by B: `basePath` is now `m/84'/0'` (testnet `m/84'/1'`), and an account index is a BIP-84 account. Accounts made by upstream (m/49) or by the A-era build (`m/84'/0'/0'/0`) stay single-address.
 - D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
@@ -128,7 +128,7 @@ Remaining:
 - Restore: account discovery (BIP-44) adds Bitcoin Account 2, 3… while each has receive history, stopping at the first unused one; capped at 20 s so unlock can't hang.
 - Checked in Firefox with the public `abandon … about` seed (mainnet, real history): discovery added the used accounts; the scan followed account 1 to receive #41 and Deposit showed receive #42 (cross-checked by an independent derivation); with fake coins on receive #3 and change #0, a 0.0008 BTC send picked two of three coins, sent change to change #1, and the signed tx (caught before broadcast) had valid signatures from both keys, RBF, and a fee of exactly 1 sat/vB × 209 vB.
 - Upstream bugs found on the way, fixed: initAccounts could run twice at once (Enter + click on unlock) and create duplicate accounts; now single-flight, and the lock screen ignores a second unlock. An outgoing tx whose only output is OP_RETURN (no address) crashed the activity list; shown as "(no address)".
-- Known gaps: Litecoin/Dogecoin stay single-address, and (upstream design) their accounts are the Bitcoin accounts' keys shown as LTC/DOGE addresses (`getAccountsByNetworkName` filters by signer type only), so funds there need a custom path to restore elsewhere; don't hold LTC/DOGE in this wallet. dApps (connect, `signPsbt`) see only the account's own address. A tx that is broadcast but never confirms leaves its change index skipped (harmless unless it happens 20 times in a row). The fix for the duplicate-accounts race is unit-level only: it needs a fresh restore to see live. Cached activity records are never rewritten by upstream's activity cache, only their status.
+- Known gaps: Litecoin/Dogecoin stay single-address, and (upstream design) their accounts are the Bitcoin accounts' keys shown as LTC/DOGE addresses (`getAccountsByNetworkName` filters by signer type only), so funds there need a custom path to restore elsewhere; don't hold LTC/DOGE in this wallet. The testnet network works the same way: it shows `m/84'/0'/<n>'` keys as `tb1…`, and the `m/84'/1'` base path only applies to an account added while on the testnet view, which then also shows up as a mainnet account. dApps (connect, `signPsbt`) see only the account's own address. A tx that is broadcast but never confirms leaves its change index skipped (harmless unless it happens 20 times in a row). The fix for the duplicate-accounts race is unit-level only: it needs a fresh restore to see live. Cached activity records are never rewritten by upstream's activity cache, only their status.
 
 **C. Coin selection.** Upstream spends **every** UTXO of the account on every send. That's fine for "Max", but it links all your coins and wastes fees on large wallets. Add simple selection (largest-first until covered, or branch-and-bound), unless Max is selected.
 - ✅ Done (`selectCoins` in `libs/tx-plan.ts`): branch-and-bound first looks for a set that needs no change output (inputs cover amount + one-output fee, and the leftover after a two-output fee is below dust), preferring the least overpay; otherwise largest-first until covered. Coins worth less than their own input fee are skipped by the changeless search. Max still spends every coin. The fee picker prices each tier with its own selection.
@@ -141,7 +141,17 @@ Remaining:
 - **Max fee bug:** `updateUTXOs` sizes every tx for 2 outputs. Size it for 1 output when Max is selected (or no change will result).
 - **Dust change bug:** any remainder > 0 becomes a change output. A remainder below the dust limit (294 sats for P2WPKH) makes the tx non-standard and nodes reject it. Fold sub-dust remainders into the fee.
 
-**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server.
+**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server. `libs/api-esplora.ts` (added for testnet4) speaks that API, so this is mostly a URL change; the ordinals filter would still call MEW.
+
+**F. Speed up (RBF).** Not built yet. Transactions signal RBF, but the wallet can't replace one; today a stuck BTC transaction needs the seed loaded into Sparrow.
+- A **Speed up** button on pending outgoing BTC transactions: same inputs, higher fee rate, the difference taken from the change. Reuses the signer, `feeForSize` and the verify screen.
+- Fee rule (BIP-125): the new fee beats the old one by at least 1 sat/vB of the new transaction's size, and no new unconfirmed inputs.
+- No change to take from (Max or a changeless send): add another confirmed coin with a new change output; for Max, reduce what the recipient gets, only after an explicit confirmation.
+- Change already spent by a later send: refuse and explain, because the replacement would cancel that send.
+- Activity: mark the old transaction replaced, or it stays "pending" forever.
+- Optional, same mechanics: **Cancel**, one output back to your own next receive address.
+- Same session: don't auto-spend unconfirmed incoming coins (the sender can RBF them away; WP9). Nothing filters them today. Your own unconfirmed change stays spendable.
+- Live test on testnet4 (WP6): a low-fee send, Speed up, the replacement confirms, the original disappears.
 
 ### WP5 — Firefox for Android
 1. Install the signed XPI on Firefox for Android (release channel supports installing signed XPIs from a file; a recent project documents this for Firefox 142+). ❓ check on your phone.
@@ -167,6 +177,15 @@ Remaining:
    - `dot0`: Nova or Talisman root address (Polkadot format, starts with 1)
 2. Run `pwsh packages/extension/src/providers/tests/check-wallet-fixtures.ps1` from the repo root. It reads the seed masked, keeps it only in that process's environment for the run, and prints only addresses.
 - [ ] All match, and the independent cross-check passes on your seed.
+
+**BTC on testnet4 first (free, same send code as mainnet).** MEW's Haskoin testnet node is gone ("Service Unavailable"), so the testnet network now uses mempool.space's Esplora API on testnet4 (`libs/api-esplora.ts`). Use a **throwaway wallet, never your real seed**: the testnet view shows your Bitcoin account's own key as a `tb1…` address (see the known gap in WP4-B), so the same key hash would be public on both chains. Don't press "Add account" while on the testnet view either.
+1. Create a new wallet in a test Firefox profile, pick **Bitcoin Testnet4** in the sidebar's testnets, and take the `tb1…` address from Deposit.
+2. Get coins from a faucet (`coinfaucet.eu/en/btc-testnet4` or `mempool.space/testnet4/faucet`; they need a CAPTCHA or login, so you do this step).
+3. Run the checks below on `mempool.space/testnet4`:
+- [ ] Send with change: two outputs, change to a fresh address, RBF shown, fee rate as picked.
+- [ ] A second send: change moves on to yet another address.
+- [ ] Max: one output, no change, fee rate as picked.
+- [ ] Activity shows each send, Pending then confirmed; balance matches the explorer.
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
 - [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
@@ -254,8 +273,25 @@ Anyone can send any asset to your addresses. The danger isn't receiving it but w
   - **Corrected (2026-10-30):** every `assets`-pallet asset you hold is listed, with its on-chain name and symbol; only USDC (1337), USDt (1984) and DED (30) get a price and icon. Assets are permissionless, so anyone can send a fake "USD Coin"; unknown ids now show as "#<id> <name>". `foreignAssets` (bridged ETH etc.) stay invisible, recoverable in Nova.
   - Existential deposit and sufficiency: fixed in WP8 (Max on an account holding assets keeps 0.01 DOT and says so; the asset warning uses the asset's `minBalance`). Receiving a non-sufficient asset needs DOT for its deposit; the send screen refuses asset sends to an address without DOT.
   - Fees are paid in DOT: fixed in WP8 ("Not enough DOT for the network fee").
-- **Not held, out of scope:** Solana, Kadena, Massa, Litecoin, Dogecoin and non-Asset-Hub Substrate chains each have their own code paths. Don't hold assets on them in this wallet.
+- **Not reviewed yet (WP10):** Solana, Litecoin, Dogecoin and non-Asset-Hub Substrate chains each have their own code paths. Don't hold assets on them in this wallet until WP10 covers them.
 - **Output:** a fix or a documented decision per item, and live tests in WP6 for anything fixed.
+
+### WP10 — Support the remaining chains
+**Decided 2026-10-30:** Kadena, Massa, Ethereum Classic, Polygon zkEVM, Fantom, Degen and Sanko are cut (WP1). Everything else should be properly supported, except small no-name L2s. "Supported" means: keys restore in a standard wallet, a WP8/WP9-style review of send and balance failures, and live tests added to WP6. Until a chain is done here, don't hold assets on it.
+
+Audit (2026-10-30), by family:
+- **EVM** (59 networks after the cuts): keys are standard `m/44'/60'`, so MetaMask or Rabby restore them on any chain. Done: BSC, Rootstock, Rootstock testnet and Viction (and the cut Ethereum Classic) no longer override the base path, which made Add account create a non-standard key that appeared on every EVM network. About 26 networks have no token detection (received tokens stay invisible until imported, still recoverable).
+- **Substrate** (13): same paths as DOT (polkadot-js root, then `//<n>`); only DOT is tested. Backends up.
+- **Solana** (1): keys match an independent SLIP-10 derivation at Phantom's path `m/44'/501'/<n>'/0'` (accounts 1 and 2). Backend up.
+- **Litecoin, Dogecoin:** wrong keys (below).
+- **Backends down on 2026-10-30:** Ethereum Classic and Polygon zkEVM (MEW's websocket for each), Degen and Sanko (small L3s); Fantom answered 503 once. All five are cut. The other sampled mainnet backends answered.
+
+Work:
+- **LTC and DOGE keys:** give each coin its own accounts, `m/84'/2'/<n>'` and `m/44'/3'/<n>'`, instead of showing the Bitcoin accounts' keys (`getAccountsByNetworkName` and the other account lists filter by signer type only). Create them at wallet init. Also fixes testnet's keys.
+- **LTC and DOGE sends:** fresh change addresses (a scan in `api-ss.ts`, as BTC has). Litecoin's fee handler adds a flat 10–20 sat/vB (21 sat/vB when the network wants about 1). Review failures and DOGE's P2PKH path.
+- **Solana review:** send, SPL tokens, fees and rent, failed lookups, dApp signing display.
+- **Other Substrate chains:** review what differs from Asset Hub (assets, fees, existential deposits).
+- **Named EVM chains:** fee models that differ from Ethereum and Base (zkSync, Celo…).
 
 
 ## 3. Open hands-on checks
