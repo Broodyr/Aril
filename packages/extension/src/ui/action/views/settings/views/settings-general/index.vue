@@ -41,24 +41,6 @@
       <p>Enable Enkrypt act like Unisat wallet for dapps</p>
     </div>
 
-    <settings-switch
-      title="Disable Amplitude Events"
-      :is-checked="!isMetricsEnabled"
-      @update:check="toggleMetricsEnabled"
-    />
-    <div class="settings__label">
-      <p>
-        MEW uses Amplitude events to improve Enkrypt. No identifiable
-        information is collected.
-      </p>
-    </div>
-    <settings-button title="Settings backup" @click="$emit('open:backups')" />
-    <div class="settings__label">
-      <p>
-        Save your current list of accounts across all networks, so you don't
-        need to re-generate them.
-      </p>
-    </div>
     <!-- <base-select
       :select="selecTimer"
       title="Auto-lock timer"
@@ -77,11 +59,9 @@ import { onMounted, ref } from 'vue';
 import SettingsInnerHeader from '@action/views/settings/components/settings-inner-header.vue';
 // import BaseSelect from '@action/components/base-select/index.vue';
 import SettingsSelect from '@action/views/settings/components/settings-select.vue';
-import SettingsButton from '@action/views/settings/components/settings-button.vue';
 import SettingsSwitch from '@action/views/settings/components/settings-switch.vue';
 import SettingsState from '@/libs/settings-state';
 import { SettingsType } from '@/libs/settings-state/types';
-import { optOutofMetrics } from '@/libs/metrics';
 import { useCurrencyStore } from '../../store';
 import { storeToRefs } from 'pinia';
 
@@ -89,7 +69,6 @@ const settingsState = new SettingsState();
 const isEthereumDisabled = ref(false);
 const isPolkadotjsDisabled = ref(false);
 const isUnisatEnabled = ref(true);
-const isMetricsEnabled = ref(true);
 
 const store = useCurrencyStore();
 const { setSelectedCurrency } = store;
@@ -101,7 +80,6 @@ onMounted(async () => {
   isEthereumDisabled.value = allSettings.evm.inject.disabled;
   isPolkadotjsDisabled.value = !allSettings.substrate.injectPolkadotjs;
   isUnisatEnabled.value = allSettings.btc.injectUnisat;
-  isMetricsEnabled.value = allSettings.enkrypt.isMetricsEnabled;
 });
 const toggleEthereumDisable = async (isChecked: boolean) => {
   const evmSettings = await settingsState.getEVMSettings();
@@ -123,13 +101,6 @@ const toggleUnisatEnable = async (isChecked: boolean) => {
   btcSettings.injectUnisat = isChecked;
   await settingsState.setBtcSettings(btcSettings);
   isUnisatEnabled.value = isChecked;
-};
-const toggleMetricsEnabled = async (isChecked: boolean) => {
-  const enkryptSettings = await settingsState.getEnkryptSettings();
-  enkryptSettings.isMetricsEnabled = !isChecked;
-  await settingsState.setEnkryptSettings(enkryptSettings);
-  optOutofMetrics(isChecked);
-  isMetricsEnabled.value = !isChecked;
 };
 </script>
 

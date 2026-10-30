@@ -56,15 +56,15 @@ Consequences:
 - Fork to your GitHub. Upstream pins **Node 22.18** (`.nvmrc`, `Dockerfile`). `yarn install`, `yarn build:all`, `yarn build:firefox`.
 - The local checkout's `origin` is enkryptcom itself: rename it to `upstream` and add your fork as `origin`.
 - **Change the Gecko ID** in `src/manifest/manifest.firefox.ts` (`browser_specific_settings.gecko.id`) to your own, e.g. `enkrypt-minified@broodyr`. Rename the add-on (name/short_name in `manifest.base.ts`) so it can't be confused with upstream.
-- **Raise `strict_min_version` to 128** if injection stays: the inject script is a `world: 'MAIN'` content script, which Firefox only supports from 128.
+- **Raise `strict_min_version` to 128**: dApp injection stays (decided 2026-10-29), and the inject script is a `world: 'MAIN'` content script, which Firefox only supports from 128.
 - Sign as **unlisted** on AMO (automated review). AMO wants reproducible builds, so use upstream's Docker recipe (README) and upload the source zip with the XPI. ✅ verified: the recipe is bash-only (`pwd`, `id -u`) and `yarn install` over a Windows bind mount is slow and risks line-ending drift, so run it from **WSL2 Ubuntu with the repo cloned inside the Linux filesystem**. Docker Desktop and Ubuntu WSL2 are already installed.
 - ❓ check: AMO may require `browser_specific_settings.gecko_android` for the Android install to be allowed; add it if the Android install refuses.
 
 ### WP1 — Strip telemetry and bloat (keep the diff small)
 Prefer **disabling at the registry level** over deleting files, so upstream merges stay easy.
-- Hard-disable metrics: make `libs/metrics` a no-op and remove `@amplitude/analytics-browser`. Skip the analytics opt-in screen in onboarding (`ui/onboard/user-analytics.vue`).
-- Network list: keep Bitcoin, Ethereum, Base, Polkadot (relay, for recovering stray funds), Asset Hub DOT. Hide the rest from the default list (they can stay available under "add network").
-- Hide or remove: Swap, Buy/Sell, NFTs/Ordinals, Kadena, Solana, Massa, hardware wallets (WebUSB doesn't work on Android anyway). Keep **Deposit**: it's the receive screen (address + QR).
+- ✅ Done: metrics are a no-op (`libs/metrics/amplitude.ts` keeps the interface, sends nothing), `@amplitude/analytics-browser` is removed, Firefox onboarding starts at Create/Restore (no analytics screen), and the "Disable Amplitude Events" toggle is gone from Settings → General.
+- Network list: **keep the full list** (decided 2026-10-29). With the portfolio view (WP7) it's useful to see every network; pin the ones you use.
+- ✅ Done: Swap and Buy/Sell buttons removed (assets view and asset detail), NFTs tab removed, "Add hardware wallet account" removed. Their routes and code stay, unreachable, to keep merges small. **Deposit** stays: it's the receive screen (address + QR). Not touched: the DApps tab (a curated list of dApp links on some networks).
 - **Ad-like and promo elements**: removed (2026-10-29). Switched off at the source where possible, to keep upstream merges easy:
   - "Updated!" badge in the sidebar header (`app-menu/index.vue`).
   - Solana staking banners (sidebar and Solana assets view) and the survey popup: `libs/banners-state` always returns `false`.
@@ -73,11 +73,11 @@ Prefer **disabling at the registry level** over deleting files, so upstream merg
   - Onboarding "Follow us" links and "How to get started" (`onboard/create-wallet/wallet-ready.vue`).
   - Settings "Bug bounty program" and "About" (the About page was only social links; the page file is left in place, unreachable).
   - Sidebar "New" network tab (`app-menu/components/app-menu-tab.vue`).
-  - Still there, by choice: Settings "Contact support" (MEW support) and "Privacy and terms"; the onboarding analytics screen (goes with the WP1 metrics item).
-- **dApp injection** ✅ verified: on by default for every `http`, `https` and `file://` page. It's added at build time by `configs/vite/transform-manifest.ts` (`contentscript.js` + `inject.js` in the MAIN world, plus web-accessible resources), not in the manifest source. If you don't use dApps, remove those entries there: it's the biggest attack surface.
-- Remove the `clipboardRead` permission unless something needs it.
-- **Remove MEW screening** (`libs/utils/screening.ts`, ✅ verified): every viewed address goes to `partners.mewapi.io/o/walletscreen`, and a flagged address replaces the whole UI with "Access restricted" (seen live with the public `abandon … about` test seed). `isGeoRestricted` fails closed: if MEW's API is unreachable, you're treated as restricted. Make both return `false` and drop the calls.
-- **Disable cloud backup lookup on restore** (seen live): restoring a seed queries MEW for account-name backups made with it, so MEW learns which wallet you're restoring. Skip the backup-detected step and the backup upload.
+  - Still there, by choice: Settings "Contact support" (MEW support) and "Privacy and terms".
+- **dApp injection** ✅ verified: on by default for every `http`, `https` and `file://` page. It's added at build time by `configs/vite/transform-manifest.ts` (`contentscript.js` + `inject.js` in the MAIN world, plus web-accessible resources), not in the manifest source. **Kept**: you use dApps. It's the biggest attack surface, so keep the per-site connection approvals as they are.
+- `clipboardRead` ✅ verified needed: the "Paste" button in every send address field uses `document.execCommand('paste')`, which Firefox only allows with that permission. Kept; drop it only together with those buttons.
+- ✅ Done: **MEW screening removed** (`libs/utils/screening.ts` returns `false`, no requests). Was: every viewed address goes to `partners.mewapi.io/o/walletscreen`, and a flagged address replaces the whole UI with "Access restricted" (seen live with the public `abandon … about` test seed). `isGeoRestricted` fails closed: if MEW's API is unreachable, you're treated as restricted. Make both return `false` and drop the calls.
+- ✅ Done: **cloud backups off** (`BACKUPS_DISABLED` in `libs/backup-state/configs.ts`: no listing on restore, no uploads after account changes; the Settings backup entry is gone). Was: restoring a seed queries MEW for account-name backups made with it, so MEW learns which wallet you're restoring. Skip the backup-detected step and the backup upload.
 
 ### WP2 — Dark mode
 **Status:** ported from the Dec 2025 WIP onto `cd60f949` (branch `dark`; the original WIP is kept on `dark-wip`).
@@ -155,6 +155,7 @@ A home screen listing every non-zero balance across all pinned networks and all 
 - Totals: one fiat total at the top. Hide zero balances, with a toggle.
 - Performance: run fetches in parallel with a concurrency cap (~4), cache results with a short time-to-live, and show per-network loading and error states so one slow RPC doesn't block the list. Fetch only pinned networks.
 - Make it the default landing view, with the existing per-network view still one tap away.
+- Option for the control: a "Portfolio" tab in the sidebar's network tabs, where the removed "New" tab was (All / Pinned / Portfolio).
 
 ---
 

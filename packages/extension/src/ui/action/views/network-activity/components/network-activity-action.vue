@@ -7,12 +7,6 @@
       >
         <Deposit />Deposit
       </button>
-      <button
-        class="network-activity__action-item"
-        @click="$emit('open:buyAction')"
-      >
-        <Buy />Buy/Sell
-      </button>
       <router-link
         :to="{
           name: 'send-transaction',
@@ -22,24 +16,13 @@
       >
         <Send />Send
       </router-link>
-      <router-link
-        class="network-activity__action-item"
-        :to="{
-          name: 'swap',
-          params: { id: route.params.id },
-        }"
-      >
-        <Swap />Swap
-      </router-link>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import Deposit from '@action/icons/actions/deposit.vue';
-import Buy from '@action/icons/actions/buy.vue';
 import Send from '@action/icons/actions/send.vue';
-import Swap from '@action/icons/actions/swap.vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();
 

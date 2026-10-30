@@ -55,21 +55,9 @@
         </a>
 
         <div
-          v-if="
-            hwWallet.isNetworkSupported(network.name) ||
-            network.signer[0] === SignerType.secp256k1
-          "
+          v-if="network.signer[0] === SignerType.secp256k1"
           class="accounts__action-divider"
         />
-
-        <a
-          v-if="hwWallet.isNetworkSupported(network.name)"
-          class="accounts__action-button hardware"
-          @click="openHardware(network.name)"
-        >
-          <add-hardware-account />
-          Add hardware wallet account
-        </a>
 
         <a
           v-if="network.provider !== ProviderName.kadena"
@@ -114,16 +102,13 @@ import AddAccount from '@action/icons/common/add-account.vue';
 import AddAccountForm from './components/add-account-form.vue';
 import RenameAccountForm from './components/rename-account-form.vue';
 import DeleteAccountForm from './components/delete-account-form.vue';
-import AddHardwareAccount from '@action/icons/actions/add-hardware-account.vue';
 import ImportAccountIcon from '@action/icons/actions/import-account-icon.vue';
 import ImportAccount from '@action/views/import-account/index.vue';
 import BaseInputDebounced from '@action/components/base-input-debounced/index.vue';
 import { AccountsHeaderData } from '../../types/account';
 import { PropType, ref, computed } from 'vue';
-import openHardware from '@/libs/utils/open-hardware';
 import scrollSettings from '@/libs/utils/scroll-settings';
 import { EnkryptAccount } from '@enkryptcom/types';
-import HWwallets from '@enkryptcom/hw-wallets';
 import { SignerType } from '@enkryptcom/types';
 import { BaseNetwork } from '@/types/base-network';
 import { WalletType } from '@enkryptcom/types';
@@ -136,7 +121,6 @@ const isAddAccount = ref(false);
 const isRenameAccount = ref(false);
 const isDeleteAccount = ref(false);
 const isImportAccount = ref(false);
-const hwWallet = new HWwallets();
 const props = defineProps({
   network: {
     type: Object as PropType<BaseNetwork>,

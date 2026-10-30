@@ -1,12 +1,6 @@
 <template>
   <div class="asset-detail__action">
     <div class="asset-detail__action-wrap">
-      <button
-        class="asset-detail__action-item"
-        @click="$emit('open:buyAction')"
-      >
-        <Buy />Buy/Sell
-      </button>
       <router-link
         :to="{
           name: 'send-transaction',
@@ -20,23 +14,12 @@
       >
         <Send />Send
       </router-link>
-      <router-link
-        class="asset-detail__action-item"
-        :to="{
-          name: 'swap',
-          params: { id: route.params.id },
-        }"
-      >
-        <Swap />Swap
-      </router-link>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import Buy from '@action/icons/actions/buy.vue';
 import Send from '@action/icons/actions/send.vue';
-import Swap from '@action/icons/actions/swap.vue';
 
 import type { AssetsType } from '@/types/provider';
 import { useRoute } from 'vue-router';

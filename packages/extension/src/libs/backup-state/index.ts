@@ -22,7 +22,7 @@ import {
 } from '@enkryptcom/utils';
 import { hashPersonalMessage } from '@ethereumjs/util';
 import { v4 as uuidv4 } from 'uuid';
-import { BACKUP_URL, HEADERS } from './configs';
+import { BACKUP_URL, BACKUPS_DISABLED, HEADERS } from './configs';
 import { EnkryptAccount, SignerType, WalletType } from '@enkryptcom/types';
 import KeyRingBase from '../keyring/keyring';
 
@@ -78,6 +78,7 @@ class BackupState {
     signature: string;
     pubkey: string;
   }): Promise<ListBackupType[]> {
+    if (BACKUPS_DISABLED) return [];
     let signature: string = '';
     let pubkey: string = '';
     if (options) {
@@ -107,6 +108,7 @@ class BackupState {
   }
 
   async getBackup(userId: string): Promise<BackupType | null> {
+    if (BACKUPS_DISABLED) return null;
     const mainWallet = await this.getMainWallet();
     const now = new Date();
     const messageToSign = `${userId}-GET-BACKUP-${(now.getUTCMonth() + 1).toString().padStart(2, '0')}-${now.getUTCDate().toString().padStart(2, '0')}-${now.getUTCFullYear()}`;
@@ -247,6 +249,7 @@ class BackupState {
   }
 
   async backup(firstTime: boolean): Promise<boolean> {
+    if (BACKUPS_DISABLED) return true;
     const state = await this.getState();
     if (firstTime && state.lastBackupTime !== 0) {
       return true;
@@ -356,6 +359,7 @@ class BackupState {
     await this.setState({ ...state, enabled: true });
   }
   async isBackupEnabled(): Promise<boolean> {
+    if (BACKUPS_DISABLED) return false;
     const state: IState = await this.getState();
     return state.enabled;
   }
