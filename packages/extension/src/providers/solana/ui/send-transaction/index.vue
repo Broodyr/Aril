@@ -476,7 +476,7 @@ const fetchAssets = () => {
 
 const sendButtonTitle = computed(() => {
   let title = 'Send';
-  if (parseInt(sendAmount.value) > 0)
+  if (Number(sendAmount.value) > 0)
     title =
       'Send ' +
       formatFloatingPointValue(sendAmount.value).value +

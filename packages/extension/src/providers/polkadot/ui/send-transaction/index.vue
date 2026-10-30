@@ -428,7 +428,7 @@ const inputAmount = (inputAmount: string) => {
 
 const sendButtonTitle = computed(() => {
   let title = 'Send';
-  if (parseInt(amount.value ?? '0') > 0)
+  if (Number(amount.value ?? '0') > 0)
     title =
       'Send ' +
       formatFloatingPointValue(amount.value!).value +

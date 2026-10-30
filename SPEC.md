@@ -103,10 +103,16 @@ Remaining:
 - Tests: 0.15320000 BTC displays as `0.1532`; 0.15324567 BTC shows all 8 digits; 10.717232 USDC shows all 6.
 
 ### WP4 — BTC correctness
-**Status (2026-10-29):** A and D done in code, plus WP3; unit-tested (BIP-84 vectors, send planning, formatter) and building, **not yet checked in the browser or with a live send**. B, C and E are open.
+**Status (2026-10-29):** A and D done, plus WP3. Unit-tested (BIP-84 vectors, send planning, formatter) and checked in Firefox: a new BTC account derives `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` (the BIP-84 vector), live mempool.space fees and Bitcoin ETAs show, a custom rate applies ("Custom" label), and a failed fee fetch shows an error and blocks Send. **Not yet done: a live testnet send** (confirm RBF, one-output Max, change). B, C and E are open.
 - A: `basePath` is `m/84'/0'/0'/0` (testnet `m/84'/1'/0'/0`). Existing upstream BTC accounts keep their old m/49 path.
 - D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
+- Known gap: while a custom rate is active, the fee picker still highlights the preset tier and shows its fee in the header.
+- Known upstream issues, not fixed yet:
+  - A failed UTXO or ordinals lookup (MEW's node or `partners.mewapi.io/ordinals`) returns no coins, so the wallet shows a zero spendable balance and "Not enough balance" with no explanation. Show "couldn't load your coins" instead.
+  - The ordinals filter (`libs/filter-ordinals.ts`) sends your address to MEW on every UTXO lookup, and when the address holds any ordinal it also excludes every UTXO of 1,000 sats or less. The displayed balance comes from a different query, so Max can send less than the shown balance. Revisit with WP4-E.
+  - The BTC send header still offers the NFT/ordinal send toggle, although NFTs are hidden elsewhere.
+  - Litecoin and Dogecoin share the BTC send screen but keep MEW's fee source, which may still fall back to fixed rates silently.
 
 **A. Standard path (required).** Change `basePath` in `providers/bitcoin/networks/bitcoin.ts` from `m/49'/0'/0'/0` to `m/84'/0'/0'/0`.
 - This is a **breaking** change for any BTC account created by upstream Enkrypt, which is fine because this fork starts fresh.

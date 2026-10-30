@@ -10,6 +10,7 @@
         class="transaction-fee__wrap"
         :class="[
           { header: isHeader, 'transaction-fee__as-popup': isPopup },
+          { 'with-extra': !!$slots.default },
           { show: isPopup && model },
         ]"
       >
@@ -180,6 +181,15 @@ const closepopup = () => {
       padding: 0;
       max-height: 512px;
       overflow-y: auto;
+
+      // Tighter tiers when a chain adds a row below them (BTC custom
+      // rate), so everything fits without scrolling.
+      &.with-extra :deep(.transaction-fee-item) {
+        height: 76px;
+      }
+      &.with-extra :deep(.transaction-fee-item__block) {
+        height: 68px;
+      }
       bottom: 52px;
     }
   }

@@ -49,7 +49,7 @@ const apply = () => {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 4px 16px 16px 16px;
+  margin: 0 16px 12px 16px;
   padding: 12px 12px 12px 16px;
   border: 1px solid @gray02;
   border-radius: 12px;
