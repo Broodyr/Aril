@@ -35,6 +35,8 @@ const PSBTSigner = (account: EnkryptAccount, network: BitcoinNetwork) => {
   };
 };
 
+const RBF_SEQUENCE = 0xfffffffd;
+
 const TransactionSigner = async (
   options: SignerTransactionOptions,
 ): Promise<Transaction> => {
@@ -48,11 +50,14 @@ const TransactionSigner = async (
       const res: {
         hash: string;
         index: number;
+        sequence: number;
         witnessUtxo?: { script: Buffer; value: number };
         nonWitnessUtxo?: Buffer;
       } = {
         hash: u.hash,
         index: u.index,
+        // Fork: signal opt-in RBF (BIP-125) so stuck transactions can be bumped.
+        sequence: RBF_SEQUENCE,
       };
       if (network.networkInfo.paymentType === PaymentType.P2WPKH) {
         res.witnessUtxo = {

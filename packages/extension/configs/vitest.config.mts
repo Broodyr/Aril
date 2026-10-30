@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
@@ -23,7 +24,7 @@ export default defineConfig({
         find: /^(vite-plugin-node-polyfills\/shims\/.+)/,
         replacement: '$1',
         customResolver(source) {
-          return import.meta.resolve(source).replace(/^file:\/\//, '');
+          return fileURLToPath(import.meta.resolve(source));
         },
       },
     ],

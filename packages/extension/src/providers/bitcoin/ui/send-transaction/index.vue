@@ -94,14 +94,15 @@
         :amount="amount"
         :show-max="showMax"
         :fiat-value="selectedAsset.price"
-        :has-enough-balance="!nativeBalanceAfterTransaction.isNeg()"
+        :has-enough-balance="!isInsufficient"
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
       />
       <send-fee-select
         :in-swap="false"
         :selected="selectedFee"
-        :fee="gasCostValues[selectedFee]"
+        :fee="displayedFee"
+        :eta="feeEta"
         @open-popup="toggleSelectFee"
       />
 
@@ -109,31 +110,35 @@
         v-model="isOpenSelectFee"
         :fees="gasCostValues"
         :selected="selectedFee"
+        :eta="feeETAs ? feeETAs[selectedFee] : undefined"
         :is-header="true"
         @gas-type-changed="selectFee"
-      />
+      >
+        <send-fee-rate
+          v-model="customFeeRate"
+          :preset-rate="feeRates ? feeRates[selectedFee] : null"
+          @apply="isOpenSelectFee = false"
+        />
+      </transaction-fee-view>
 
       <send-alert
         v-show="
-          nativeBalanceAfterTransaction.isNeg() ||
+          showFeeError ||
+          isInsufficient ||
           (Number(sendAmount) < (props.network as BitcoinNetwork).dust &&
             Number(sendAmount) > 0)
         "
         :native-symbol="network.name"
         :price="selectedAsset.price || '0'"
         :is-balance-zero="UTXOBalance.isZero()"
-        :native-value="
-          fromBase(
-            nativeBalanceAfterTransaction.abs().toString(),
-            network.decimals,
-          )
-        "
+        :native-value="fromBase(shortfall.toString(), network.decimals)"
         :decimals="network.decimals"
         :below-dust="
           Number(sendAmount) < (props.network as BitcoinNetwork).dust
         "
         :dust="(props.network as BitcoinNetwork).dust.toString()"
-        :not-enough="nativeBalanceAfterTransaction.isNeg()"
+        :not-enough="isInsufficient"
+        :fee-error="showFeeError ? feeError : ''"
       />
 
       <div class="send-transaction__buttons">
@@ -170,7 +175,11 @@ import SendNftSelect from '@/providers/common/ui/send-transaction/send-nft-selec
 import NftSelectList from '@/providers/common/ui/send-transaction/nft-select-list/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { toBN } from 'web3-utils';
-import { GasPriceTypes, GasFeeType } from '@/providers/common/types';
+import {
+  GasPriceTypes,
+  GasFeeType,
+  GasFeeInfo,
+} from '@/providers/common/types';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import { BTCToken } from '../../types/btc-token';
 import BigNumber from 'bignumber.js';
@@ -186,9 +195,12 @@ import Browser from 'webextension-polyfill';
 import { ProviderName } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 
-import { getGasCostValues, isAddress } from '../../libs/utils';
+import { isAddress } from '../../libs/utils';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
-import { calculateSizeBasedOnType } from '../libs/tx-size';
+import { planBTCSend, BTCSendPlan } from '../../libs/tx-plan';
+import { BTCFeeETAs } from '../../libs/btc-fee-handler';
+import SendFeeRate from './components/send-fee-rate.vue';
+import { NetworkNames } from '@enkryptcom/types';
 import { HaskoinUnspentType } from '../../types';
 import { VerifyTransactionParams } from '../types';
 import { getTxInfo as getBTCTxInfo } from '@/providers/bitcoin/libs/utils';
@@ -238,7 +250,9 @@ const sendAmount = computed(() => {
 
 const isMaxSelected = ref<boolean>(false);
 const selectedFee = ref<GasPriceTypes>(GasPriceTypes.REGULAR);
-const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
+const feeRates = ref<Record<GasPriceTypes, number> | null>(null);
+const feeError = ref('');
+const customFeeRate = ref('');
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
 );
@@ -252,41 +266,126 @@ const showMax = computed(() => {
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
   fetchAssets().then(setBaseCosts);
+  loadFeeRates();
 });
 
-const nativeBalanceAfterTransaction = computed(() => {
-  if (!isNumericPositive(sendAmount.value)) {
-    return toBN(0);
-  }
+const loadFeeRates = () =>
+  props.network
+    .feeHandler()
+    .then(rates => {
+      feeRates.value = rates;
+      feeError.value = '';
+    })
+    .catch(() => {
+      feeRates.value = null;
+      feeError.value =
+        'Could not load fee rates. Enter a custom fee rate, or try again later.';
+    });
 
+const parsedCustomRate = computed<number | null>(() => {
+  const rate = Number(customFeeRate.value);
+  return customFeeRate.value !== '' && Number.isFinite(rate) && rate > 0
+    ? rate
+    : null;
+});
+
+const effectiveFeeRate = computed<number | null>(
+  () => parsedCustomRate.value ?? feeRates.value?.[selectedFee.value] ?? null,
+);
+
+const showFeeError = computed(
+  () => !!feeError.value && parsedCustomRate.value === null,
+);
+
+const feeETAs = computed(() =>
+  [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
+    props.network.name as NetworkNames,
+  )
+    ? BTCFeeETAs
+    : null,
+);
+
+const feeEta = computed(() =>
+  parsedCustomRate.value !== null
+    ? 'Custom'
+    : feeETAs.value?.[selectedFee.value],
+);
+
+const UTXOBalance = computed(() => {
+  return toBN(accountUTXOs.value.reduce((a, c) => a + c.value, 0));
+});
+
+// An ordinal send spends the ordinal input into its own output, so the plan
+// only covers the regular UTXOs: amount 0, the fee and change come from them.
+const planFor = (feeRate: number, isMax = isMaxSelected.value): BTCSendPlan => {
+  const network = props.network as BitcoinNetwork;
+  let sendSats = 0;
   if (
-    selectedAsset.value &&
-    isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
+    isSendToken.value &&
+    !isMax &&
+    isNumericPositive(sendAmount.value) &&
+    isValidDecimals(sendAmount.value, network.decimals)
   ) {
-    return UTXOBalance.value.sub(
-      toBN(toBase(sendAmount.value ?? '0', selectedAsset.value.decimals!)).add(
-        toBN(
-          toBase(
-            gasCostValues.value[selectedFee.value].nativeValue,
-            selectedAsset.value.decimals!,
-          ),
-        ),
-      ),
-    );
+    sendSats = Number(toBase(sendAmount.value, network.decimals));
   }
-  return toBN(0);
+  return planBTCSend({
+    inputCount: accountUTXOs.value.length + (isSendToken.value ? 0 : 1),
+    inputTotal: UTXOBalance.value.toNumber(),
+    amount: sendSats,
+    isMax: isSendToken.value && isMax,
+    feeRate,
+    paymentType: network.networkInfo.paymentType,
+    dust: Number(toBase(network.dust.toString(), network.decimals)),
+  });
+};
+
+const toFeeInfo = (feeSats: number): GasFeeInfo => {
+  const nativeValue = fromBase(feeSats.toString(), props.network.decimals);
+  return {
+    nativeValue,
+    fiatValue: new BigNumber(nativeValue)
+      .times(selectedAsset.value.price || '0')
+      .toString(),
+    nativeSymbol: props.network.currencyName,
+    fiatSymbol: 'USD',
+  };
+};
+
+const gasCostValues = computed<GasFeeType>(() => {
+  const rates = feeRates.value;
+  if (!rates) return defaultGasCostVals;
+  return {
+    [GasPriceTypes.ECONOMY]: toFeeInfo(planFor(rates.ECONOMY).fee),
+    [GasPriceTypes.REGULAR]: toFeeInfo(planFor(rates.REGULAR).fee),
+    [GasPriceTypes.FAST]: toFeeInfo(planFor(rates.FAST).fee),
+    [GasPriceTypes.FASTEST]: toFeeInfo(planFor(rates.FASTEST).fee),
+  };
 });
 
-const setTransactionFees = (byteSize: number) => {
-  const nativeVal = selectedAsset.value.price || '0';
-  getGasCostValues(
-    props.network as BitcoinNetwork,
-    byteSize,
-    nativeVal,
-    props.network.decimals,
-    props.network.currencyName,
-  ).then(val => (gasCostValues.value = val));
-};
+const currentPlan = computed<BTCSendPlan | null>(() =>
+  effectiveFeeRate.value === null ? null : planFor(effectiveFeeRate.value),
+);
+
+const displayedFee = computed<GasFeeInfo>(() =>
+  currentPlan.value
+    ? toFeeInfo(currentPlan.value.fee)
+    : defaultGasCostVals[selectedFee.value],
+);
+
+const isInsufficient = computed(() => {
+  if (!currentPlan.value?.insufficient) return false;
+  return (
+    !isSendToken.value ||
+    isMaxSelected.value ||
+    isNumericPositive(sendAmount.value)
+  );
+});
+
+const shortfall = computed(() => {
+  if (!currentPlan.value || !isInsufficient.value) return toBN(0);
+  const { amount: planAmount, fee } = currentPlan.value;
+  return toBN(Math.max(planAmount + fee - UTXOBalance.value.toNumber(), 0));
+});
 
 const setBaseCosts = () => {
   updateUTXOs().then(() => {
@@ -298,12 +397,6 @@ const updateUTXOs = async () => {
   const api = (await props.network.api()) as BitcoinAPI;
   return api.getUTXOs(addressFrom.value).then(utxos => {
     accountUTXOs.value = utxos;
-    const txSize = calculateSizeBasedOnType(
-      accountUTXOs.value.length + (isSendToken.value ? 0 : 1),
-      2,
-      (props.network as BitcoinNetwork).networkInfo.paymentType,
-    );
-    setTransactionFees(Math.ceil(txSize));
   });
 };
 
@@ -328,7 +421,7 @@ const selectToken = (token: BTCToken) => {
 
 const sendButtonTitle = computed(() => {
   let title = 'Send';
-  if (parseInt(sendAmount.value) > 0)
+  if (Number(sendAmount.value) > 0)
     title =
       'Send ' +
       formatFloatingPointValue(sendAmount.value).value +
@@ -359,7 +452,7 @@ const isInputsValid = computed<boolean>(() => {
 
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
-  if (sendAmountBigNumber.gt(assetMaxValue.value)) return false;
+  if (!currentPlan.value || currentPlan.value.insufficient) return false;
   return true;
 });
 
@@ -391,31 +484,22 @@ const close = () => {
   router.go(-1);
 };
 
-const UTXOBalance = computed(() => {
-  return toBN(accountUTXOs.value.reduce((a, c) => a + c.value, 0));
-});
-
 const assetMaxValue = computed(() => {
+  if (effectiveFeeRate.value === null) return '0';
   return fromBase(
-    UTXOBalance.value
-      .sub(
-        toBN(
-          toBase(
-            gasCostValues.value[selectedFee.value].nativeValue,
-            selectedAsset.value.decimals!,
-          ),
-        ),
-      )
-      .toString(),
-    selectedAsset.value.decimals!,
+    planFor(effectiveFeeRate.value, true).amount.toString(),
+    props.network.decimals,
   );
 });
 
 const setMaxValue = () => {
   isMaxSelected.value = true;
-  amount.value =
-    parseFloat(assetMaxValue.value) < 0 ? '0' : assetMaxValue.value;
+  amount.value = assetMaxValue.value;
 };
+
+watch([effectiveFeeRate, accountUTXOs], () => {
+  if (isMaxSelected.value) setMaxValue();
+});
 const inputAddressFrom = (text: string) => {
   addressFrom.value = text;
 };
@@ -458,6 +542,7 @@ const toggleSelectFee = () => {
 
 const selectFee = (type: GasPriceTypes) => {
   selectedFee.value = type;
+  customFeeRate.value = '';
   isOpenSelectFee.value = false;
   if (isMaxSelected.value) setMaxValue();
 };
@@ -481,18 +566,14 @@ const sendAction = async () => {
 
   const keyring = new PublicKeyRing();
   const fromAccountInfo = await keyring.getAccount(addressFrom.value);
-  const currentFee = toBN(
-    toBase(
-      gasCostValues.value[selectedFee.value].nativeValue,
-      selectedAsset.value.decimals,
-    ),
-  );
+  const plan = currentPlan.value;
+  if (!plan || plan.insufficient) return;
   let txInfo = getBTCTxInfo(accountUTXOs.value);
-  let toAmount = toBN(toBase(sendAmount.value, selectedAsset.value.decimals));
+  let toAmount = toBN(plan.amount);
   if (isSendToken.value) {
     txInfo.outputs.push({
       address: addressTo.value,
-      value: toAmount.toNumber(),
+      value: plan.amount,
     });
   } else {
     const api = (await props.network.api()) as BitcoinAPI;
@@ -516,11 +597,10 @@ const sendAction = async () => {
       value: ordinalOutput.value,
     });
   }
-  const remainder = UTXOBalance.value.sub(toAmount).sub(currentFee);
-  if (remainder.gtn(0)) {
+  if (plan.change > 0) {
     txInfo.outputs.push({
       address: props.network.displayAddress(addressFrom.value),
-      value: remainder.toNumber(),
+      value: plan.change,
     });
   }
 
@@ -541,7 +621,7 @@ const sendAction = async () => {
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,
-    gasFee: gasCostValues.value[selectedFee.value],
+    gasFee: displayedFee.value,
     gasPriceType: selectedFee.value,
     toAddress: addressTo.value,
   };

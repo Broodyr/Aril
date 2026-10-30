@@ -36,6 +36,7 @@ const OneBillion = 1e9;
 const TenBillion = 1e10;
 const OneTrillion = 1e12;
 const OneQuadrillion = 1e15;
+const MaxCryptoDecimals = 18;
 
 const FormattedNumberUnit = {
   ETH: 'ETH',
@@ -135,44 +136,16 @@ function formatFloatingPointValue(
   }
 
   /**
-   * Case II: value >= 1,000,000
-   * Return: formated integer value with tooltip
-   */
-  if (value.isGreaterThanOrEqualTo(OneMillion)) {
-    return formatIntegerValue(value);
-  }
-
-  /**
-   * Case III: value >= 10,000
-   * Return: a number, rounded to 2 decimal points and tooltip with full value if > 2 decimal places
-   */
-  if (value.isGreaterThanOrEqualTo(TenThousand)) {
-    return getRoundNumber(value, 2);
-  }
-
-  /**
-   * Case IV: value >= 1
-   * Return: a number, rounded to 4 decimal points and tooltip with full value if > 4 decimal places
-   */
-  if (value.isGreaterThanOrEqualTo(1)) {
-    return getRoundNumber(value, 4);
-  }
-
-  /**
-   * Case V: value >= 0.0000001
-   * Return: a number, rounded up to 7 decimal places and tooltip with full value if > 7 decimal places
-   */
-  if (value.isGreaterThanOrEqualTo(SmallNumberBreakpoint)) {
-    return getRoundNumber(value, 6);
-  }
-
-  /**
-   * Case V: value < 0.000001
-   * Return: string "< 0.000001" and tooltip with full value
+   * Fork: crypto amounts are shown exactly, never rounded or abbreviated.
+   * Callers pass values already converted from base units, so their decimals
+   * never exceed the asset's own (BTC 8, USDC 6, DOT 10, ETH 18); trailing
+   * zeros are dropped. The cap only trims float noise from JS-number inputs.
+   * Upstream rounded to 6 dp below 1, 4 dp below 10k, and showed "< 0.000001".
    */
   return {
-    value: `< ${SmallNumberBreakpoint}`,
-    tooltipText: value.toFormat(),
+    value: value
+      .decimalPlaces(MaxCryptoDecimals, BigNumber.ROUND_DOWN)
+      .toFormat(),
   };
 }
 

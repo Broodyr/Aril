@@ -103,6 +103,11 @@ Remaining:
 - Tests: 0.15320000 BTC displays as `0.1532`; 0.15324567 BTC shows all 8 digits; 10.717232 USDC shows all 6.
 
 ### WP4 — BTC correctness
+**Status (2026-10-29):** A and D done in code, plus WP3; unit-tested (BIP-84 vectors, send planning, formatter) and building, **not yet checked in the browser or with a live send**. B, C and E are open.
+- A: `basePath` is `m/84'/0'/0'/0` (testnet `m/84'/1'/0'/0`). Existing upstream BTC accounts keep their old m/49 path.
+- D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
+- Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
+
 **A. Standard path (required).** Change `basePath` in `providers/bitcoin/networks/bitcoin.ts` from `m/49'/0'/0'/0` to `m/84'/0'/0'/0`.
 - This is a **breaking** change for any BTC account created by upstream Enkrypt, which is fine because this fork starts fresh.
 - Do the same for `bitcoin-testnet.ts` (`m/84'/1'/0'/0`) so tests run on testnet with the same logic.

@@ -40,7 +40,7 @@
 
           <div class="transaction-fee__info-time">
             <time-icon />
-            <span>{{ FeeDescriptions[selected].eta }}</span>
+            <span>{{ eta ?? FeeDescriptions[selected].eta }}</span>
           </div>
         </div>
         <transaction-fee-item
@@ -52,6 +52,7 @@
           v-bind="$attrs"
           @gasTypeChanged="$emit('gasTypeChanged', type)"
         />
+        <slot />
       </div>
     </div>
   </component>
@@ -102,6 +103,11 @@ const props = defineProps({
   selected: {
     type: String as PropType<GasPriceTypes>,
     default: GasPriceTypes.ECONOMY,
+  },
+  /** overrides the selected tier's ETA label (e.g. per-chain timings) */
+  eta: {
+    type: String,
+    default: undefined,
   },
 });
 const model = defineModel<boolean>();
@@ -173,6 +179,7 @@ const closepopup = () => {
     &.header {
       padding: 0;
       max-height: 512px;
+      overflow-y: auto;
       bottom: 52px;
     }
   }

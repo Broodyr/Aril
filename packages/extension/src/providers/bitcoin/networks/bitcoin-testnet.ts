@@ -7,7 +7,7 @@ import {
 } from '../types/bitcoin-network';
 import { haskoinHandler } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
-import { GasPriceTypes } from '@/providers/common/types';
+import { mempoolFeeHandler } from '../libs/btc-fee-handler';
 import HaskoinAPI from '../libs/api';
 
 const bitcoinOptions: BitcoinNetworkOptions = {
@@ -25,16 +25,11 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   dust: 0.00000546,
   node: 'https://partners.mewapi.io/nodes/hk/btct/',
   activityHandler: wrapActivityHandler(haskoinHandler),
-  basePath: "m/49'/1'/0'/0",
+  // Fork: standard BIP-84 path for native SegWit (upstream used m/49').
+  basePath: "m/84'/1'/0'/0",
   coingeckoID: 'bitcoin',
   apiType: HaskoinAPI,
-  feeHandler: () =>
-    Promise.resolve({
-      [GasPriceTypes.FASTEST]: 25,
-      [GasPriceTypes.FAST]: 20,
-      [GasPriceTypes.REGULAR]: 10,
-      [GasPriceTypes.ECONOMY]: 5,
-    }),
+  feeHandler: mempoolFeeHandler('https://mempool.space/testnet/api'),
   networkInfo: {
     name: NetworkNames.BitcoinTest,
     messagePrefix: '\x18Bitcoin Signed Message:\n',

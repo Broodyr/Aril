@@ -1,7 +1,8 @@
 <template>
   <div class="send-alert">
     <alert-icon />
-    <p v-if="isBalanceZero">Not enough balance.</p>
+    <p v-if="feeError">{{ feeError }}</p>
+    <p v-else-if="isBalanceZero">Not enough balance.</p>
     <p v-else-if="belowDust">Minimum amount: {{ dust }}</p>
     <p v-else-if="notEnough">
       Not enough funds. You are<br />~{{
@@ -25,6 +26,7 @@ interface IProps {
   belowDust: boolean;
   isBalanceZero: boolean;
   dust: string;
+  feeError?: string;
 }
 
 const props = defineProps<IProps>();

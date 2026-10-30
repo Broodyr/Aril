@@ -18,7 +18,7 @@
     <div class="send-fee-select__arrow">
       <div class="send-fee-select__time">
         <time-icon />
-        <span>{{ FeeDescriptions[selected].eta }}</span>
+        <span>{{ eta ?? FeeDescriptions[selected].eta }}</span>
       </div>
       <switch-arrow />
     </div>
@@ -52,6 +52,11 @@ defineProps({
     default: () => {
       return false;
     },
+  },
+  /** overrides the selected tier's ETA label (e.g. per-chain timings) */
+  eta: {
+    type: String,
+    default: undefined,
   },
 });
 </script>
