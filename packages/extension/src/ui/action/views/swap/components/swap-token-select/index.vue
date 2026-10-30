@@ -70,7 +70,7 @@ const open = () => {
 @import '@action/styles/theme.less';
 .swap-token-select {
   height: 54px;
-  background: #ffffff;
+  background: @primaryBg;
   box-sizing: border-box;
   border-radius: 10px;
   width: 100%;

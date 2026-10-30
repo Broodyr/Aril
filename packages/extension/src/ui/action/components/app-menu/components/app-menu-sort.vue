@@ -200,7 +200,7 @@ const isHovered = ref<boolean>(false);
       &__dropdown {
         padding: 8px;
         width: 212px;
-        background: @white;
+        background: @primaryBg;
         box-shadow:
           0px 0.5px 5px rgba(0, 0, 0, 0.039),
           0px 3.75px 11px rgba(0, 0, 0, 0.19);
@@ -222,7 +222,7 @@ const isHovered = ref<boolean>(false);
           padding: 6px 12px 6px 16px;
           &:hover,
           &.active {
-            background: rgba(0, 0, 0, 0.04);
+            background: @black004;
           }
 
           svg {

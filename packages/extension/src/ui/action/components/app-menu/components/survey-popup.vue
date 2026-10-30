@@ -39,7 +39,7 @@ const openSurveyLink = async () => {
   width: 324px;
   left: 8px;
   bottom: 8px;
-  background: #ffffff;
+  background: @primaryBg;
   box-shadow:
     0px 8px 16px -6px rgba(0, 0, 0, 0.12),
     0px 6px 8px -6px rgba(0, 0, 0, 0.12);

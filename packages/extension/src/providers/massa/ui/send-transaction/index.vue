@@ -583,7 +583,7 @@ const sendAction = async () => {
 .container {
   width: 100%;
   height: 600px;
-  background-color: @white;
+  background-color: @primaryBg;
   box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);
   margin: 0;
   box-sizing: border-box;
@@ -608,7 +608,7 @@ const sendAction = async () => {
     flex-direction: row;
     width: 100%;
     box-sizing: border-box;
-    background: @white; // Ensure buttons have a solid background
+    background: @primaryBg; // Ensure buttons have a solid background
 
     &-cancel {
       width: 170px;
@@ -623,7 +623,7 @@ const sendAction = async () => {
 .fee-input-container {
   min-height: 40px;
   height: auto;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 32px 8px 32px;
   border: 1px solid @gray02;
   border-radius: 10px;

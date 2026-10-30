@@ -48,7 +48,7 @@ onClickOutside(tooltip, () => {
   &__search {
     width: 100%;
     height: 56px;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 8px 0 8px 0;
     display: flex;
@@ -76,7 +76,7 @@ onClickOutside(tooltip, () => {
     &-list {
       width: 256px;
       height: fit-content;
-      background: @white;
+      background: @primaryBg;
       box-shadow:
         0px 0.5px 5px rgba(0, 0, 0, 0.039),
         0px 3.75px 11px rgba(0, 0, 0, 0.19);
@@ -101,7 +101,7 @@ onClickOutside(tooltip, () => {
 
         &:hover,
         &.active {
-          background: rgba(0, 0, 0, 0.04);
+          background: @black004;
         }
 
         svg {

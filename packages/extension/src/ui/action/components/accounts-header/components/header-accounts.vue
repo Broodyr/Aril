@@ -245,7 +245,7 @@ const disconnectFromDapp = async () => {
         left: -4px;
         height: 15px;
         width: 15px;
-        background: @white;
+        background: @primaryBg;
         box-shadow: 0px 1px 3px 0px rgba(0, 0, 0, 0.16);
         padding: 1px;
         border-radius: 50%;
@@ -318,6 +318,7 @@ const disconnectFromDapp = async () => {
       border-radius: 8px;
       cursor: pointer;
       transition: background 300ms ease-in-out;
+      color: @primaryLabel;
 
       &:hover {
         background: @black007;

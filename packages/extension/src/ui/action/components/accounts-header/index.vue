@@ -77,7 +77,8 @@ const toggleAccounts = () => {
   width: 460px;
   height: 56px;
   top: 0;
-  background: rgba(255, 255, 255, 0.8);
+  background: @primaryBg;
+  background: color-mix(in srgb, @primaryBg 82%, transparent);
   backdrop-filter: blur(50px);
   -webkit-backdrop-filter: blur(50px);
   box-shadow: 0 3px 3px -3px rgba(0, 0, 0, 0.16);

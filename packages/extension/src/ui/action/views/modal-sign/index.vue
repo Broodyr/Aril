@@ -102,7 +102,7 @@ const buttonTitle = computed(() => {
 
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 24px 64px 12px 32px;
     position: relative;
@@ -133,7 +133,7 @@ const buttonTitle = computed(() => {
   }
 
   &__wrap {
-    background: @white;
+    background: @primaryBg;
     box-shadow:
       0px 3px 6px rgba(0, 0, 0, 0.039),
       0px 7px 24px rgba(0, 0, 0, 0.19);

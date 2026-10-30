@@ -85,10 +85,11 @@ const close = () => {
     max-height: 530px;
     left: 32px;
     top: 146px;
-    background: #ffffff;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
-      0px 3px 6px rgba(0, 0, 0, 0.039),
-      0px 7px 24px rgba(0, 0, 0, 0.19);
+      0px 8px 18px @shadowColor,
+      0px 18px 44px @shadowColor;
     border-radius: 12px;
     z-index: 103;
     overflow: hidden;

@@ -5,7 +5,7 @@
       v-model="amount"
       type="text"
       placeholder="0"
-      :style="{ color: !hasEnoughBalance ? 'red' : 'black' }"
+      :class="{ invalid: !hasEnoughBalance }"
       @keypress="onlyNumber"
       @focus="changeFocus"
       @blur="changeFocus"
@@ -94,7 +94,7 @@ const changeFocus = () => {
 
 .send-input-amount {
   height: 100px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 32px 8px 32px;
   box-sizing: border-box;
   border: 1px solid @gray02;
@@ -122,10 +122,27 @@ const changeFocus = () => {
     text-align: left;
     letter-spacing: 0.25px;
     color: @primaryLabel;
+    background: transparent;
     border: 0 none;
     outline: none;
     padding: 0;
     caret-color: @primary;
+
+    &.invalid {
+      color: @error;
+    }
+
+    &::placeholder {
+      color: @tertiaryLabel;
+    }
+
+    &:-webkit-autofill,
+    &:-webkit-autofill:hover,
+    &:-webkit-autofill:focus {
+      -webkit-text-fill-color: @primaryLabel;
+      box-shadow: 0 0 0px 1000px transparent inset;
+      transition: background-color 9999s ease-out 0s;
+    }
   }
   input[type='number']::-webkit-outer-spin-button,
   input[type='number']::-webkit-inner-spin-button {

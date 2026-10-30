@@ -108,15 +108,16 @@ const toggleType = (isTokenSend: boolean) => {
     width: 220px;
     height: 112px;
     padding: 8px;
-    background: @white;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
-      0px 0.5px 5px rgba(0, 0, 0, 0.039),
-      0px 3.75px 11px rgba(0, 0, 0, 0.19);
+      0px 8px 18px @shadowColor,
+      0px 18px 44px @shadowColor;
     border-radius: 12px;
     box-sizing: border-box;
     left: 32px;
     top: 56px;
-    z-index: 1;
+    z-index: 10;
 
     &-item {
       width: 100%;

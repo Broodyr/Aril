@@ -144,7 +144,7 @@ const closepopup = () => {
     max-height: 440px;
     left: 16px;
     bottom: 100px;
-    background: #ffffff;
+    background: @primaryBg;
     box-shadow:
       0px 3px 6px rgba(0, 0, 0, 0.039),
       0px 7px 24px rgba(0, 0, 0, 0.19);
@@ -247,7 +247,7 @@ const closepopup = () => {
 
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 14px 16px;
     position: relative;

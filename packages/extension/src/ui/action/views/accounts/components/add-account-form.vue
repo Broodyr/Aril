@@ -177,6 +177,7 @@ const addAccount = async () => {
     height: 56px;
     border: 2px solid @gray02;
     border-radius: 10px;
+    background: @primaryBg;
     padding: 12px;
     display: flex;
     box-sizing: border-box;
@@ -200,8 +201,22 @@ const addAccount = async () => {
       font-size: 16px;
       line-height: 24px;
       color: @primaryLabel;
+      background: transparent;
       border: 0 none;
       outline: none;
+      caret-color: @primary;
+
+      &::placeholder {
+        color: @tertiaryLabel;
+      }
+
+      &:-webkit-autofill,
+      &:-webkit-autofill:hover,
+      &:-webkit-autofill:focus {
+        -webkit-text-fill-color: @primaryLabel;
+        box-shadow: 0 0 0px 1000px transparent inset;
+        transition: background-color 9999s ease-out 0s;
+      }
     }
   }
   &__buttons {

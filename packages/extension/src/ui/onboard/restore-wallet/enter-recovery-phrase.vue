@@ -148,7 +148,7 @@ const validate = computed(() => {
       align-items: center;
     }
     p {
-      color: @black;
+      color: @primaryLabel;
       margin-top: 0px;
       margin-bottom: 0px;
     }

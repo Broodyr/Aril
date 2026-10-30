@@ -128,13 +128,13 @@ onClickOutside(
       max-height: 48px;
       left: 0px;
       bottom: 0px;
-      background-color: rgba(255, 255, 255, 0.9);
+      background-color: @overlayBg;
       font-style: normal;
       font-weight: 500;
       font-size: 14px;
       line-height: 20px;
       letter-spacing: 0.25px;
-      color: @white;
+      color: @primaryLabel;
       position: absolute;
       box-sizing: border-box;
       -webkit-transition: all 0.3s ease-in-out;
@@ -161,7 +161,7 @@ onClickOutside(
       top: 6px;
       border-radius: 100%;
       cursor: pointer;
-      background: rgba(255, 255, 255, 0.6);
+      background: @overlayBg;
       display: flex;
       justify-content: center;
       align-items: center;
@@ -215,6 +215,6 @@ onClickOutside(
   -moz-hyphens: none;
   -ms-hyphens: none;
   hyphens: none;
-  color: black;
+  color: inherit;
 }
 </style>

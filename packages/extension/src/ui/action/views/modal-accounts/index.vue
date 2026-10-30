@@ -115,7 +115,7 @@ const selectAccount = (address: string) => {
     width: 360px;
     height: auto;
     max-height: 504px;
-    background: #ffffff;
+    background: @primaryBg;
     box-shadow:
       0px 3px 6px rgba(0, 0, 0, 0.039),
       0px 7px 24px rgba(0, 0, 0, 0.19);
@@ -139,7 +139,7 @@ const selectAccount = (address: string) => {
 
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 14px 84px 14px 16px;
     position: relative;

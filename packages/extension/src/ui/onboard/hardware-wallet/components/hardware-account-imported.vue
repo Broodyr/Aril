@@ -23,7 +23,7 @@ import ImportDoneAnimation from '@action/icons/import/import-done-animation.vue'
   left: 0;
   top: 0;
   z-index: 5;
-  background-color: @white;
+  background-color: @primaryBg;
   padding: 56px;
   box-sizing: border-box;
 

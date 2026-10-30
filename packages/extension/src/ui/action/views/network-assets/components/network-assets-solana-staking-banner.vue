@@ -77,7 +77,7 @@ const openStakingLink = async () => {
   &__wrap {
     width: 100%;
     height: 110px;
-    background: #ffffff;
+    background: @primaryBg;
     border-radius: 12px;
     box-sizing: border-box;
     overflow: hidden;

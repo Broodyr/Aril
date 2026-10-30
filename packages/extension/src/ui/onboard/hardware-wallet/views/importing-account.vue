@@ -201,7 +201,7 @@ const addAccounts = async () => {
     box-sizing: border-box;
     left: -56px;
     bottom: -56px;
-    background: @white;
+    background: @primaryBg;
 
     &.border {
       box-shadow:

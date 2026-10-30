@@ -95,7 +95,7 @@ const onlyNumber = ($event: KeyboardEvent) => {
 @import '@action/styles/theme.less';
 .swap-token-amount-input {
   outline: none;
-  background: @white;
+  background: @primaryBg;
   margin: 0;
   padding: 0 76px 0 16px;
   font-style: normal;

@@ -104,12 +104,7 @@ const toggleForgot = () => {
   height: 100%;
   &:before {
     content: '';
-    background: radial-gradient(
-        100% 50% at 100% 50%,
-        rgba(250, 250, 250, 0.92) 0%,
-        rgba(250, 250, 250, 0.98) 100%
-      )
-      @primary;
+    background: @defaultGradient;
     width: calc(~'100% + 112px');
     height: 100%;
     position: absolute;

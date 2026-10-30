@@ -303,7 +303,7 @@ onMounted(() => {
     transition: background 300ms ease-in-out;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
 
     &-info {

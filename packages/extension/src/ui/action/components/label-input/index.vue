@@ -64,7 +64,7 @@ const changeFocus = () => {
 
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
-.label-input {
+  .label-input {
   outline: none;
   border: 0 none;
   font-style: normal;
@@ -73,12 +73,26 @@ const changeFocus = () => {
   line-height: 20px;
   letter-spacing: 0.25px;
   color: @primaryLabel;
+  background: transparent;
   box-sizing: border-box;
   width: 100%;
+  caret-color: @primary;
+
+  &::placeholder {
+    color: @tertiaryLabel;
+  }
+
+  &:-webkit-autofill,
+  &:-webkit-autofill:hover,
+  &:-webkit-autofill:focus {
+    -webkit-text-fill-color: @primaryLabel;
+    box-shadow: 0 0 0px 1000px transparent inset;
+    transition: background-color 9999s ease-out 0s;
+  }
 
   &__wrap {
     position: relative;
-    background: @white;
+    background: @primaryBg;
     border: 1px solid rgba(95, 99, 104, 0.2);
     border-radius: 10px;
     margin: 0;

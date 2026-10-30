@@ -235,7 +235,7 @@ const toggleTooltip = () => {
     &-tooltip {
       width: 197px;
       height: 110px;
-      background: @white;
+      background: @primaryBg;
       box-shadow:
         0px 0.5px 1.75px rgba(0, 0, 0, 0.039),
         0px 1.85px 6.25px rgba(0, 0, 0, 0.19);

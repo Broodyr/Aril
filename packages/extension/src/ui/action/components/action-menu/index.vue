@@ -97,7 +97,7 @@ const openSend = () => {
     }
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
 
     svg {

@@ -60,7 +60,7 @@ const select = () => {
     border-radius: 10px;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
 
     &__img-container {

@@ -101,7 +101,7 @@ const updateSearchValue = (newval: string) => {
 
 .base-select {
   height: 56px;
-  background: #ffffff;
+  background: @primaryBg;
   box-sizing: border-box;
   border: 1px solid @gray02;
   box-sizing: border-box;
@@ -168,10 +168,11 @@ const updateSearchValue = (newval: string) => {
   }
 
   &__dropdown {
-    background: @white;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
-      0px 0.5px 5px rgba(0, 0, 0, 0.039),
-      0px 3.75px 11px rgba(0, 0, 0, 0.19);
+      0px 8px 18px @shadowColor,
+      0px 18px 44px @shadowColor;
     border-radius: 12px;
     padding: 8px;
     position: absolute;
@@ -179,11 +180,11 @@ const updateSearchValue = (newval: string) => {
     left: 0;
     top: 58px;
     box-sizing: border-box;
-    z-index: 1;
+    z-index: 10;
 
     &__item-container {
       max-height: 230px;
-      overflow: scroll;
+      overflow: auto;
     }
   }
 }

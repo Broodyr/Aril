@@ -215,7 +215,7 @@ const formatDate = (dateString: string) => {
         font-weight: 400;
         font-size: 16px;
         line-height: 24px;
-        color: #202124;
+        color: @primaryLabel;
         margin: 0 0 1px 0;
       }
 
@@ -225,7 +225,7 @@ const formatDate = (dateString: string) => {
         font-size: 12px;
         line-height: 16px;
         letter-spacing: 0.5px;
-        color: #5f6368;
+        color: @secondaryLabel;
         margin: 0;
         display: flex;
         justify-content: flex-start;
@@ -311,6 +311,7 @@ const formatDate = (dateString: string) => {
     font-style: normal;
     font-weight: bold;
     font-size: 16px;
+    color: @primaryLabel;
     margin: 30px 0 15px;
   }
 }

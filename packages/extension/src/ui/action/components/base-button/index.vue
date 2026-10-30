@@ -105,8 +105,8 @@ defineProps({
 
   &.disabled {
     pointer-events: none;
-    background: rgba(95, 99, 104, 0.1) !important;
-    color: rgba(0, 0, 0, 0.2) !important;
+    background: @gray01 !important;
+    color: @tertiaryLabel !important;
     box-shadow: none !important;
   }
 
@@ -116,7 +116,7 @@ defineProps({
     box-shadow: none;
 
     &::after {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
   }
 

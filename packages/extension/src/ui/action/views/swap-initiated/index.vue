@@ -158,7 +158,7 @@ const closePopup = () => {
   &__wrap {
     &__popup {
       position: relative;
-      background: @white;
+      background: @primaryBg;
       width: 320px;
       height: 432px;
       box-shadow: 0px 0px 3px rgba(0, 0, 0, 0.16);

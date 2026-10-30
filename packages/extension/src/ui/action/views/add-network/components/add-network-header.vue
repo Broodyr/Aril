@@ -29,7 +29,7 @@ defineProps({
 .add-network {
   &__header {
     width: 100%;
-    background: @white;
+    background: @primaryBg;
     box-sizing: border-box;
     padding: 24px 72px 12px 32px;
     position: relative;

@@ -39,7 +39,7 @@ defineProps({
 
 .send-fee-select {
   height: 40px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0px 32px 8px 32px;
   box-sizing: border-box;
   border: 1px solid @gray02;

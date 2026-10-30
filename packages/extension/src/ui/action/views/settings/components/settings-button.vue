@@ -41,7 +41,7 @@ defineProps({
 
 .settings-button {
   height: 48px;
-  background: #ffffff;
+  background: @primaryBg;
   margin: 0 32px 12px 32px;
   box-sizing: border-box;
   border: 1px solid @gray02;

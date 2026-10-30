@@ -198,7 +198,7 @@ const skip = () => {
     margin-top: 10px;
     padding: 20px;
     border-radius: 12px;
-    background: white;
+    background: @primaryBg;
 
     a {
       color: @primary;
@@ -210,7 +210,7 @@ const skip = () => {
     min-height: 150px;
     max-height: 300px;
     overflow-y: auto;
-    background: @white;
+    background: @primaryBg;
     border-radius: 8px;
   }
 
@@ -221,7 +221,7 @@ const skip = () => {
     font-size: 16px;
     align-items: center;
     cursor: pointer;
-    border: 1px solid @white;
+    border: 1px solid @gray02;
 
     &:hover {
       border: 1px solid @primary;
@@ -236,7 +236,7 @@ const skip = () => {
         font-weight: 400;
         font-size: 16px;
         line-height: 24px;
-        color: #202124;
+        color: @primaryLabel;
         margin: 0 0 1px 0 !important;
       }
 
@@ -256,7 +256,7 @@ const skip = () => {
     display: flex;
     font-size: 16px;
     align-items: center;
-    border: 1px solid @white;
+    border: 1px solid @gray02;
     cursor: not-allowed;
 
     &__loading-container {

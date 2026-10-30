@@ -94,7 +94,7 @@ const props = defineProps({
 
   &:hover,
   &.active {
-    background: rgba(0, 0, 0, 0.04);
+    background: @black004;
   }
 
   img {

@@ -207,10 +207,11 @@ const pasteFromClipboard = () => {
     max-height: 530px;
     left: 32px;
     top: 221px;
-    background: #ffffff;
+    background: @primaryBg;
+    border: 1px solid @gray02;
     box-shadow:
-      0px 3px 6px rgba(0, 0, 0, 0.039),
-      0px 7px 24px rgba(0, 0, 0, 0.19);
+      0px 8px 18px @shadowColor,
+      0px 18px 44px @shadowColor;
     border-radius: 12px;
     z-index: 103;
     overflow: hidden;
@@ -281,7 +282,7 @@ const pasteFromClipboard = () => {
       justify-content: space-between;
       align-items: center;
       padding: 8px 12px 8px 8px;
-      background: rgba(0, 0, 0, 0.02);
+      background: @black004;
       border-radius: 8px;
       font-style: normal;
       font-weight: 500;
@@ -304,7 +305,7 @@ const pasteFromClipboard = () => {
     &-header {
       width: 100%;
       height: 56px;
-      background: @white;
+      background: @primaryBg;
       box-sizing: border-box;
       padding: 14px 56px 14px 56px;
       margin-bottom: 8px;
