@@ -1,0 +1,177 @@
+# Enkrypt Fork — Spec
+
+**Goal:** a personal fork of Enkrypt (MEW's MIT-licensed wallet extension) that meets Broodyr's wallet requirements, installed as one signed add-on on Firefox desktop and Firefox for Android.
+
+**Baseline:** `enkryptcom/enKrypt` @ `cd60f949` (2026-09-01), extension v2.19.0. Everything marked **✅ verified** below was confirmed by reading that commit's source. Everything marked **❓ check** still needs a hands-on test.
+
+---
+
+## 0. Before anything else: where your BTC should live
+
+Enkrypt does **not** use the standard BTC path. It derives native SegWit (`bc1q…`, P2WPKH) addresses on the BIP-49 path:
+
+```
+upstream:  m/49'/0'/0'/0/<i>   + P2WPKH      ✅ verified (providers/bitcoin/networks/bitcoin.ts; keyring adds 1 to pathIndex per account)
+standard:  m/84'/0'/0'/0/<i>   + P2WPKH      (Trust Wallet, Sparrow, SubWallet, BlueWallet…)
+```
+
+Consequences:
+- Importing your Trust Wallet seed into **upstream** Enkrypt shows a *different* BTC address than Trust Wallet does, and doesn't show the SubWallet derived address (`m/84'/0'/1'/0/0`) either.
+- Funds on the Enkrypt path are still recoverable elsewhere, but only in a wallet that lets you combine a custom path with a script type (Sparrow can: P2WPKH + `m/49'/0'/0'`).
+
+**Decision for this fork (WP4):** switch the BTC base path to the standard `m/84'/0'/0'/0`. Then:
+- Fork account #0 = your Trust Wallet BTC address (the exposed one).
+- Fork account #1, #2… = fresh standard BIP-84 receive addresses that Sparrow sees as one wallet.
+
+**Practical upshot:** if you haven't moved the 0.1532 BTC yet, the cleanest target is **BIP-84 account 0, address index 1** (`m/84'/0'/0'/0/1`). That's Sparrow's second receive address on `m/84'/0'/0'`, and it becomes "Account 2" in the fork. If it already went to the SubWallet derived address, it's fine: it's recoverable in Sparrow on `m/84'/0'/1'` and can be moved later.
+
+---
+
+## 1. Requirements vs upstream
+
+| # | Requirement | Upstream status | Fork work |
+|---|---|---|---|
+| R1 | BTC | ✅ verified (P2WPKH, non-standard path, see §0) | WP4 |
+| R2 | ETH | ✅ verified (`m/44'/60'/0'/0/<i>`, MetaMask-compatible) | none |
+| R3 | DOT | ✅ verified: **Asset Hub DOT** network exists (`assethub-dot.ts`, ED 0.01 DOT, prefix 0). Keys are sr25519 with polkadot-js paths: account 0 = root `""`, then `//0`, `//1`… Max sends use `balances.transferAll(to, false)` (empties and reaps the account, no dust); normal sends use `transferKeepAlive` (can't drop below the ED). | none; keep Asset Hub as the default DOT network |
+| R4 | USDC on Base | ✅ verified: Base is in MEW's token-balance API list (`assetinfo-mew.ts`, `tbName: 'base'`), which returns every ERC-20 the address holds that has market data. USDC qualifies, so it should appear automatically. | ❓ confirm once funded; fallback import `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
+| R5 | Token import | ✅ verified (EVM custom tokens) | none |
+| R6 | Firefox desktop extension | ✅ verified (MV3 Firefox manifest, min Firefox 112) | WP0: own add-on ID, min version, unlisted signing |
+| R7 | Android | ⚠️ Not an app. Plan: same signed XPI in Firefox for Android. UI is a **fixed 800×600 desktop popup** ✅ verified (`ui/action/App.vue`) | WP5 |
+| R8 | Chrome (nice-to-have) | ✅ upstream builds for Chrome | optional: Chrome Web Store requires a paid dev account; or load unpacked |
+| R9 | Dark mode everywhere | ❌ none upstream; ported from the earlier WIP (see WP2) | WP2 |
+| R10 | Multiple accounts from one seed | ✅ verified: "Add account" increments the index per chain family (keyring `pathIndex`) | none, but see WP4 for BTC |
+| R11 | BTC change to fresh address | ❌ verified: change goes **back to the sending address** (`send-transaction/index.vue` pushes the remainder to `addressFrom`); every send also spends **all** UTXOs of the account | WP4 option B |
+| R12 | BTC Max button | ✅ verified: Max sets amount = balance − fee, so the tx has one output and no change. **Bug:** the fee is sized for 2 outputs, so Max overpays by one P2WPKH output (31 vB, ~25% of a 1-in/1-out tx). | WP4-D |
+| R13 | Exact amounts | ⚠️ Partial: amounts use BigNumber (no float bugs), but display rounds balances below 1 to **6 dp** and 1–10k to **4 dp** (`libs/utils/number-formatter.ts`). BTC needs 8. | WP3 |
+| R14 | Custom BTC fee rate | ❌ only 4 presets from `bitcoiner.live`; if that API fails, the fallback is **5–25 sat/vB** (an overpay when the network is quiet) | WP4 |
+| R15 | No telemetry | ⚠️ Amplitude analytics with an opt-out screen (`libs/metrics`) | WP1 |
+| R16 | All balances in one list | ❌ verified: the assets view (`ui/action/views/network-assets`) only shows the selected network; the sidebar's "All Networks" is just a network-list filter | WP7 |
+
+---
+
+## 2. Work packages
+
+### WP0 — Repo, build, signing
+- Fork to your GitHub. Upstream pins **Node 22.18** (`.nvmrc`, `Dockerfile`). `yarn install`, `yarn build:all`, `yarn build:firefox`.
+- The local checkout's `origin` is enkryptcom itself: rename it to `upstream` and add your fork as `origin`.
+- **Change the Gecko ID** in `src/manifest/manifest.firefox.ts` (`browser_specific_settings.gecko.id`) to your own, e.g. `enkrypt-minified@broodyr`. Rename the add-on (name/short_name in `manifest.base.ts`) so it can't be confused with upstream.
+- **Raise `strict_min_version` to 128** if injection stays: the inject script is a `world: 'MAIN'` content script, which Firefox only supports from 128.
+- Sign as **unlisted** on AMO (automated review). AMO wants reproducible builds, so use upstream's Docker recipe (README) and upload the source zip with the XPI. ✅ verified: the recipe is bash-only (`pwd`, `id -u`) and `yarn install` over a Windows bind mount is slow and risks line-ending drift, so run it from **WSL2 Ubuntu with the repo cloned inside the Linux filesystem**. Docker Desktop and Ubuntu WSL2 are already installed.
+- ❓ check: AMO may require `browser_specific_settings.gecko_android` for the Android install to be allowed; add it if the Android install refuses.
+
+### WP1 — Strip telemetry and bloat (keep the diff small)
+Prefer **disabling at the registry level** over deleting files, so upstream merges stay easy.
+- Hard-disable metrics: make `libs/metrics` a no-op and remove `@amplitude/analytics-browser`. Skip the analytics opt-in screen in onboarding (`ui/onboard/user-analytics.vue`).
+- Network list: keep Bitcoin, Ethereum, Base, Polkadot (relay, for recovering stray funds), Asset Hub DOT. Hide the rest from the default list (they can stay available under "add network").
+- Hide or remove: Swap, Buy/Deposit, NFTs/Ordinals, Kadena, Solana, Massa, hardware wallets (WebUSB doesn't work on Android anyway).
+- **dApp injection** ✅ verified: on by default for every `http`, `https` and `file://` page. It's added at build time by `configs/vite/transform-manifest.ts` (`contentscript.js` + `inject.js` in the MAIN world, plus web-accessible resources), not in the manifest source. If you don't use dApps, remove those entries there: it's the biggest attack surface.
+- Remove the `clipboardRead` permission unless something needs it.
+- **Remove MEW screening** (`libs/utils/screening.ts`, ✅ verified): every viewed address goes to `partners.mewapi.io/o/walletscreen`, and a flagged address replaces the whole UI with "Access restricted" (seen live with the public `abandon … about` test seed). `isGeoRestricted` fails closed: if MEW's API is unreachable, you're treated as restricted. Make both return `false` and drop the calls.
+- **Disable cloud backup lookup on restore** (seen live): restoring a seed queries MEW for account-name backups made with it, so MEW learns which wallet you're restoring. Skip the backup-detected step and the backup upload.
+
+### WP2 — Dark mode
+**Status:** ported from the Dec 2025 WIP onto `cd60f949` (branch `dark`; the original WIP is kept on `dark-wip`).
+
+What exists:
+- `ui/action/styles/theme-vars.less`: the CSS custom properties, imported once (unscoped) by each app root (action, onboard, provider-pages). Light values on `:root`; dark values defined once (`.enkrypt-dark-vars()`) and applied under `prefers-color-scheme: dark` unless `data-theme='light'`, or under `data-theme='dark'`.
+- `ui/action/styles/color.less`: Less aliases only (`@primaryBg: var(--enkrypt-primaryBg)`), so the ~170 components importing it emit nothing extra. `@black001`…`@black02` are black-alpha in light and white-alpha in dark, for borders, dividers and hover fills (not shadows).
+- Theme setting: "Theme: System / Dark / Light" in the sidebar's ⋯ menu (`ui/action/store/theme-store.ts`), stored in `localStorage['enkrypt_theme']` (absent = system). `public/theme-boot.js` applies it before first paint on every page (inline scripts are blocked by the extension CSP).
+- Colour sweep: upstream's v2.16–2.19 restyle (send flow, activity, assets, unlock, dApp popups) mapped to tokens; black-alpha borders and fills across the app mapped to `@black0xx`.
+
+Visual pass (2026-10-29, Firefox, both themes): onboarding (privacy, welcome, restore, phrase, password, backups, ready), lock screen, main assets view, sidebar, ⋯ menu, ETH and BTC send (invalid address, fee picker), activity, account switcher, add account, deposit/QR, settings and General, testnets list. All fine after fixing the switch track and selected-row tint. Not yet seen: dApp popups (connect, sign, verify transaction), swap, NFTs, Polkadot/Solana-specific screens, hardware wallet pages.
+
+Remaining:
+1. Look at the screens not yet seen (above).
+2. Split `@white` by usage: `@white` stays white in dark mode, which is right for text on accent buttons, token-icon backings, QR codes and the "Updated!" badge, but wrong for any surface still using it.
+3. Remaining literals: 175 hex values in `.vue` files (many are brand colours or SVG fills) and ~250 `rgba(0, 0, 0, …)` (mostly shadows, which are fine).
+4. SVG icons: replace literal fills with `currentColor` where they're monochrome.
+5. Optional: an accent colour from your gradient branding.
+
+### WP3 — Exact amounts
+- In `formatFloatingPointValue`, display up to **the asset's native decimals** (BTC 8, USDC 6, DOT 10, ETH 18), trimming trailing zeros. Keep the compact formatting only for fiat values.
+- Send screens: the amount field and "available balance" must show the exact value. Max must fill the exact base-unit amount.
+- Tests: 0.15320000 BTC displays as `0.1532`; 0.15324567 BTC shows all 8 digits; 10.717232 USDC shows all 6.
+
+### WP4 — BTC correctness
+**A. Standard path (required).** Change `basePath` in `providers/bitcoin/networks/bitcoin.ts` from `m/49'/0'/0'/0` to `m/84'/0'/0'/0`.
+- This is a **breaking** change for any BTC account created by upstream Enkrypt, which is fine because this fork starts fresh.
+- Do the same for `bitcoin-testnet.ts` (`m/84'/1'/0'/0`) so tests run on testnet with the same logic.
+- Test: the fork's account 0 = Trust Wallet address; account 1 = Sparrow `m/84'/0'/0'` receive #1.
+
+**B. Change to a fresh address (strongly recommended).** Minimal version within Enkrypt's one-address-per-account model:
+- When a send leaves a remainder, derive the **next unused index** on the change chain `m/84'/0'/0'/1/<j>` and send the change there.
+- The account's balance and UTXO set must then include its change addresses. Either track change UTXOs per account (needs storing the used `j` values and querying them), or implement a proper BIP-84 account: receive and change chains, gap-limit scan of 20, aggregated UTXOs.
+- The proper version is the bigger refactor (keyring and accounts state assume one address per account). Scope it after reading `libs/accounts-state` and `keyring`. Fallback if it's too invasive: "change goes to a newly added account", which costs clutter but keeps things recoverable.
+
+**C. Coin selection.** Upstream spends **every** UTXO of the account on every send. That's fine for "Max", but it links all your coins and wastes fees on large wallets. Add simple selection (largest-first until covered, or branch-and-bound), unless Max is selected.
+
+**D. Fees and tx construction.**
+- Replace `bitcoiner.live` with `https://mempool.space/api/v1/fees/recommended`.
+- Add a **custom sat/vB** input.
+- Change the failure fallback from 5–25 sat/vB to "refuse to build the tx; show an error", rather than silently overpaying.
+- **RBF** ✅ verified absent: `ui/libs/signer.ts` never sets a sequence, so bitcoinjs uses `0xffffffff`. Set `sequence = 0xfffffffd` on inputs so stuck transactions can be bumped.
+- **Max fee bug:** `updateUTXOs` sizes every tx for 2 outputs. Size it for 1 output when Max is selected (or no change will result).
+- **Dust change bug:** any remainder > 0 becomes a change output. A remainder below the dust limit (294 sats for P2WPKH) makes the tx non-standard and nodes reject it. Fold sub-dust remainders into the fee.
+
+**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server.
+
+### WP5 — Firefox for Android
+1. Install the signed XPI on Firefox for Android (release channel supports installing signed XPIs from a file; a recent project documents this for Firefox 142+). ❓ check on your phone.
+2. Layout: the popup is hard-coded to **800×600** (`ui/action/App.vue`).
+   - **Quick fallback:** under a mobile media query, let the page scale (`<meta name="viewport" content="width=800">` on `action.html`) so it renders shrunk-to-fit. Ugly but usable.
+   - **Proper:** below 600px, collapse the left network sidebar into a top dropdown and use a single column. Expect most work in `App.vue`, the network list, the account header, and the send/verify screens.
+3. ❓ check: staying unlocked. **Expect re-locks:** the decrypted mnemonic and keys live only in the background script's memory (`keyring` `#mnemonic`, `#privkeys`), and Firefox runs MV3 backgrounds as event pages that unload when idle. The Firefox manifest says `persistent: true`, which Firefox most likely ignores for MV3. If it re-locks, options are keeping the background alive while unlocked (an open port from the popup) or a short-lived session-scoped key cache; both need a security look.
+4. ❓ check: QR scanning for addresses. It's probably absent; add it later if wanted.
+
+### WP6 — Verification (do not skip)
+- **Derivation fixtures** (unit tests in `packages/keyring`):
+  - BIP-84 official test vector (`abandon … about` → `bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu` at `m/84'/0'/0'/0/0`).
+  - Your real seed (local only, never committed): BTC #0 = Trust address; BTC #1 = Sparrow `m/84'/0'/0'` receive #1; ETH #0 = Trust ETH address; DOT #0 = Nova/Talisman root address.
+- **Amounts:** the WP3 table tests.
+- **Live tests, smallest amounts first, per chain:**
+  - BTC send with change: confirm on mempool.space that the change went to a **new** address and the tx signals RBF.
+  - BTC Max: confirm one output, no change, and a fee sized for one output.
+  - ETH on Base and USDC on Base.
+  - DOT on Asset Hub: keep-alive send, then send-all.
+- **Restore test:** BTC in Sparrow, ETH in MetaMask or Rabby, DOT in Nova. Each should show the same balances from the seed alone.
+
+### WP7 — Combined portfolio view
+A home screen listing every non-zero balance across all pinned networks and all accounts, with a total.
+- Building block (✅ verified): every network class implements `getAllTokens(address): Promise<BaseToken[]>` (`types/base-network.ts`), so the view is a loop: for each pinned network → for each account of that network's signer type → `getAllTokens`, then merge.
+- EVM data source (✅ verified, `providers/ethereum/types/evm-network.ts`): `getAllTokens` → `getAllTokenInfo` uses the network's `assetsInfoHandler` (MEW's token-balance API for Base and Ethereum), then appends the user's imported custom ERC-20s from `TokensState`, skipping any whose contract the API already returned. So Base USDC shows up either way. Networks without a handler fall back to RPC for the native balance plus the network's hard-coded token list.
+- Watch out: that fallback drops tokens whose **formatted** balance is `'0'`, so a tiny balance can vanish under the current rounding. WP3 fixes this as a side effect.
+- Accounts are per chain family (BTC, EVM, Substrate keep separate account lists), so group rows as **network → token**, with the account shown when you have more than one.
+- Row: token icon, symbol, network badge, **exact** amount (WP3 formatter), fiat value. Tapping a row opens the existing per-network asset detail, so send and receive flows are reused unchanged.
+- Totals: one fiat total at the top. Hide zero balances, with a toggle.
+- Performance: run fetches in parallel with a concurrency cap (~4), cache results with a short time-to-live, and show per-network loading and error states so one slow RPC doesn't block the list. Fetch only pinned networks.
+- Make it the default landing view, with the existing per-network view still one tap away.
+
+---
+
+## 3. Open hands-on checks
+
+Settled from source (2026-10-29), see the ✅ notes above: Base USDC detection, BTC add-account path, BTC Max output count, RBF, DOT send-all, dApp injection, Docker on Windows.
+
+Still open (install **unmodified** upstream Enkrypt first):
+- [ ] Does Firefox for Android install the signed AMO listing of upstream Enkrypt? How does the 800×600 UI render?
+- [ ] Does the wallet stay unlocked across the event page unloading on Android (and on desktop after a few idle minutes)?
+- [ ] Optional: confirm upstream's BTC account #1 in Sparrow (P2WPKH, `m/49'/0'/0'`).
+
+## 4. Recovery map (after the fork's changes)
+
+| Chain | Fork account `i` path | Restores in |
+|---|---|---|
+| BTC | `m/84'/0'/0'/0/<i>` (+ change `…/1/<j>` if WP4-B) | Sparrow, BlueWallet, Trust (i = 0 only), any BIP-84 wallet |
+| ETH / Base | `m/44'/60'/0'/0/<i>` | MetaMask, Rabby, Trust (i = 0) |
+| DOT | sr25519, `""` for i = 0, then `//<i-1>` | Nova, Talisman, polkadot-js (enter the path when importing) |
+
+Your seed is the only backup required. The fork adds no custom paths beyond the change chain, which is part of BIP-84.
+
+## 5. Keeping up with upstream
+- Work on the `dark` branch; merge `upstream/main` monthly or when security fixes land.
+- Keep WP1 removals as registry and flag changes, not deletions, to minimise merge conflicts.
+- WP2 and WP4-B will conflict the most; accept that and do those merges by hand. The first port (Dec 2025 → v2.19.0) conflicted in 24 files, almost all upstream's send-screen restyle.
+
+## 6. Out of scope (for now)
+Swaps, fiat on/off-ramps, NFTs, hardware wallets, WalletConnect, a standalone Android app, Chrome Web Store publishing.
