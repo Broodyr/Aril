@@ -182,6 +182,28 @@ The BTC review (WP4) found design-level problems, not just edge cases. ETH, Base
 - **ETH / Base (EVM):** fee estimation (EIP-1559 tip and max fee, any hard-coded fallbacks; Base's L1 data fee is part of the cost), Max for the native coin (fee headroom, leftover dust), ERC-20 sends (decimals, the amount actually encoded, Max = exact balance), nonce handling and replacing a stuck tx, the token-balance source (MEW API, see WP7) and what a failed lookup shows, and how dApp signing and approvals are displayed.
 - **DOT (Asset Hub):** fee estimation, `transferKeepAlive` vs `transferAll` (R3) and the existential-deposit checks around Max, what a failed balance or fee lookup shows, and that the sr25519 path matches Nova/Talisman (WP6).
 - **Output:** fix what's wrong in the fork, and add each finding to the live tests in WP6.
+- Do this together with WP9's EVM and DOT parts: same files, same session.
+
+### WP9 — Landmines: what can arrive at your addresses, and what the wallet then does
+Anyone can send any asset to your addresses. The danger isn't receiving it but what the wallet does next: **destroys or gives away value** (worst), **misleads** you (fake values, look-alike addresses), or **hides** it (recoverable elsewhere, least bad). Review per chain family, not per token: all ERC-20s on all ~60 EVM networks share one code path. Scope is the families you hold.
+- **BTC**
+  - Inscriptions (ordinals, BRC-20): filtered per address through MEW's ordinals service; a failed lookup blocks Send (WP4). Check it still covers every address of a BIP-84 account and every inscription type.
+  - **Runes: no handling at all** (nothing in the code mentions them). A coin carrying runes is spent as plain BTC, and by protocol default its runes go to the first non-OP_RETURN output, i.e. the recipient. Likely needs a runes-aware data source, or not auto-spending postage-sized coins (330/546/10,000 sats) plus manual coin control.
+  - Dust sent to used addresses (to link them): the changeless search skips uneconomic coins, largest-first adds them last. Decide whether coins below a threshold are never auto-spent.
+  - Unconfirmed incoming coins: whether they're spent before confirming (the sender can RBF them away).
+- **EVM (ETH, Base)**
+  - Spam and phishing tokens: unknown tokens are listed (at $0, via `getTokenInfo`), names can carry URLs. Check whether any can show a fake price, and whether they can be hidden.
+  - Address poisoning (zero-value or look-alike transfers in history): the "recently sent" list only records your own sends (good); check the activity list and address shortening don't invite copying a look-alike.
+  - Token quirks on send: no-return-value ERC-20s (USDT-style), fee-on-transfer and rebasing tokens, unusual or reverting `decimals()`; Max = exact balance.
+  - Same symbol on different chains or bridges (Base USDC vs bridged USDbC): check labels.
+  - Received NFTs and assets on unlisted EVM chains are invisible but sit on standard keys (`m/44'/60'`), so MetaMask or Rabby recovers them.
+- **DOT (Asset Hub)**
+  - Only USDC (1337), USDt (1984) and DED (30) are known; other assets and `foreignAssets` (bridged ETH etc.) are invisible but recoverable in Nova.
+  - Existential deposit and sufficiency: what Max DOT (`transferAll`, keep-alive off) does on an account that also holds assets; asset sends vs each asset's `minBalance`; receiving a non-sufficient asset needs DOT for its deposit.
+  - Fees are paid in DOT: with zero DOT but some USDC, sends fail. Check the error is clear.
+- **Not held, out of scope:** Solana, Kadena, Massa, Litecoin, Dogecoin and non-Asset-Hub Substrate chains each have their own code paths. Don't hold assets on them in this wallet.
+- **Output:** a fix or a documented decision per item, and live tests in WP6 for anything fixed.
+
 
 ## 3. Open hands-on checks
 
