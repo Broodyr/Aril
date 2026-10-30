@@ -117,7 +117,7 @@ defineProps({
       color: @secondaryLabel;
       margin: 0;
       padding: 2px 8px;
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
       border-radius: 6px;
 
       span {
@@ -139,7 +139,7 @@ defineProps({
     transition: background 150ms ease-in-out;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
   }
 

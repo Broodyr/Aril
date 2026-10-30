@@ -77,7 +77,7 @@ const toggleType = (isTokenSend: boolean) => {
       rgba(98, 126, 234, 0.08) 0%,
       rgba(138, 100, 220, 0.05) 100%
     );
-    border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+    border-bottom: 1px solid @black004;
   }
 
   &__close {
@@ -94,7 +94,7 @@ const toggleType = (isTokenSend: boolean) => {
     justify-content: center;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.06);
+      background: @black006;
       transform: scale(1.05);
     }
 
@@ -134,7 +134,7 @@ const toggleType = (isTokenSend: boolean) => {
     }
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
 
       svg {
         opacity: 1;

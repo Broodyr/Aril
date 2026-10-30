@@ -80,11 +80,11 @@ defineEmits<{
       align-items: center;
       flex-direction: row;
       gap: 8px;
-      background: @white;
+      background: @primaryBg;
       padding: 6px;
       box-sizing: border-box;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-      border: 1px solid rgba(0, 0, 0, 0.06);
+      border: 1px solid @black006;
 
       button,
       a {
@@ -98,7 +98,7 @@ defineEmits<{
     }
 
     &-item {
-      background: rgba(0, 0, 0, 0.03);
+      background: @black003;
       display: flex;
       text-align: center;
       text-decoration: none;
@@ -140,7 +140,7 @@ defineEmits<{
       // Reset any router-link active styles
       &.router-link-active,
       &.router-link-exact-active {
-        background: rgba(0, 0, 0, 0.03);
+        background: @black003;
 
         &:hover {
           background: rgba(98, 126, 234, 0.1);
@@ -151,7 +151,7 @@ defineEmits<{
     &-divider {
       height: 48px;
       width: 1px;
-      background: rgba(0, 0, 0, 0.08);
+      background: @black008;
       margin: 0 4px;
     }
   }

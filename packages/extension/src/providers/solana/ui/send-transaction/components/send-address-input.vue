@@ -214,7 +214,7 @@ const changeFocus = (val: FocusEvent) => {
     transition: background 150ms ease-in-out;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: @black004;
     }
   }
 }

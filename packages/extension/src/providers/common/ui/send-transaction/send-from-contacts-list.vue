@@ -76,7 +76,7 @@ const close = () => {
     left: 0;
     top: 0;
     z-index: 102;
-    background: rgba(0, 0, 0, 0.1);
+    background: @black01;
   }
 
   &__wrap {

@@ -72,6 +72,7 @@ const wrapClassObject = () => {
 
 <style lang="less">
 @import '@action/styles/theme.less';
+@import '@action/styles/theme-vars.less';
 @import (css) url('https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,300;0,400;0,500;0,700;1,400&display=swap');
 
 body {
@@ -151,7 +152,7 @@ body {
     right: 8px;
     top: 8px;
     background: @tip;
-    border: 1px solid rgba(0, 0, 0, 0.1);
+    border: 1px solid @black01;
     width: 301px;
     height: 96px;
     border-radius: 10px;

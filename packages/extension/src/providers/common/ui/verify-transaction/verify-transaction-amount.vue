@@ -40,7 +40,7 @@ defineProps({
   width: 100%;
   padding: 14px 16px;
   box-sizing: border-box;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-bottom: 1px solid @black006;
   background: rgba(34, 197, 94, 0.03);
 
   img {

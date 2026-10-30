@@ -116,7 +116,7 @@ defineProps({
     transform: translateY(-50%);
     border-radius: 6px;
     transition: all 200ms ease-in-out;
-    background: rgba(0, 0, 0, 0.04);
+    background: @black004;
 
     svg {
       opacity: 0.6;

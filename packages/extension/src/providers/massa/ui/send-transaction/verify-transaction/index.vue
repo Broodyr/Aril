@@ -413,7 +413,7 @@ const isHasScroll = () => {
       padding: 24px 0;
       background: @primaryBg;
       box-shadow: none !important;
-      border-top: 1px solid rgba(0, 0, 0, 0.05);
+      border-top: 1px solid @black005;
     }
 
     &.border {

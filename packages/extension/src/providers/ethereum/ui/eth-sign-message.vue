@@ -381,7 +381,7 @@ const deny = async () => {
     align-items: center;
     justify-content: space-between;
     padding: 8px 12px;
-    background: rgba(0, 0, 0, 0.02);
+    background: @black002;
     border-bottom: 1px solid @gray01;
   }
 

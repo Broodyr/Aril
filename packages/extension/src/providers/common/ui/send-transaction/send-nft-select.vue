@@ -65,7 +65,7 @@ defineProps({
   background: @primaryBg;
   margin: 0 24px 0 24px;
   box-sizing: border-box;
-  border: 1.5px solid rgba(0, 0, 0, 0.08);
+  border: 1.5px solid @black008;
   border-radius: 14px;
   width: calc(~'100% - 48px');
   padding: 12px 16px;
@@ -153,7 +153,7 @@ defineProps({
     transform: translateY(-50%);
     border-radius: 8px;
     transition: all 200ms ease-in-out;
-    background: rgba(0, 0, 0, 0.04);
+    background: @black004;
 
     svg {
       opacity: 0.6;

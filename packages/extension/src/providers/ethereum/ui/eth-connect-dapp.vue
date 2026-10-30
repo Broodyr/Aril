@@ -248,7 +248,7 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   }
 
   &__card {
-    background: @white;
+    background: @primaryBg;
     border: 1px solid @gray01;
     border-radius: 12px;
     padding: 12px;
@@ -455,7 +455,7 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   &__buttons {
     padding: 16px 20px !important;
     gap: 12px !important;
-    background: @white !important;
+    background: @primaryBg !important;
     border-top: 1px solid @gray01 !important;
 
     &-cancel,

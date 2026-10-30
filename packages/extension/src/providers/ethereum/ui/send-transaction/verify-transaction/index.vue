@@ -358,7 +358,7 @@ const isHasScroll = () => {
     justify-content: center;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.06);
+      background: @black006;
       transform: scale(1.05);
     }
 
@@ -383,7 +383,7 @@ const isHasScroll = () => {
 
   &__info {
     background: @primaryBg;
-    border: 1.5px solid rgba(0, 0, 0, 0.06);
+    border: 1.5px solid @black006;
     box-sizing: border-box;
     border-radius: 16px;
     margin: 0 24px;
@@ -426,7 +426,7 @@ const isHasScroll = () => {
       padding: 24px 0;
       background: @primaryBg;
       box-shadow: none !important;
-      border-top: 1px solid rgba(0, 0, 0, 0.05);
+      border-top: 1px solid @black005;
     }
 
     &.border {
@@ -440,14 +440,14 @@ const isHasScroll = () => {
       min-width: 0;
 
       :deep(.base-button) {
-        border: 1.5px solid rgba(0, 0, 0, 0.1);
+        border: 1.5px solid @black01;
         border-radius: 12px;
         font-weight: 600;
         transition: all 200ms ease-in-out;
 
         &:hover:not(:disabled) {
-          border-color: rgba(0, 0, 0, 0.2);
-          background: rgba(0, 0, 0, 0.02);
+          border-color: @black02;
+          background: @black002;
         }
       }
     }
@@ -472,7 +472,7 @@ const isHasScroll = () => {
         }
 
         &:disabled {
-          background: #e2e8f0;
+          background: @darkBg;
           box-shadow: none;
         }
       }

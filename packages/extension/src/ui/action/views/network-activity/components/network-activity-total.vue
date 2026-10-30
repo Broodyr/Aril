@@ -188,10 +188,10 @@ onBeforeMount(() => {
   &__total {
     padding: 20px;
     margin: 0 24px 16px 24px;
-    background: linear-gradient(180deg, #ffffff 0%, #fafbfc 100%);
+    background: linear-gradient(180deg, @primaryBg 0%, @lightBg 100%);
     border-radius: 16px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-    border: 1.5px solid rgba(0, 0, 0, 0.06);
+    border: 1.5px solid @black006;
     animation: fadeInUp 300ms ease-out;
     display: flex;
     flex-direction: row;

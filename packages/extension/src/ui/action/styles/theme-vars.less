@@ -1,0 +1,147 @@
+// Theme custom properties. Import once, unscoped, from each app root
+// (action, onboard, provider-pages); components use the Less aliases in
+// color.less.
+:root {
+  color-scheme: light dark;
+
+  --enkrypt-primary: #684cff;
+  --enkrypt-primaryDark: #573cff;
+  --enkrypt-primary01: rgba(5, 192, 165, 0.1);
+  --enkrypt-primaryLight: rgba(104, 76, 255, 0.1);
+  --enkrypt-primary007: rgba(104, 76, 255, 0.07);
+
+  --enkrypt-primaryLabel: #202124;
+  --enkrypt-secondaryLabel: #5f6368;
+  --enkrypt-tertiaryLabel: rgba(0, 0, 0, 0.38);
+  --enkrypt-black: #000000;
+  --enkrypt-black06: rgba(0, 0, 0, 0.6);
+  --enkrypt-black07: rgba(0, 0, 0, 0.7);
+  --enkrypt-black007: rgba(0, 0, 0, 0.07);
+  --enkrypt-black004: rgba(0, 0, 0, 0.04);
+  --enkrypt-black001: rgba(0, 0, 0, 0.01);
+  --enkrypt-black002: rgba(0, 0, 0, 0.02);
+  --enkrypt-black003: rgba(0, 0, 0, 0.03);
+  --enkrypt-black005: rgba(0, 0, 0, 0.05);
+  --enkrypt-black006: rgba(0, 0, 0, 0.06);
+  --enkrypt-black008: rgba(0, 0, 0, 0.08);
+  --enkrypt-black01: rgba(0, 0, 0, 0.1);
+  --enkrypt-black02: rgba(0, 0, 0, 0.2);
+  --enkrypt-white: #ffffff;
+  --enkrypt-grayPrimary: rgba(95, 99, 104, 1);
+  --enkrypt-gray01: rgba(95, 99, 104, 0.1);
+  --enkrypt-gray02: rgba(95, 99, 104, 0.2);
+  --enkrypt-white07: rgba(255, 255, 255, 0.7);
+  --enkrypt-white09: rgba(255, 255, 255, 0.9);
+  --enkrypt-error: #f4432c;
+  --enkrypt-error01: rgba(244, 67, 44, 0.05);
+  --enkrypt-elevation: rgba(0, 0, 0, 0.87);
+  --enkrypt-success: #05c0a5;
+
+  --enkrypt-darkBg: #dadce0;
+  --enkrypt-primaryBg: #ffffff;
+  --enkrypt-secondaryBg: rgba(0, 0, 0, 0.15);
+  --enkrypt-buttonBg: #f2f4f7;
+  --enkrypt-hoverItemBg: #f9fafb;
+  --enkrypt-lightBg: #f9fafb;
+  --enkrypt-tipBg: #fff7b2;
+  --enkrypt-overlayBg: rgba(0, 0, 0, 0.3);
+  --enkrypt-introHeaderBg: #f9fafb;
+  --enkrypt-tip: #fff7b2;
+  --enkrypt-actionBg: #f9f9fb;
+
+  --enkrypt-shadowColor: rgba(0, 0, 0, 0.1);
+  --enkrypt-scrollbarThumb: rgba(0, 0, 0, 0.36);
+
+  --enkrypt-default: #c4c4c4;
+
+  --enkrypt-networkGradientColor: linear-gradient(
+    180deg,
+    #c549ff 0%,
+    #684cff 100%
+  );
+  --enkrypt-radialBg: radial-gradient(
+    137.35% 97% at 100% 50%,
+    rgba(250, 250, 250, 0.94) 0%,
+    rgba(250, 250, 250, 0.96) 28.91%,
+    rgba(250, 250, 250, 0.98) 100%
+  );
+  --enkrypt-defaultGradient: radial-gradient(
+      137.35% 97% at 100% 50%,
+      rgba(250, 250, 250, 0.94) 0%,
+      rgba(250, 250, 250, 0.96) 28.91%,
+      rgba(250, 250, 250, 0.98) 100%
+    ),
+    var(--enkrypt-networkGradientColor);
+
+  --enkrypt-orange: #ff6d00;
+  --enkrypt-orange01: rgba(255, 109, 0, 0.1);
+}
+
+.enkrypt-dark-vars() {
+  color-scheme: dark;
+
+  --enkrypt-primaryLabel: #e8eaed;
+  --enkrypt-secondaryLabel: #9aa0a6;
+  --enkrypt-tertiaryLabel: rgba(255, 255, 255, 0.38);
+
+  --enkrypt-black06: rgba(255, 255, 255, 0.6);
+  --enkrypt-black07: rgba(255, 255, 255, 0.7);
+  --enkrypt-black007: rgba(255, 255, 255, 0.07);
+  --enkrypt-black004: rgba(255, 255, 255, 0.04);
+  --enkrypt-black001: rgba(255, 255, 255, 0.01);
+  --enkrypt-black002: rgba(255, 255, 255, 0.02);
+  --enkrypt-black003: rgba(255, 255, 255, 0.03);
+  --enkrypt-black005: rgba(255, 255, 255, 0.05);
+  --enkrypt-black006: rgba(255, 255, 255, 0.06);
+  --enkrypt-black008: rgba(255, 255, 255, 0.08);
+  --enkrypt-black01: rgba(255, 255, 255, 0.1);
+  --enkrypt-black02: rgba(255, 255, 255, 0.2);
+
+  --enkrypt-grayPrimary: rgba(189, 193, 198, 1);
+  --enkrypt-gray01: rgba(189, 193, 198, 0.1);
+  --enkrypt-gray02: rgba(189, 193, 198, 0.2);
+
+  --enkrypt-darkBg: #2b2d31;
+  --enkrypt-primaryBg: #1b1c1d;
+  --enkrypt-secondaryBg: rgba(255, 255, 255, 0.15);
+  --enkrypt-buttonBg: #2b2d31;
+  --enkrypt-hoverItemBg: #24262b;
+  --enkrypt-lightBg: #202124;
+  --enkrypt-tipBg: #f3d06a;
+  --enkrypt-tip: #f3d06a;
+  --enkrypt-overlayBg: rgba(0, 0, 0, 0.5);
+  --enkrypt-introHeaderBg: #202124;
+  --enkrypt-actionBg: #121212;
+
+  --enkrypt-shadowColor: rgba(0, 0, 0, 0.55);
+  --enkrypt-elevation: rgba(255, 255, 255, 0.87);
+  --enkrypt-scrollbarThumb: rgba(255, 255, 255, 0.36);
+
+  --enkrypt-radialBg: radial-gradient(
+    137.35% 97% at 100% 50%,
+    rgba(32, 33, 36, 0.94) 0%,
+    rgba(32, 33, 36, 0.96) 28.91%,
+    rgba(32, 33, 36, 0.98) 100%
+  );
+  --enkrypt-defaultGradient: radial-gradient(
+      137.35% 97% at 100% 50%,
+      rgba(32, 33, 36, 0.94) 0%,
+      rgba(32, 33, 36, 0.96) 28.91%,
+      rgba(32, 33, 36, 0.98) 100%
+    ),
+    var(--enkrypt-networkGradientColor);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    .enkrypt-dark-vars();
+  }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  .enkrypt-dark-vars();
+}

@@ -379,7 +379,7 @@ const deny = async () => {
     align-items: flex-start;
     gap: 8px;
     padding: 10px 12px;
-    background: rgba(0, 0, 0, 0.02);
+    background: @black002;
     border: 1px solid @gray01;
     border-radius: 10px;
   }

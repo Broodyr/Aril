@@ -315,7 +315,7 @@ onMounted(() => {
     border-radius: 12px;
     transition: all 0.2s ease-in-out;
     background: @primaryBg;
-    border: 1px solid rgba(0, 0, 0, 0.04);
+    border: 1px solid @black004;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
     animation: fadeInUp 0.3s ease-out;
     animation-fill-mode: backwards;

@@ -183,10 +183,10 @@ const model = defineModel<boolean>();
   &__info {
     width: 100%;
     min-height: 200px;
-    background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+    background: linear-gradient(180deg, @lightBg 0%, @buttonBg 100%);
     padding: 16px;
     box-sizing: border-box;
-    border-top: 1px solid rgba(0, 0, 0, 0.04);
+    border-top: 1px solid @black004;
     display: flex;
     flex-direction: column;
     gap: 0;

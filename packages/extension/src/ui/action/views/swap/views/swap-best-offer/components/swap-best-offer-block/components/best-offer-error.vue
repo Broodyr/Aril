@@ -89,7 +89,7 @@ defineProps({
     right: 16px;
     top: 50%;
     margin-top: -12px;
-    background: rgba(0, 0, 0, 0.02);
+    background: @black002;
     border-radius: 6px;
     font-style: normal;
     font-weight: 500;

@@ -201,7 +201,7 @@ const closePopup = () => {
     a {
       width: 261px;
       height: 40px;
-      background: rgba(0, 0, 0, 0.02);
+      background: @black002;
       border-radius: 10px;
       display: inline-block;
       font-style: normal;

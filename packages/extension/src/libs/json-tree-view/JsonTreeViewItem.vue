@@ -143,7 +143,7 @@ const dataValue = computed((): string =>
   &.can-select {
     cursor: pointer;
     &:hover {
-      background-color: rgba(0, 0, 0, 0.08);
+      background-color: @black008;
     }
     &:focus {
       outline: 2px solid var(--jtv-hover-color);

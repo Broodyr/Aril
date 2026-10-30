@@ -35,7 +35,7 @@ defineProps({
   width: 100%;
   padding: 14px 16px;
   box-sizing: border-box;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  border-bottom: 1px solid @black006;
   background: linear-gradient(
     135deg,
     rgba(98, 126, 234, 0.04) 0%,

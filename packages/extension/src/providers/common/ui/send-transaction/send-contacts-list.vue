@@ -321,7 +321,7 @@ const pasteFromClipboard = () => {
       box-sizing: border-box;
       padding: 14px 56px;
       margin-bottom: 8px;
-      border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+      border-bottom: 1px solid @black004;
 
       h4 {
         font-style: normal;
@@ -345,7 +345,7 @@ const pasteFromClipboard = () => {
       transition: all 200ms ease-in-out;
 
       &:hover {
-        background: rgba(0, 0, 0, 0.06);
+        background: @black006;
         transform: translateX(-2px);
       }
     }

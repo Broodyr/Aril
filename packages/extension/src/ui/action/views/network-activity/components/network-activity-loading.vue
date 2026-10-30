@@ -51,9 +51,9 @@ defineProps({
       margin: 0;
       text-align: center;
       padding: 16px 32px;
-      background: rgba(0, 0, 0, 0.02);
+      background: @black002;
       border-radius: 12px;
-      border: 1px dashed rgba(0, 0, 0, 0.08);
+      border: 1px dashed @black008;
     }
   }
 }

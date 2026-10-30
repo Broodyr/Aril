@@ -910,7 +910,7 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
   }
 
   &::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.1);
+    background: @black01;
     border-radius: 4px;
   }
 
@@ -934,14 +934,14 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
       min-width: 0;
 
       :deep(.base-button) {
-        border: 1.5px solid rgba(0, 0, 0, 0.1);
+        border: 1.5px solid @black01;
         border-radius: 12px;
         font-weight: 600;
         transition: all 200ms ease-in-out;
 
         &:hover {
-          border-color: rgba(0, 0, 0, 0.2);
-          background: rgba(0, 0, 0, 0.02);
+          border-color: @black02;
+          background: @black002;
         }
       }
     }
@@ -966,7 +966,7 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
         }
 
         &:disabled {
-          background: #e2e8f0;
+          background: @darkBg;
           box-shadow: none;
         }
       }

@@ -947,7 +947,7 @@ const sendAction = async () => {
   }
 
   &::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.1);
+    background: @black01;
     border-radius: 4px;
   }
 
@@ -959,7 +959,7 @@ const sendAction = async () => {
       rgba(98, 126, 234, 0.08) 0%,
       rgba(138, 100, 220, 0.05) 100%
     );
-    border-bottom: 1px solid rgba(0, 0, 0, 0.04);
+    border-bottom: 1px solid @black004;
 
     h3 {
       font-style: normal;
@@ -1042,14 +1042,14 @@ const sendAction = async () => {
       min-width: 0;
 
       :deep(.base-button) {
-        border: 1.5px solid rgba(0, 0, 0, 0.1);
+        border: 1.5px solid @black01;
         border-radius: 12px;
         font-weight: 600;
         transition: all 200ms ease-in-out;
 
         &:hover {
-          border-color: rgba(0, 0, 0, 0.2);
-          background: rgba(0, 0, 0, 0.02);
+          border-color: @black02;
+          background: @black002;
         }
       }
     }
@@ -1074,7 +1074,7 @@ const sendAction = async () => {
         }
 
         &:disabled {
-          background: #e2e8f0;
+          background: @darkBg;
           box-shadow: none;
         }
       }

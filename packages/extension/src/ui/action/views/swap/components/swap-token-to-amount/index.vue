@@ -103,7 +103,7 @@ const tokenPrice = computed(() => {
     height: 24px;
     right: 18px;
     bottom: 30px;
-    background: rgba(0, 0, 0, 0.02);
+    background: @black002;
     border-radius: 6px;
     cursor: pointer;
     font-style: normal;

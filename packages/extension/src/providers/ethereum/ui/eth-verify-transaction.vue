@@ -749,7 +749,7 @@ const toggleData = () => {
   }
 
   &__flow-card {
-    background: @white;
+    background: @primaryBg;
     border: 1px solid @gray01;
     border-radius: 12px;
     padding: 12px;
@@ -856,7 +856,7 @@ const toggleData = () => {
     margin-top: 12px;
 
     .send-fee-select {
-      background: @white;
+      background: @primaryBg;
       border: 1px solid @gray01;
       border-radius: 10px;
       padding: 10px 12px;
@@ -995,7 +995,7 @@ const toggleData = () => {
   &__buttons {
     padding: 12px 20px !important;
     gap: 12px !important;
-    background: @white !important;
+    background: @primaryBg !important;
     border-top: 1px solid @gray01 !important;
 
     &-cancel,
