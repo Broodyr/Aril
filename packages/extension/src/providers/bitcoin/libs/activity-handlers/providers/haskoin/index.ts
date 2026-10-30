@@ -31,10 +31,7 @@ const getTransactions = async (
     };
   }
   const address = network.displayAddress(pubkey);
-  const txs = await fetch(
-    `${network.node}address/${address}/transactions/full`,
-  ).then(res => res.json());
-  return { txs: (txs as any).error ? [] : txs, own: new Set([address]) };
+  return { txs: await api.getTransactions([address]), own: new Set([address]) };
 };
 
 export default async (

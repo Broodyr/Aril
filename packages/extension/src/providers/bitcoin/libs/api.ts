@@ -28,14 +28,14 @@ const noBatchNodes = new Set<string>();
 
 // One retry after a network error or a 5xx, which this node returns now and
 // then under bursts of requests.
-const fetchWithRetry = async (url: string): Promise<Response> => {
+export const fetchWithRetry = async (url: string): Promise<Response> => {
   const res = await fetch(url).catch(() => null);
   if (res && res.status < 500) return res;
   await new Promise(resolve => setTimeout(resolve, 500));
   return fetch(url);
 };
 
-const inParallel = async <T, R>(
+export const inParallel = async <T, R>(
   items: T[],
   fn: (item: T) => Promise<R>,
 ): Promise<R[]> => {
@@ -53,6 +53,17 @@ const inParallel = async <T, R>(
   return results;
 };
 
+/** One list of transactions, each once, pending first and then newest first. */
+export const mergeTransactions = (lists: HaskoinTxType[][]): HaskoinTxType[] => {
+  const byId = new Map<string, HaskoinTxType>();
+  lists.flat().forEach(tx => byId.set(tx.txid, tx));
+  return [...byId.values()].sort((a, b) => {
+    const aPending = !!a.block.mempool;
+    if (aPending !== !!b.block.mempool) return aPending ? -1 : 1;
+    return b.time - a.time;
+  });
+};
+
 /** Bitcoin API wrapper */
 class API implements ProviderAPIInterface {
   node: string;
@@ -66,7 +77,7 @@ class API implements ProviderAPIInterface {
   public get api() {
     return this;
   }
-  private getAddress(pubkey: string) {
+  protected getAddress(pubkey: string) {
     return getBitcoinAddress(pubkey, this.networkInfo);
   }
 
@@ -251,16 +262,10 @@ class API implements ProviderAPIInterface {
       console.warn('Bitcoin activity: a transaction lookup failed', url);
       return [];
     });
-    const byId = new Map<string, HaskoinTxType>();
-    lists.flat().forEach(tx => byId.set(tx.txid, tx));
-    return [...byId.values()].sort((a, b) => {
-      const aPending = !!a.block.mempool;
-      if (aPending !== !!b.block.mempool) return aPending ? -1 : 1;
-      return b.time - a.time;
-    });
+    return mergeTransactions(lists);
   }
 
-  private async getAddressUTXOs(
+  protected async getAddressUTXOs(
     address: string,
   ): Promise<HaskoinUnspentType[]> {
     const res = await fetch(`${this.node}address/${address}/unspent`);
@@ -278,4 +283,5 @@ class API implements ProviderAPIInterface {
     return futxos;
   }
 }
+export { API as HaskoinAPI };
 export default API;

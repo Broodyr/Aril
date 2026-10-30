@@ -1,0 +1,152 @@
+// @vitest-environment node
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import EsploraAPI from '../libs/api-esplora';
+import bitcoinNetworks from '../networks';
+
+const testnet = bitcoinNetworks.bitcoinTest;
+const NODE = 'https://esplora.test/';
+const ADDRESS = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
+
+vi.mock('../libs/hd-account', () => ({
+  getHDAccount: async () => null,
+  getHDAccountScan: async () => null,
+}));
+
+const api = () => new EsploraAPI(NODE, testnet.networkInfo);
+/** answers by URL suffix; anything else is a 404 */
+const fakeNode = (routes: Record<string, unknown>) => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    const key = Object.keys(routes).find(k => url === `${NODE}${k}`);
+    if (key === undefined) return new Response('not found', { status: 404 });
+    const body = routes[key];
+    return new Response(typeof body === 'string' ? body : JSON.stringify(body));
+  });
+  return calls;
+};
+const SPENT = {
+  funded_txo_sum: 5000,
+  spent_txo_sum: 2000,
+  tx_count: 3,
+};
+const PENDING = { funded_txo_sum: 700, spent_txo_sum: 100, tx_count: 1 };
+
+const output = (value: number, address?: string) => ({
+  scriptpubkey: `00${value}`,
+  scriptpubkey_address: address,
+  value,
+});
+const tx = (txid: string, status: object) => ({
+  txid,
+  version: 2,
+  locktime: 0,
+  size: 222,
+  fee: 141,
+  vin: [{ txid: 'prev', prevout: output(1000, ADDRESS) }],
+  vout: [output(600, 'tb1qother'), output(259, ADDRESS), output(0)],
+  status,
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Esplora API', () => {
+  it('counts confirmed and mempool coins and transactions', async () => {
+    fakeNode({
+      [`address/${ADDRESS}`]: { chain_stats: SPENT, mempool_stats: PENDING },
+    });
+    expect(await api().getAddressStats([ADDRESS])).toEqual([
+      { address: ADDRESS, txCount: 4, balance: 3600 },
+    ]);
+  });
+
+  it('rejects when an address lookup fails', async () => {
+    fakeNode({});
+    await expect(api().getAddressStats([ADDRESS])).rejects.toThrow(
+      'Balance lookup failed',
+    );
+  });
+
+  it('shapes coins for signing, with the script of the address', async () => {
+    fakeNode({
+      [`address/${ADDRESS}/utxo`]: [
+        {
+          txid: 'big',
+          vout: 1,
+          value: 9000,
+          status: { confirmed: true, block_height: 77 },
+        },
+        { txid: 'small', vout: 0, value: 800, status: { confirmed: false } },
+      ],
+    });
+    const coins = await (api() as any).getAddressUTXOs(ADDRESS);
+    expect(coins.map((c: any) => [c.txid, c.index, c.value])).toEqual([
+      ['small', 0, 800],
+      ['big', 1, 9000],
+    ]);
+    // witness v0 + the 20-byte key hash of this BIP-173 example address
+    expect(coins[0].pkscript).toBe(
+      '0014751e76e8199196d454941c45d1b3a323f1433bd6',
+    );
+    expect(coins[1].block.height).toBe(77);
+  });
+
+  it('rejects when coins cannot be loaded, not an empty wallet', async () => {
+    fakeNode({});
+    await expect((api() as any).getAddressUTXOs(ADDRESS)).rejects.toThrow(
+      'UTXO lookup failed',
+    );
+  });
+
+  it('lists transactions once, pending first', async () => {
+    fakeNode({
+      [`address/${ADDRESS}/txs`]: [
+        tx('mined', { confirmed: true, block_height: 5, block_time: 1000 }),
+        tx('pending', { confirmed: false }),
+        tx('older', { confirmed: true, block_height: 4, block_time: 900 }),
+      ],
+      'address/tb1qsecond/txs': [
+        tx('mined', { confirmed: true, block_height: 5, block_time: 1000 }),
+      ],
+    });
+    const txs = await api().getTransactions([ADDRESS, 'tb1qsecond']);
+    expect(txs.map(t => t.txid)).toEqual(['pending', 'mined', 'older']);
+    expect(txs[0].block.mempool).toBeGreaterThan(0);
+    expect(txs[1].block).toEqual({ height: 5, position: 0 });
+    expect(txs[1].inputs[0]).toMatchObject({ address: ADDRESS, value: 1000 });
+    expect(txs[1].outputs[1]).toMatchObject({ address: ADDRESS, value: 259 });
+    expect(txs[1].outputs[2].address).toBeUndefined();
+  });
+
+  it('reports a transaction confirmed only once it is mined', async () => {
+    fakeNode({
+      'tx/pending': tx('pending', { confirmed: false }),
+      'tx/mined': tx('mined', {
+        confirmed: true,
+        block_height: 5,
+        block_time: 1000,
+      }),
+    });
+    expect(await api().getTransactionStatus('pending')).toBeNull();
+    expect(await api().getTransactionStatus('unknown')).toBeNull();
+    expect(await api().getTransactionStatus('mined')).toMatchObject({
+      blockNumber: 5,
+      fee: 141,
+      timestamp: 1_000_000,
+      transactionHash: 'mined',
+    });
+  });
+
+  it('broadcasts the raw hex and surfaces a rejection', async () => {
+    const calls = fakeNode({ tx: 'abc123' });
+    expect(await api().broadcastTx('00ff')).toBe(true);
+    expect(calls[0].init).toMatchObject({ method: 'POST', body: '00ff' });
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('min relay fee not met', { status: 400 }),
+    );
+    await expect(api().broadcastTx('00ff')).rejects.toBe(
+      'min relay fee not met',
+    );
+  });
+});
