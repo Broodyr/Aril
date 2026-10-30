@@ -31,15 +31,6 @@
           <expand-menu :is-expanded="isExpanded" />
         </button>
         <button
-          class="app__menu-link"
-          @click="toggleTheme"
-          aria-label="Toggle Dark Mode"
-        >
-          <tooltip :text="themeTooltip">
-            <theme-toggle :is-dark="isDark" />
-          </tooltip>
-        </button>
-        <button
           ref="toggle"
           class="app__menu-link"
           @click="toggleMoreMenu"
@@ -61,6 +52,13 @@
           </button>
           <button class="app__menu-dropdown-link" @click="settingsAction">
             <settings-icon /> <span>Settings</span>
+          </button>
+          <button
+            class="app__menu-dropdown-link"
+            @click="themeStore.cycle()"
+            aria-label="Change Theme"
+          >
+            <theme-toggle :mode="themeMode" /> <span>{{ themeLabel }}</span>
           </button>
           <div v-if="updatesIsLoaded" class="app__menu-dropdown-divider"></div>
           <button
@@ -305,10 +303,10 @@ const setExpanded = (value: boolean) => {
  * Theme
  -------------------*/
 const themeStore = useThemeStore();
-const { isDark } = storeToRefs(themeStore);
-const toggleTheme = () => themeStore.toggle();
-const themeTooltip = computed(() =>
-  isDark.value ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+const { mode: themeMode } = storeToRefs(themeStore);
+const themeLabel = computed(
+  () =>
+    `Theme: ${{ system: 'System', light: 'Light', dark: 'Dark' }[themeMode.value]}`,
 );
 
 /** -------------------

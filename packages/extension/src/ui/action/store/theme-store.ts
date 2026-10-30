@@ -1,11 +1,18 @@
 import { defineStore } from 'pinia';
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
 
+// Read before first paint by public/theme-boot.js; keep the key in sync.
 const STORAGE_KEY = 'enkrypt_theme';
 
-const readStoredTheme = (): ThemeMode | null => {
+const CYCLE: Record<ThemeMode, ThemeMode> = {
+  system: 'dark',
+  dark: 'light',
+  light: 'system',
+};
+
+const readStoredMode = (): ThemeMode => {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === 'dark' || stored === 'light') {
@@ -14,82 +21,49 @@ const readStoredTheme = (): ThemeMode | null => {
   } catch {
     // ignore
   }
-  return null;
+  return 'system';
 };
 
-const getSystemTheme = (): ThemeMode => {
+const applyMode = (mode: ThemeMode) => {
   try {
-    if (
-      window.matchMedia &&
-      window.matchMedia('(prefers-color-scheme: dark)').matches
-    ) {
-      return 'dark';
+    if (mode === 'system') {
+      delete document.documentElement.dataset.theme;
+    } else {
+      document.documentElement.dataset.theme = mode;
     }
   } catch {
     // ignore
   }
-  return 'light';
 };
 
-const applyTheme = (mode: ThemeMode) => {
+const persistMode = (mode: ThemeMode) => {
   try {
-    document.documentElement.dataset.theme = mode;
-  } catch {
-    // ignore
-  }
-};
-
-const persistTheme = (mode: ThemeMode) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, mode);
-  } catch {
-    // ignore
-  }
-};
-
-const getInitialTheme = (): ThemeMode => {
-  try {
-    const datasetTheme = document.documentElement.dataset.theme;
-    if (datasetTheme === 'dark' || datasetTheme === 'light') {
-      return datasetTheme;
+    if (mode === 'system') {
+      localStorage.removeItem(STORAGE_KEY);
+    } else {
+      localStorage.setItem(STORAGE_KEY, mode);
     }
   } catch {
     // ignore
   }
-
-  const stored = readStoredTheme();
-  if (stored) {
-    return stored;
-  }
-
-  return getSystemTheme();
 };
 
 export const useThemeStore = defineStore('themeStore', () => {
-  const mode = ref<ThemeMode>(getInitialTheme());
-
-  const isDark = computed(() => mode.value === 'dark');
+  const mode = ref<ThemeMode>(readStoredMode());
 
   const setMode = (value: ThemeMode) => {
     mode.value = value;
-    applyTheme(value);
-    persistTheme(value);
+    applyMode(value);
+    persistMode(value);
   };
 
-  const toggle = () => {
-    setMode(mode.value === 'dark' ? 'light' : 'dark');
-  };
-
-  const init = () => {
-    const stored = readStoredTheme();
-    setMode(stored || getSystemTheme());
+  const cycle = () => {
+    setMode(CYCLE[mode.value]);
   };
 
   return {
     mode,
-    isDark,
-    init,
     setMode,
-    toggle,
+    cycle,
   };
 });

@@ -130,6 +130,8 @@ const dataValue = computed((): string =>
 </script>
 
 <style lang="less">
+@import '@action/styles/color.less';
+
 .json-view-item:not(.root-item) {
   margin-left: 15px;
 }

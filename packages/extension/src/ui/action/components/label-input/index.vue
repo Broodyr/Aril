@@ -64,7 +64,7 @@ const changeFocus = () => {
 
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
-  .label-input {
+.label-input {
   outline: none;
   border: 0 none;
   font-style: normal;

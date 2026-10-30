@@ -1,36 +1,23 @@
 <!doctype html>
-<html lang="" data-theme="light">
+<html lang="">
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=edge" />
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem('enkrypt_theme');
-          if (t !== 'dark' && t !== 'light') {
-            var prefersDark = false;
-            try {
-              prefersDark =
-                window.matchMedia &&
-                window.matchMedia('(prefers-color-scheme: dark)').matches;
-            } catch (e) {
-              prefersDark = false;
-            }
-            t = prefersDark ? 'dark' : 'light';
-          }
-          document.documentElement.dataset.theme = t;
-        } catch (e) {
-          document.documentElement.dataset.theme = 'light';
-        }
-      })();
-    </script>
+    <script src="/theme-boot.js"></script>
     <style>
       html,
       body {
         background: #f9f9fb;
         color: #202124;
+      }
+      @media (prefers-color-scheme: dark) {
+        html:not([data-theme='light']),
+        html:not([data-theme='light']) body {
+          background: #121212;
+          color: #e8eaed;
+        }
       }
       html[data-theme='dark'],
       html[data-theme='dark'] body {
