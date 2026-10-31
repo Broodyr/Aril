@@ -147,8 +147,11 @@ const updateVisibleActivity = (activity: Activity): void => {
 /** Set a timer to periodically check (and update) the status of an activity item (transaction) */
 const checkActivity = (activity: Activity): void => {
   activity = toRaw(activity);
+  // Fork: the network of now, not the one this view was first created with: a
+  // BTC hash went to an EVM node after switching networks or a reload here.
+  const networkApi = props.network.api();
   const timer = setInterval(() => {
-    apiPromise.then(api => {
+    networkApi.then(api => {
       api.getTransactionStatus(activity.transactionHash).then(info => {
         handleActivityUpdate(activity, info, timer);
       });
@@ -297,7 +300,11 @@ const checkSwap = (activity: Activity): void => {
   activityCheckTimers.push(timer);
 };
 const selectedNetworkName = computed(() => props.network.name);
+// Fork: a list that arrives after the view left (or another list was asked for)
+// started timers nothing ever stopped.
+let latestListLoad = 0;
 const setActivities = () => {
+  const listLoad = ++latestListLoad;
   // Fork: reloading the list left the old timers polling alongside the new ones.
   activityCheckTimers.forEach(timer => clearInterval(timer));
   activityCheckTimers.length = 0;
@@ -308,6 +315,7 @@ const setActivities = () => {
     props.network
       .getAllActivity(activityAddress.value)
       .then(all => {
+        if (listLoad !== latestListLoad) return;
         activities.value = all;
         isNoActivity.value = all.length === 0;
         activities.value.forEach(act => {
@@ -335,6 +343,7 @@ const setActivities = () => {
         });
       })
       .catch(e => {
+        if (listLoad !== latestListLoad) return;
         // Fork: a failed lookup used to leave the loader spinning.
         console.error(e);
         activityError.value = e?.message ?? String(e);
@@ -355,6 +364,7 @@ onMounted(() => {
   activityCheckTimers.length = 0;
 });
 onUnmounted(() => {
+  latestListLoad++;
   activityCheckTimers.forEach(timer => clearInterval(timer));
   activityCheckTimers.length = 0;
 });
