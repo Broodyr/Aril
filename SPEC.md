@@ -157,7 +157,7 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
   - **Ordinals filter:** stays on MEW whichever is picked, and MEW sees each funded address through it. Hiro now needs authentication, and ordinals.com has its JSON API switched off.
   - Testnet4 only exists on mempool.space here, so that backend spaces requests 1 s apart and shares a scan for 5 minutes; its screens are slow.
 
-**F. Speed up (RBF).** Not built yet. Transactions signal RBF, but the wallet can't replace one; today a stuck BTC transaction needs the seed loaded into Sparrow.
+**F. Speed up (RBF).** ✅ Built (2026-10-30): `libs/speed-up.ts`, `ui/speed-up-transaction.vue`, a button on pending outgoing BTC transactions in Activity. Planned below; Cancel isn't built. Live on testnet4: a Max send replaced with the recipient reduced after consent (`1a5842ee…` gone, `e30844b5…` with the same input, 329 sats on 110 vB).
 - A **Speed up** button on pending outgoing BTC transactions: same inputs, higher fee rate, the difference taken from the change. Reuses the signer, `feeForSize` and the verify screen.
 - Fee rule (BIP-125): the new fee beats the old one by at least 1 sat/vB of the new transaction's size, and no new unconfirmed inputs.
 - No change to take from (Max or a changeless send): add another confirmed coin with a new change output; for Max, reduce what the recipient gets, only after an explicit confirmation.
@@ -199,9 +199,11 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
 - [x] Send with change (2026-10-30, `f519e7bc…`): two outputs, change to a fresh address, RBF (`fffffffd`), 141 sats on 141 vB = the 1 sat/vB picked. The confirm screen showed the same fee.
 - [x] A second send (`806a9fac…`): spent the change coin, which proves signing with a change address's key on a live network; change moved on to yet another address.
 - [x] Max (`1a5842ee…`): one output, no change, 110 sats on 110 vB; 224,702 sent + 110 fee = the exact balance.
-- [ ] Activity shows each send, Pending then confirmed; balance matches the explorer. Balance matched after each send. Activity is not seen yet: a scan is ~45 requests, mempool.space answered 429 after about 38, and Firefox's requests to it then hung for minutes while `curl` from the same machine still answered. The list shows "Couldn't load activity" meanwhile. Its mapping is unit-tested, and the same mapping worked against live Blockstream.
-- [ ] Top balance refreshes after a send (fixed, not yet seen; needs more faucet coins).
-- Testnet4 is only on mempool.space here. For Speed up's live test, a smaller gap limit on testnet only (about 12 requests a scan) would avoid the throttling; test coins don't need to restore elsewhere.
+- [x] Activity shows each send with the right amounts; balance matched the explorer after each send. mempool.space answers 429 after about 38 requests in a row and Firefox's requests to it then hang for minutes, so testnet only now uses a gap limit of 3 (about 12 requests a scan; test coins don't need to restore elsewhere).
+- [x] Speed up with no change and no other coins: asks before reducing the recipient; the replacement evicts the original.
+- [ ] Speed up paid from change: recipient unchanged, original gone.
+- [ ] Unconfirmed incoming coins aren't spent; Send says why.
+- [ ] Top balance refreshes after a send (fixed, not yet seen).
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
 - [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
@@ -277,7 +279,7 @@ Anyone can send any asset to your addresses. The danger isn't receiving it but w
   - Inscriptions (ordinals, BRC-20): filtered per address through MEW's ordinals service; a failed lookup blocks Send (WP4). Check it still covers every address of a BIP-84 account and every inscription type.
   - **Runes: no handling at all** (nothing in the code mentions them). A coin carrying runes is spent as plain BTC, and by protocol default its runes go to the first non-OP_RETURN output, i.e. the recipient. Likely needs a runes-aware data source, or not auto-spending postage-sized coins (330/546/10,000 sats) plus manual coin control.
   - Dust sent to used addresses (to link them): the changeless search skips uneconomic coins, largest-first adds them last. Decide whether coins below a threshold are never auto-spent.
-  - Unconfirmed incoming coins: whether they're spent before confirming (the sender can RBF them away).
+  - Unconfirmed incoming coins: not auto-spent since 2026-10-30 (the sender can RBF them away); your own unconfirmed change still is. Seen live before the fix: a send spent the faucet's unconfirmed coin.
 - **EVM (ETH, Base)**
   - Spam and phishing tokens: unknown tokens are listed (at $0, via `getTokenInfo`), names can carry URLs. **Decided (2026-10-30):** no fake prices: a priced token's name, symbol and price all come from CoinGecko by contract address, so a look-alike contract gets $0 and its own on-chain name. A token whose metadata lookup fails is not listed. Hiding tokens is not built (a later feature); spam stays visible at $0.
   - Address poisoning: **checked (2026-10-30)**. "Recently sent" only records your own sends. Activity lists only transactions you're from/to (`txlist`), so third-party `transferFrom` spoofs don't appear; an outgoing token transfer shows the decoded recipient. Unsolicited 0-value transactions to you do appear as "Received 0 ETH" from their sender (seen on Base); never copy an address from activity. Shortening shows 4+6 hex characters.
