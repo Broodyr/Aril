@@ -157,13 +157,14 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
   - **Ordinals filter:** stays on MEW whichever is picked, and MEW sees each funded address through it. Hiro now needs authentication, and ordinals.com has its JSON API switched off.
   - Testnet4 only exists on mempool.space here, so that backend spaces requests 1 s apart and shares a scan for 5 minutes; its screens are slow.
 
-**F. Speed up (RBF).** ✅ Built (2026-10-30): `libs/speed-up.ts`, `ui/speed-up-transaction.vue`, a button on pending outgoing BTC transactions in Activity. Planned below; Cancel isn't built. Live on testnet4: a Max send replaced with the recipient reduced after consent (`1a5842ee…` gone, `e30844b5…` with the same input, 329 sats on 110 vB), and a normal send paid from change (`c507406b…`, recipient unchanged, 422 sats on 141 vB = the 3 sat/vB picked, the original gone). Adding a confirmed coin is unit-tested only. The replaced original shows as "Dropped".
+**F. Speed up (RBF).** ✅ Built (2026-10-30): `libs/speed-up.ts`, `ui/speed-up-transaction.vue`, a button on pending outgoing BTC transactions in Activity. Planned below; Cancel is built too. Live on testnet4: a Max send replaced with the recipient reduced after consent (`1a5842ee…` gone, `e30844b5…` with the same input, 329 sats on 110 vB), and a normal send paid from change (`c507406b…`, recipient unchanged, 422 sats on 141 vB = the 3 sat/vB picked, the original gone). Adding a confirmed coin (`979405db…`: two inputs from different addresses, recipient unchanged, 626 sats on 209 vB, new change address) and Cancel (`8f3585a5…`: the same two inputs, one output back to the account's next receive address, 888 sats on 178 vB, the original gone) also passed. The replaced original shows as "Replaced". Known gap: a Cancel's own entry reads like an outgoing send ("Sending", "- 0.0999869") even though the coins are coming back; the balance shows the truth.
+- Found in that test, fixed: the activity screen never stopped its old 5 s status timers when the list reloaded, and polled replaced sends forever. On testnet that starved every other request; on mainnet it would have been pointless traffic to MEW.
 - A **Speed up** button on pending outgoing BTC transactions: same inputs, higher fee rate, the difference taken from the change. Reuses the signer, `feeForSize` and the verify screen.
 - Fee rule (BIP-125): the new fee beats the old one by at least 1 sat/vB of the new transaction's size, and no new unconfirmed inputs.
 - No change to take from (Max or a changeless send): add another confirmed coin with a new change output; for Max, reduce what the recipient gets, only after an explicit confirmation.
 - Change already spent by a later send: refuse and explain, because the replacement would cancel that send.
 - Activity: mark the old transaction replaced, or it stays "pending" forever.
-- Optional, same mechanics: **Cancel**, one output back to your own next receive address.
+- Same mechanics: **Cancel**, one output back to your own next receive address. A race, not a guarantee: if the original confirms first, it stands.
 - Same session: don't auto-spend unconfirmed incoming coins (the sender can RBF them away; WP9). Nothing filters them today. Your own unconfirmed change stays spendable.
 - Live test on testnet4 (WP6): a low-fee send, Speed up, the replacement confirms, the original disappears.
 
@@ -203,7 +204,8 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
 - [x] Speed up with no change and no other coins: asks before reducing the recipient; the replacement evicts the original.
 - [x] Speed up paid from change: recipient unchanged, original gone.
 - [x] Unconfirmed incoming coins aren't spent; Send says why.
-- [x] Top balance refreshes after a send. After a Speed up it refreshes too (added afterwards, unit tests only).
+- [x] Top balance refreshes after a send, a Speed up and a Cancel.
+- [x] Speed up adding a confirmed coin, and Cancel.
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
 - [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
