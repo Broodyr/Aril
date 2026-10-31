@@ -8,7 +8,7 @@ import {
 import { haskoinHandler } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import BTCFeeHandler from '../libs/btc-fee-handler';
-import HaskoinAPI from '../libs/api';
+import BitcoinAPI from '../libs/api-fallback';
 import NFTHandler from '@/libs/nft-handlers/unisat-ordinals';
 
 const bitcoinOptions: BitcoinNetworkOptions = {
@@ -29,7 +29,7 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   // used one address per account on m/49'/0'/0'/0).
   basePath: "m/84'/0'",
   feeHandler: BTCFeeHandler,
-  apiType: HaskoinAPI,
+  apiType: BitcoinAPI,
   dust: 0.00000546,
   NFTHandler,
   networkInfo: {

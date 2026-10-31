@@ -137,8 +137,20 @@ class API implements ProviderAPIInterface {
       })
       .catch(() => '0');
   }
+  // Fork: only an answer with a txid counts as sent. Upstream took anything
+  // without an error field as success, including MEW's 200 "Service
+  // Unavailable", so the wallet could report a send that never left.
   async broadcastTx(rawtx: string): Promise<boolean> {
-    return fetch(`${this.node}transactions`, {
+    if ((await this.postTransaction(rawtx)) === 'sent') return true;
+    return Promise.reject(
+      "The network didn't confirm this send. Check the explorer before trying again.",
+    );
+  }
+
+  /** Rejects when the node refuses the transaction; 'unknown' when its answer
+   * doesn't say (an outage, or Haskoin's own 'server-error' on a timeout). */
+  protected async postTransaction(rawtx: string): Promise<'sent' | 'unknown'> {
+    const response = await fetch(`${this.node}transactions`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
@@ -147,13 +159,11 @@ class API implements ProviderAPIInterface {
       body: rawtx,
     })
       .then(res => res.json())
-      .then(response => {
-        if (response.error) {
-          if (response.error === 'server-error') return true; // haskoin api return error when it timesout or something
-          return Promise.reject(response.message);
-        }
-        return true;
-      });
+      .catch(() => null);
+    if (response?.txid) return 'sent';
+    if (response?.error && response.error !== 'server-error')
+      return Promise.reject(response.message);
+    return 'unknown';
   }
   // Fork: rejects when the coins can't be loaded. Upstream returned [], which
   // looked like an empty wallet ("Not enough balance") instead of an error.
@@ -250,16 +260,20 @@ class API implements ProviderAPIInterface {
    * answers bursts with "Service Temporarily Unavailable" now and then.
    */
   async getTransactions(addresses: string[]): Promise<HaskoinTxType[]> {
-    const urls = noBatchNodes.has(this.node)
-      ? addresses.map(a => `${this.node}address/${a}/transactions/full`)
+    const noBatch = noBatchNodes.has(this.node);
+    const groups = noBatch
+      ? addresses.map(a => [a])
       : Array.from(
           { length: Math.ceil(addresses.length / TX_BATCH_SIZE) },
           (_, i) =>
-            `${this.node}address/transactions/full?addresses=${addresses
-              .slice(i * TX_BATCH_SIZE, (i + 1) * TX_BATCH_SIZE)
-              .join(',')}&limit=${TX_LIMIT}`,
+            addresses.slice(i * TX_BATCH_SIZE, (i + 1) * TX_BATCH_SIZE),
         );
-    const lists = await inParallel(urls, async url => {
+    const lists = await inParallel(groups, async group => {
+      const url = noBatch
+        ? `${this.node}address/${group[0]}/transactions/full`
+        : `${this.node}address/transactions/full?addresses=${group.join(
+            ',',
+          )}&limit=${TX_LIMIT}`;
       for (let attempt = 0; attempt < 2; attempt++) {
         const txs = await fetch(url)
           .then(res => res.json())
@@ -267,13 +281,20 @@ class API implements ProviderAPIInterface {
         if (Array.isArray(txs)) return txs as HaskoinTxType[];
         await new Promise(resolve => setTimeout(resolve, 500));
       }
-      console.warn('Bitcoin activity: a transaction lookup failed', url);
-      return [];
+      return this.getFailedTransactions(group);
     });
     return mergeTransactions(lists);
   }
 
-  protected async getAddressUTXOs(
+  /** Addresses whose history couldn't be loaded. */
+  protected async getFailedTransactions(
+    addresses: string[],
+  ): Promise<HaskoinTxType[]> {
+    console.warn('Bitcoin activity: a transaction lookup failed', addresses);
+    return [];
+  }
+
+  async getAddressUTXOs(
     address: string,
   ): Promise<HaskoinUnspentType[]> {
     const res = await fetch(`${this.node}address/${address}/unspent`);

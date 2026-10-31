@@ -15,7 +15,9 @@ export const BTCFeeETAs: Record<GasPriceTypes, string> = {
 
 export const mempoolFeeHandler =
   (apiBase: string) => async (): Promise<Record<GasPriceTypes, number>> => {
-    const res = await fetch(`${apiBase}/v1/fees/recommended`);
+    const res = await fetch(`${apiBase}/v1/fees/recommended`, {
+      signal: AbortSignal.timeout(10_000),
+    });
     if (!res.ok) throw new Error(`fee rates unavailable (HTTP ${res.status})`);
     const json = await res.json();
     const rates = {

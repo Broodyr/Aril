@@ -1,0 +1,139 @@
+// @vitest-environment node
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import FallbackAPI from '../libs/api-fallback';
+import bitcoinNetworks from '../networks';
+
+vi.mock('../libs/hd-account', () => ({
+  getHDAccount: async () => null,
+  getHDAccountScan: async () => null,
+}));
+vi.mock('../libs/filter-ordinals', () => ({
+  filterOutOrdinals: async (_a: string, _n: string, utxos: unknown[]) => utxos,
+}));
+
+const { networkInfo } = bitcoinNetworks.bitcoin;
+const MEW = 'https://mew.test/';
+const BLOCKSTREAM = 'https://blockstream.info/api/';
+const ADDRESS = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
+const OUTAGE = { message: 'Service Unavailable' };
+const ESPLORA_STATS = {
+  chain_stats: { funded_txo_sum: 900, spent_txo_sum: 0, tx_count: 2 },
+  mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0, tx_count: 0 },
+};
+const HASKOIN_BALANCE = {
+  address: ADDRESS,
+  confirmed: 700,
+  unconfirmed: 0,
+  txs: 1,
+};
+
+const api = () => new FallbackAPI(MEW, networkInfo);
+/** MEW answers with the given JSON, always with 200 as its outages do. */
+const fakeNodes = (mew: unknown, blockstream: Record<string, unknown>) => {
+  const blockstreamCalls: string[] = [];
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith(MEW)) return new Response(JSON.stringify(mew));
+    blockstreamCalls.push(url);
+    const key = url.replace(BLOCKSTREAM, '');
+    return key in blockstream
+      ? new Response(JSON.stringify(blockstream[key]))
+      : new Response('not found', { status: 404 });
+  });
+  return blockstreamCalls;
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('Mainnet BTC API with a fallback node', () => {
+  it('never contacts the fallback while MEW answers', async () => {
+    const calls = fakeNodes([HASKOIN_BALANCE], {});
+    expect(await api().getAddressStats([ADDRESS])).toEqual([
+      { address: ADDRESS, txCount: 1, balance: 700 },
+    ]);
+    expect(calls).toEqual([]);
+  });
+
+  it('asks the fallback when MEW has an outage', async () => {
+    fakeNodes(OUTAGE, { [`address/${ADDRESS}`]: ESPLORA_STATS });
+    expect(await api().getAddressStats([ADDRESS])).toEqual([
+      { address: ADDRESS, txCount: 2, balance: 900 },
+    ]);
+  });
+
+  it('fails when both nodes fail, not an empty wallet', async () => {
+    fakeNodes(OUTAGE, {});
+    await expect(api().getAddressStats([ADDRESS])).rejects.toThrow(
+      'Balance lookup failed',
+    );
+  });
+
+  it('gets coins from the fallback', async () => {
+    fakeNodes(OUTAGE, {
+      [`address/${ADDRESS}/utxo`]: [
+        { txid: 'abc', vout: 1, value: 900, status: { confirmed: true } },
+      ],
+    });
+    const coins = await api().getAddressUTXOs(ADDRESS);
+    expect(coins).toHaveLength(1);
+    expect(coins[0]).toMatchObject({ txid: 'abc', index: 1, value: 900 });
+  });
+
+  it('gets only the failed history from the fallback', async () => {
+    const tx = (txid: string) => ({
+      txid,
+      version: 2,
+      locktime: 0,
+      size: 200,
+      fee: 100,
+      vin: [],
+      vout: [],
+      status: { confirmed: true, block_height: 5, block_time: 1000 },
+    });
+    fakeNodes(OUTAGE, { [`address/${ADDRESS}/txs`]: [tx('fromFallback')] });
+    const txs = await api().getTransactions([ADDRESS]);
+    expect(txs.map(t => t.txid)).toEqual(['fromFallback']);
+  });
+});
+
+describe('Mainnet BTC broadcast', () => {
+  const stub = (mew: unknown, blockstream?: Response) => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url);
+      if (url.startsWith(MEW)) return new Response(JSON.stringify(mew));
+      return blockstream ?? new Response('txid');
+    });
+    return calls;
+  };
+
+  it('counts a txid from MEW as sent', async () => {
+    const calls = stub({ txid: 'abc' });
+    expect(await api().broadcastTx('00')).toBe(true);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('does not count an outage as sent: it tries the fallback', async () => {
+    const calls = stub(OUTAGE);
+    expect(await api().broadcastTx('00')).toBe(true);
+    expect(calls[1]).toBe(`${BLOCKSTREAM}tx`);
+  });
+
+  it('reports failure when neither node confirms it', async () => {
+    stub(OUTAGE, new Response('bad-txns', { status: 400 }));
+    await expect(api().broadcastTx('00')).rejects.toBe('bad-txns');
+  });
+
+  it('accepts a fallback that already has the transaction', async () => {
+    stub(
+      { error: 'server-error' },
+      new Response('txn-already-in-mempool', { status: 400 }),
+    );
+    expect(await api().broadcastTx('00')).toBe(true);
+  });
+
+  it('does not fall back when MEW refuses the transaction', async () => {
+    const calls = stub({ error: 'server-reject', message: 'bad-txns' });
+    await expect(api().broadcastTx('00')).rejects.toBe('bad-txns');
+    expect(calls).toHaveLength(1);
+  });
+});
