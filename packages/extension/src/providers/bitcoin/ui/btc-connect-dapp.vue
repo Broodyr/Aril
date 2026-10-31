@@ -124,11 +124,13 @@ onBeforeMount(async () => {
     const activeBalancePromises = accountHeaderData.value.activeAccounts.map(
       acc => api.getBalance(acc.address),
     );
-    Promise.all(activeBalancePromises).then(balances => {
-      accountHeaderData.value.activeBalances = balances.map(bal =>
-        fromBase(bal, network.value.decimals),
-      );
-    });
+    Promise.all(activeBalancePromises)
+      .then(balances => {
+        accountHeaderData.value.activeBalances = balances.map(bal =>
+          fromBase(bal, network.value.decimals),
+        );
+      })
+      .catch(console.error);
   } catch (e) {
     console.error(e);
   }

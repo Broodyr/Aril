@@ -23,13 +23,18 @@ const method: MiddlewareFunction = function (
           return res(null, '');
         }
         this.network.api().then(api => {
-          api.getBalance(this.network.displayAddress(accounts[0])).then(bal => {
-            res(null, {
-              confirmed: parseInt(bal),
-              unconfirmed: 0,
-              total: parseInt(bal),
-            });
-          });
+          api
+            .getBalance(this.network.displayAddress(accounts[0]))
+            .then(bal => {
+              res(null, {
+                confirmed: parseInt(bal),
+                unconfirmed: 0,
+                total: parseInt(bal),
+              });
+            })
+            .catch(e =>
+              res(getCustomError(`btc_getBalance: ${e?.message ?? e}`)),
+            );
         });
       });
   }

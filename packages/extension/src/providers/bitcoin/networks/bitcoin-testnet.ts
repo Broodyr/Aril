@@ -27,7 +27,6 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   activityHandler: wrapActivityHandler(haskoinHandler),
   // Fork: each account is a standard BIP-84 account, m/84'/1'/<n>'.
   basePath: "m/84'/1'",
-  coingeckoID: 'bitcoin',
   apiType: EsploraAPI,
   feeHandler: mempoolFeeHandler('https://mempool.space/testnet4/api'),
   networkInfo: {

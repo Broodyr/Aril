@@ -258,6 +258,7 @@ const selectedFee = ref<GasPriceTypes>(GasPriceTypes.REGULAR);
 const feeRates = ref<Record<GasPriceTypes, number> | null>(null);
 const feeError = ref('');
 const utxoError = ref('');
+const assetsError = ref('');
 const customFeeRate = ref('');
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
@@ -303,6 +304,7 @@ const effectiveFeeRate = computed<number | null>(
 // A failed fee lookup no longer matters once a custom rate is entered.
 const loadError = computed(() => {
   if (utxoError.value) return utxoError.value;
+  if (assetsError.value) return assetsError.value;
   if (feeError.value && parsedCustomRate.value === null) return feeError.value;
   return '';
 });
@@ -411,7 +413,8 @@ const displayedFee = computed<GasFeeInfo>(() =>
 );
 
 const isInsufficient = computed(() => {
-  if (!currentPlan.value?.insufficient) return false;
+  // Fork: coins still loading (changeTarget is set with them) isn't "not enough".
+  if (!changeTarget.value || !currentPlan.value?.insufficient) return false;
   return (
     !isSendToken.value ||
     isMaxSelected.value ||
@@ -458,11 +461,20 @@ const updateUTXOs = async () => {
 const fetchAssets = () => {
   selectedAsset.value = loadingAsset;
   isLoadingAssets.value = true;
-  return props.network.getAllTokens(addressFrom.value).then(allAssets => {
-    accountAssets.value = allAssets as BTCToken[];
-    selectedAsset.value = allAssets[0] as BTCToken;
-    isLoadingAssets.value = false;
-  });
+  return props.network
+    .getAllTokens(addressFrom.value)
+    .then(allAssets => {
+      accountAssets.value = allAssets as BTCToken[];
+      selectedAsset.value = allAssets[0] as BTCToken;
+      assetsError.value = '';
+    })
+    .catch(() => {
+      assetsError.value =
+        "Couldn't load your balance from the network. Close and reopen Send to try again.";
+    })
+    .finally(() => {
+      isLoadingAssets.value = false;
+    });
 };
 
 const toggleSelectToken = () => {
@@ -508,7 +520,7 @@ const isInputsValid = computed<boolean>(() => {
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
   if (!currentPlan.value || currentPlan.value.insufficient) return false;
-  if (utxoError.value) return false;
+  if (utxoError.value || assetsError.value) return false;
   if (currentPlan.value.change > 0 && !changeTarget.value) return false;
   return true;
 });

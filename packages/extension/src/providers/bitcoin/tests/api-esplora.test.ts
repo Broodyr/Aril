@@ -60,6 +60,40 @@ describe('Esplora API', () => {
     ]);
   });
 
+  it('waits and retries when rate limited', async () => {
+    let calls = 0;
+    vi.stubGlobal('fetch', async () => {
+      calls++;
+      return calls === 1
+        ? new Response('slow down', {
+            status: 429,
+            headers: { 'Retry-After': '0' },
+          })
+        : new Response(
+            JSON.stringify({ chain_stats: SPENT, mempool_stats: PENDING }),
+          );
+    });
+    expect(await api().getAddressStats([ADDRESS])).toEqual([
+      { address: ADDRESS, txCount: 4, balance: 3600 },
+    ]);
+    expect(calls).toBe(2);
+  });
+
+  it('asks one address at a time', async () => {
+    let active = 0;
+    let most = 0;
+    vi.stubGlobal('fetch', async () => {
+      most = Math.max(most, ++active);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      active--;
+      return new Response(
+        JSON.stringify({ chain_stats: SPENT, mempool_stats: PENDING }),
+      );
+    });
+    await api().getAddressStats([ADDRESS, 'tb1qa', 'tb1qb']);
+    expect(most).toBe(1);
+  });
+
   it('rejects when an address lookup fails', async () => {
     fakeNode({});
     await expect(api().getAddressStats([ADDRESS])).rejects.toThrow(

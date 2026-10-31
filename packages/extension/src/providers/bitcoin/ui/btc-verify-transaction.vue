@@ -188,7 +188,9 @@ onBeforeMount(async () => {
   Options.value = options;
   if (network.value.api) {
     const api = await network.value.api();
-    TokenBalance.value = await api.getBalance(account.value.address);
+    TokenBalance.value = await api
+      .getBalance(account.value.address)
+      .catch(() => '0');
   }
   if (network.value.coingeckoID) {
     await marketdata

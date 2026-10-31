@@ -2,18 +2,15 @@ import { address as bitcoinAddress } from 'bitcoinjs-lib';
 import { BTCRawInfo } from '@/types/activity';
 import { AddressStats, getHDAccount } from './hd-account';
 import { filterOutOrdinals } from './filter-ordinals';
-import {
-  HaskoinAPI,
-  fetchWithRetry,
-  inParallel,
-  mergeTransactions,
-} from './api';
+import { HaskoinAPI, fetchWithRetry, mergeTransactions } from './api';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
 
 // Fork: Esplora's HTTP API (mempool.space, or anyone's own electrs/mempool
 // instance), shaped like the Haskoin API so accounts, send and activity don't
 // change. Added for testnet4: MEW's Haskoin testnet node is gone. There are no
-// multi-address requests here, so a scan is one request per address.
+// multi-address requests here, so a scan is one request per address (40+), and
+// mempool.space answers a burst with 429 and then stops answering this IP for
+// a while. So requests are spaced, wait when told to, and scans are kept longer.
 
 interface EsploraAddress {
   chain_stats: EsploraAddressStats;
@@ -51,6 +48,42 @@ interface EsploraTx {
   status: EsploraStatus;
 }
 
+const REQUEST_SPACING_MS = 1000;
+const REQUEST_TIMEOUT_MS = 20_000;
+const RATE_LIMIT_RETRIES = 3;
+const SCAN_KEEP_MS = 5 * 60_000;
+
+let nextSlot = 0;
+const waitForSlot = async () => {
+  const now = Date.now();
+  const slot = Math.max(now, nextSlot);
+  nextSlot = slot + REQUEST_SPACING_MS;
+  if (slot > now)
+    await new Promise(resolve => setTimeout(resolve, slot - now));
+};
+
+const fetchPaced = async (url: string): Promise<Response> => {
+  for (let attempt = 0; ; attempt++) {
+    await waitForSlot();
+    const res = await fetchWithRetry(url, () => ({
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    }));
+    if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) return res;
+    const retryAfter = Number(res.headers.get('Retry-After') ?? NaN);
+    const seconds = Number.isFinite(retryAfter) ? retryAfter : 5 * 2 ** attempt;
+    nextSlot = Math.max(nextSlot, Date.now() + seconds * 1000);
+  }
+};
+
+const inSequence = async <T, R>(
+  items: T[],
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> => {
+  const results: R[] = [];
+  for (const item of items) results.push(await fn(item));
+  return results;
+};
+
 const toHaskoinTx = (tx: EsploraTx): HaskoinTxType => {
   const now = Math.floor(Date.now() / 1000);
   return {
@@ -79,13 +112,15 @@ const toHaskoinTx = (tx: EsploraTx): HaskoinTxType => {
 };
 
 class EsploraAPI extends HaskoinAPI {
+  protected scanKeepMs = SCAN_KEEP_MS;
+
   async getRawTransaction(hash: string): Promise<string | null> {
-    const res = await fetch(`${this.node}tx/${hash}/hex`);
+    const res = await fetchPaced(`${this.node}tx/${hash}/hex`);
     return res.ok ? `0x${await res.text()}` : null;
   }
 
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
-    const res = await fetch(`${this.node}tx/${hash}`);
+    const res = await fetchPaced(`${this.node}tx/${hash}`);
     if (!res.ok) return null;
     const tx = (await res.json()) as EsploraTx;
     if (!tx.status.confirmed) return null;
@@ -116,8 +151,8 @@ class EsploraAPI extends HaskoinAPI {
   }
 
   async getAddressStats(addresses: string[]): Promise<AddressStats[]> {
-    return inParallel(addresses, async address => {
-      const res = await fetchWithRetry(`${this.node}address/${address}`);
+    return inSequence(addresses, async address => {
+      const res = await fetchPaced(`${this.node}address/${address}`);
       if (!res.ok) throw new Error(`Balance lookup failed (${res.status})`);
       const { chain_stats: chain, mempool_stats: mempool } =
         (await res.json()) as EsploraAddress;
@@ -135,8 +170,8 @@ class EsploraAPI extends HaskoinAPI {
 
   /** The newest page per address, which is plenty for the activity list. */
   async getTransactions(addresses: string[]): Promise<HaskoinTxType[]> {
-    const lists = await inParallel(addresses, async address => {
-      const res = await fetchWithRetry(`${this.node}address/${address}/txs`);
+    const lists = await inSequence(addresses, async address => {
+      const res = await fetchPaced(`${this.node}address/${address}/txs`);
       if (res.ok) return ((await res.json()) as EsploraTx[]).map(toHaskoinTx);
       console.warn('Bitcoin activity: a transaction lookup failed', address);
       return [];
@@ -147,7 +182,7 @@ class EsploraAPI extends HaskoinAPI {
   protected async getAddressUTXOs(
     address: string,
   ): Promise<HaskoinUnspentType[]> {
-    const res = await fetch(`${this.node}address/${address}/utxo`);
+    const res = await fetchPaced(`${this.node}address/${address}/utxo`);
     if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
     const utxos = await res.json();
     if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');

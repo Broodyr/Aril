@@ -143,11 +143,12 @@ export const getHDAccountScan = (
   account: EnkryptAccount,
   networkInfo: BitcoinNetworkInfo,
   fetchStats: StatsFetcher,
+  keepMs: number = SCAN_TTL_MS,
 ): Promise<HDAccountScan> => {
   const xpub = account.extendedPublicKey!;
   const key = storageKey(networkInfo, xpub);
   const recent = recentScans.get(key);
-  if (recent && Date.now() - recent.at < SCAN_TTL_MS) return recent.promise;
+  if (recent && Date.now() - recent.at < keepMs) return recent.promise;
   const promise = (async () => {
     const cached: { lastUsed: LastUsed } | undefined = await storage().get(key);
     const { scan, lastUsed } = await scanHDAccount({

@@ -115,7 +115,7 @@ import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
 import { fromBase } from '@enkryptcom/utils';
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Browser from 'webextension-polyfill';
 import AccountsHeader from './components/accounts-header/index.vue';
@@ -418,6 +418,13 @@ const setNetwork = async (network: BaseNetwork) => {
   });
   domainState.setSelectedNetwork(network.name);
 
+  await updateActiveBalances(network, activeAccounts);
+};
+
+const updateActiveBalances = async (
+  network: BaseNetwork,
+  activeAccounts: EnkryptAccount[],
+) => {
   if (network.api) {
     try {
       const thisNetworkName = currentNetwork.value.name;
@@ -425,17 +432,32 @@ const setNetwork = async (network: BaseNetwork) => {
       const activeBalancePromises = activeAccounts.map(acc =>
         api.getBalance(acc.address),
       );
-      Promise.all(activeBalancePromises).then(balances => {
-        if (thisNetworkName === currentNetwork.value.name)
-          accountHeaderData.value.activeBalances = balances.map(bal =>
-            fromBase(bal, network.decimals),
-          );
-      });
+      Promise.all(activeBalancePromises)
+        .then(balances => {
+          if (thisNetworkName === currentNetwork.value.name)
+            accountHeaderData.value.activeBalances = balances.map(bal =>
+              fromBase(bal, network.decimals),
+            );
+        })
+        .catch(console.error);
     } catch (e) {
       console.error(e);
     }
   }
 };
+
+// Fork: the header balance stayed at its old value after a send, until the
+// network was switched.
+watch(
+  () => route.name,
+  (name, previous) => {
+    if (previous === 'verify-transaction' && showNetworkMenu.value)
+      updateActiveBalances(
+        currentNetwork.value,
+        accountHeaderData.value.activeAccounts,
+      );
+  },
+);
 
 const checkAddress = async (activeAccount: EnkryptAccount) => {
   isAddressRestricted.value = {

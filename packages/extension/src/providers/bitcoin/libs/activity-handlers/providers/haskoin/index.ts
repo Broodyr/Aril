@@ -111,8 +111,5 @@ export default async (
         };
         return act;
       });
-    })
-    .catch(() => {
-      return [];
     });
 };

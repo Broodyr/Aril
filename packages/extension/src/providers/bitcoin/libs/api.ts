@@ -28,11 +28,14 @@ const noBatchNodes = new Set<string>();
 
 // One retry after a network error or a 5xx, which this node returns now and
 // then under bursts of requests.
-export const fetchWithRetry = async (url: string): Promise<Response> => {
-  const res = await fetch(url).catch(() => null);
+export const fetchWithRetry = async (
+  url: string,
+  init?: () => RequestInit,
+): Promise<Response> => {
+  const res = await fetch(url, init?.()).catch(() => null);
   if (res && res.status < 500) return res;
   await new Promise(resolve => setTimeout(resolve, 500));
-  return fetch(url);
+  return fetch(url, init?.());
 };
 
 export const inParallel = async <T, R>(
@@ -68,6 +71,8 @@ export const mergeTransactions = (lists: HaskoinTxType[][]): HaskoinTxType[] => 
 class API implements ProviderAPIInterface {
   node: string;
   networkInfo: BitcoinNetworkInfo;
+  /** how long callers share one gap-limit scan */
+  protected scanKeepMs: number | undefined;
 
   constructor(node: string, networkInfo: BitcoinNetworkInfo) {
     this.node = node;
@@ -117,12 +122,12 @@ class API implements ProviderAPIInterface {
   }
   async getBalance(pubkey: string): Promise<string> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    // Fork: a failed scan rejects, so the assets view shows its error instead
+    // of a balance of 0.
     if (hdAccount)
-      return this.getHDScan(hdAccount)
-        .then(scan =>
-          scan.addresses.reduce((sum, a) => sum + a.balance, 0).toString(),
-        )
-        .catch(() => '0');
+      return this.getHDScan(hdAccount).then(scan =>
+        scan.addresses.reduce((sum, a) => sum + a.balance, 0).toString(),
+      );
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
     return fetch(`${this.node}address/${address}/balance`)
       .then(res => res.json())
@@ -172,8 +177,11 @@ class API implements ProviderAPIInterface {
 
   /** The account's used addresses, from cache or a fresh gap-limit scan. */
   getHDScan(account: EnkryptAccount): Promise<HDAccountScan> {
-    return getHDAccountScan(account, this.networkInfo, addresses =>
-      this.getAddressStats(addresses),
+    return getHDAccountScan(
+      account,
+      this.networkInfo,
+      addresses => this.getAddressStats(addresses),
+      this.scanKeepMs,
     );
   }
 
