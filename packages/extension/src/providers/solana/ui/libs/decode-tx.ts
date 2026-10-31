@@ -2,6 +2,7 @@ import { NATIVE_TOKEN_ADDRESS } from '@/providers/ethereum/libs/common';
 import {
   ACCOUNT_SIZE,
   AccountLayout,
+  getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from '@solana/spl-token';
@@ -24,7 +25,8 @@ export interface DecodedTxResponseType {
   contract: string;
   decimals: number;
   icon: string;
-  change: number;
+  /** in base units; can pass 2^53 */
+  change: string;
   isNegative: boolean;
   name: string;
   symbol: string;
@@ -134,7 +136,18 @@ const decodeTransaction = async (
       ),
       ...lookupTableAccounts.map(k => k.toBase58()),
     ];
+  } else {
+    // what simulateTransaction reports for a legacy transaction, in this order
+    accounts = (tx as Transaction)
+      .compileMessage()
+      .nonProgramIds()
+      .map(k => k.toBase58());
   }
+  const isTokenAccount = (a: { owner: string; data: string[] } | null) =>
+    !!a &&
+    (a.owner === TOKEN_PROGRAM_ID.toBase58() ||
+      a.owner === TOKEN_2022_PROGRAM_ID.toBase58()) &&
+    Buffer.from(a.data[0], 'base64').length >= ACCOUNT_SIZE;
   return (
     version !== 'legacy'
       ? solAPI.web3.simulateTransaction(tx as VersionedTransaction, {
@@ -146,20 +159,15 @@ const decodeTransaction = async (
       : solAPI.web3.simulateTransaction(tx as Transaction, undefined, true)
   ).then(async result => {
     if (result.value.err) return null;
-    console.log(result.value);
+    // Fork: upstream read accounts[1], some other account: the SOL row showed
+    // that account's balance against yours.
+    const simulated = result.value.accounts!;
     const nativeChange = {
       contract: NATIVE_TOKEN_ADDRESS,
-      amount: BigInt(result.value.accounts![1]!.lamports),
+      amount: BigInt(simulated[accounts.indexOf(from.toBase58())]?.lamports ?? 0),
     };
-    const balanceChanges = result.value
-      .accounts!.filter(a => {
-        const data = Buffer.from(a!.data[0], 'base64');
-        return (
-          (a!.owner === TOKEN_PROGRAM_ID.toBase58() ||
-            a!.owner === TOKEN_2022_PROGRAM_ID.toBase58()) &&
-          data.length >= ACCOUNT_SIZE
-        );
-      })
+    const balanceChanges: { contract: string; amount: bigint }[] = simulated
+      .filter(isTokenAccount)
       .map(a => {
         const data = Buffer.from(a!.data[0], 'base64');
         return AccountLayout.decode(data);
@@ -171,6 +179,28 @@ const decodeTransaction = async (
           amount: val.amount,
         };
       });
+    // Fork: a token account that ends up closed or no longer yours is gone from
+    // that list, which hid the whole balance leaving (send it away, then close).
+    for (const { contract } of allBalances) {
+      if (!contract || contract === NATIVE_TOKEN_ADDRESS) continue;
+      const mint = new PublicKey(contract);
+      const isGone = [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID].some(program => {
+        const index = accounts.indexOf(
+          getAssociatedTokenAddressSync(
+            mint,
+            from,
+            undefined,
+            program,
+          ).toBase58(),
+        );
+        if (index < 0) return false;
+        if (!isTokenAccount(simulated[index])) return true;
+        return !AccountLayout.decode(
+          Buffer.from(simulated[index]!.data[0], 'base64'),
+        ).owner.equals(from);
+      });
+      if (isGone) balanceChanges.push({ contract, amount: 0n });
+    }
     const getTokenInfoPromises = await Promise.all(
       balanceChanges.map(val => {
         return solAPI.getTokenInfo(val.contract).then(info => {
@@ -193,7 +223,7 @@ const decodeTransaction = async (
     const retVal: DecodedTxResponseType[] = [];
     for (const token of getTokenInfoPromises) {
       const res: DecodedTxResponseType = {
-        change: 0,
+        change: '0',
         contract: token.contract,
         decimals: token.decimals,
         icon: token.icon || '',
@@ -207,20 +237,20 @@ const decodeTransaction = async (
       if (balInfo) {
         const curBalance = toBN(balInfo.balance);
         const newBalance = toBN(token.amount.toString());
-        const diff = newBalance.sub(curBalance).toNumber();
-        res.change = Math.abs(diff);
-        res.isNegative = diff < 0;
+        const diff = newBalance.sub(curBalance);
+        res.change = diff.abs().toString();
+        res.isNegative = diff.isNeg();
         res.USDval = new BigNumber(balInfo.value)
-          .times(fromBase(res.change.toString(), res.decimals))
+          .times(fromBase(res.change, res.decimals))
           .toString();
         res.price = balInfo.value;
       } else {
-        res.change = toBN(token.amount.toString()).toNumber();
+        res.change = token.amount.toString();
         res.isNegative = false;
         if (token.cgId) {
           const val = await marketData.getMarketData([token.cgId]);
           res.USDval = new BigNumber(val[0]!.current_price ?? 0)
-            .times(fromBase(res.change.toString(), res.decimals))
+            .times(fromBase(res.change, res.decimals))
             .toString();
           res.price = (val[0]!.current_price ?? 0).toString();
         }
@@ -231,15 +261,15 @@ const decodeTransaction = async (
         }).catch(() => {
           return null;
         });
-        if (assetDetails) {
-          res.icon = `https://img.mewapi.io/?image=${assetDetails.result.content.links.image}`;
+        if (assetDetails?.result?.content) {
+          res.icon =`https://img.mewapi.io/?image=${assetDetails.result.content.links.image}`;
           res.name = assetDetails.result.content.metadata.name;
           res.symbol = assetDetails.result.content.metadata.symbol;
         }
       }
       retVal.push(res);
     }
-    retVal.sort(v => (v.isNegative ? -1 * v.change : v.change));
+    retVal.sort((a, b) => Number(b.isNegative) - Number(a.isNegative));
     return retVal;
   });
 };

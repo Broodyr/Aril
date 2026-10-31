@@ -174,13 +174,19 @@ import {
   ComputeBudgetProgram,
 } from '@solana/web3.js';
 import {
-  createTransferInstruction,
+  createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
   getAccount,
   createAssociatedTokenAccountInstruction,
   ACCOUNT_SIZE,
+  TokenAccountNotFoundError,
+  TokenInvalidAccountOwnerError,
 } from '@solana/spl-token';
 import getPriorityFees from '../libs/get-priority-fees';
+import {
+  NATIVE_TRANSFER_COMPUTE_LIMIT,
+  breaksRent,
+} from '../../libs/send-rules';
 import bs58 from 'bs58';
 import SolanaAPI from '@/providers/solana/libs/api';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
@@ -273,23 +279,28 @@ const selectedNft = ref<NFTItemWithCollectionName>({
   type: NFTType.SolanaToken,
 });
 
-const nativeBalance = computed(() => {
-  const accountIndex = props.accountInfo.activeAccounts.findIndex(
-    acc => acc.address === addressFrom.value,
-  );
-  if (accountIndex !== -1) {
-    const balance = props.accountInfo.activeBalances[accountIndex];
-    if (balance !== '~') {
-      return toBase(balance, props.network.decimals);
-    }
-  }
-  return '0';
-});
+// Fork: the exact balance. Upstream read the header's display value, which is
+// '~' while loading and read as "not enough funds".
+const nativeBalance = computed(
+  () =>
+    accountAssets.value.find(a => a.contract === NATIVE_TOKEN_ADDRESS)
+      ?.balance ?? '0',
+);
+
+/** rent minimum of an account holding no data, in lamports */
+const rentMinimum = ref(0n);
+const loadError = ref('');
+const buildError = ref('');
+const recipientBelowRent = ref(false);
 
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
   solConnection.value = (await props.network.api()).api as SolanaAPI;
   fetchAssets().then(setBaseCosts);
+  solConnection.value.web3
+    .getMinimumBalanceForRentExemption(0)
+    .then(rent => (rentMinimum.value = BigInt(rent)))
+    .catch(e => console.error(e));
 });
 
 const TxInfo = computed<SendTransactionDataType>(() => {
@@ -378,8 +389,30 @@ const balanceAfterInUsd = computed(() => {
     .toFixed();
 });
 
+const rentMinimumText = computed(
+  () =>
+    `${fromBase(rentMinimum.value.toString(), props.network.decimals)} ${
+      props.network.currencyName
+    }`,
+);
+
+const leavesBelowRent = computed(
+  () =>
+    !nativeBalanceAfterTransactionInBaseUnits.value.isNeg() &&
+    breaksRent(
+      BigInt(nativeBalanceAfterTransactionInBaseUnits.value.toString()),
+      rentMinimum.value,
+    ),
+);
+
 const errorMsg = computed(() => {
+  if (loadError.value) return loadError.value;
+  if (buildError.value) return buildError.value;
   if (hasLessThanFees.value) return `Not enough funds for fees.`;
+  if (recipientBelowRent.value)
+    return `A new Solana address has to receive at least ${rentMinimumText.value}.`;
+  if (leavesBelowRent.value)
+    return `Solana doesn't allow leaving less than ${rentMinimumText.value} in an account. Send less, or use Max to send everything.`;
 
   if (!hasValidDecimals.value) {
     return `Too many decimals.`;
@@ -443,8 +476,10 @@ const setTransactionFees = (tx: SolTransaction) => {
       };
       isEstimateValid.value = true;
     })
-    .catch(() => {
+    .catch(e => {
+      console.error(e);
       isEstimateValid.value = false;
+      buildError.value = "Couldn't estimate the network fee.";
     });
 };
 
@@ -456,22 +491,29 @@ const fetchAssets = () => {
   accountAssets.value = [];
   selectedAsset.value = loadingAsset;
   isLoadingAssets.value = true;
-  return props.network.getAllTokens(addressFrom.value).then(allAssets => {
-    accountAssets.value = allAssets as SOLToken[];
-    const hasParamData =
-      isSendToken.value && tokenParamData && tokenParamData.contract;
-    if (hasParamData) {
-      const selectedToken = accountAssets.value.find(
-        asset => asset.contract === tokenParamData.contract,
-      );
-      if (selectedToken) {
-        selectedAsset.value = selectedToken as SOLToken;
-      }
-    } else {
-      selectedAsset.value = allAssets[0] as SOLToken;
-    }
-    isLoadingAssets.value = false;
-  });
+  loadError.value = '';
+  return props.network
+    .getAllTokens(addressFrom.value)
+    .then(allAssets => {
+      accountAssets.value = allAssets as SOLToken[];
+      const hasParamData =
+        isSendToken.value && tokenParamData && tokenParamData.contract;
+      const selectedToken = hasParamData
+        ? accountAssets.value.find(
+            asset => asset.contract === tokenParamData.contract,
+          )
+        : undefined;
+      selectedAsset.value = (selectedToken ?? allAssets[0]) as SOLToken;
+    })
+    .catch(e => {
+      // Fork: a failed lookup used to leave the loader spinning.
+      console.error(e);
+      loadError.value =
+        "Couldn't load your balance from the network. Close and reopen Send to try again.";
+    })
+    .finally(() => {
+      isLoadingAssets.value = false;
+    });
 };
 
 const sendButtonTitle = computed(() => {
@@ -493,7 +535,10 @@ const isValidSend = computed<boolean>(() => {
   if (nativeBalanceAfterTransactionInBaseUnits.value.isNeg()) return false;
   if (!isEstimateValid.value) return false;
   if (gasCostValues.value.ECONOMY.nativeValue === '0') return false;
-  return true;
+  if (loadError.value || buildError.value) return false;
+  if (recipientBelowRent.value || leavesBelowRent.value) return false;
+  // Fork: only the transaction built from what's on screen may be signed.
+  return builtFor.value === txKey(TxInfo.value);
 });
 
 const isInputsValid = computed<boolean>(() => {
@@ -513,13 +558,33 @@ const isInputsValid = computed<boolean>(() => {
   return true;
 });
 
-const updateTransactionFees = async () => {
-  storageFee.value = 0;
-  const from = new PublicKey(getAddress(TxInfo.value.from));
-  const to = TxInfo.value.to
-    ? new PublicKey(getAddress(TxInfo.value.to))
-    : from;
-  const priorityFee = (await getPriorityFees(props.network)).high;
+const txKey = (info: SendTransactionDataType) =>
+  JSON.stringify([info.from, info.to, info.contract, info.value]);
+/** what SolTx was built from */
+const builtFor = ref('');
+// A slower, older build must not overwrite a newer one: the amount on screen
+// would then not be the amount signed.
+let latestBuild = 0;
+let cachedPriorityFee: Promise<number> | null = null;
+
+const updateTransactionFees = () => {
+  const build = ++latestBuild;
+  builtFor.value = '';
+  return buildTransaction(build).catch(e => {
+    if (build !== latestBuild) return;
+    console.error(e);
+    isEstimateValid.value = false;
+    buildError.value = `Couldn't prepare this transaction. ${e?.message ?? e}`;
+  });
+};
+
+const buildTransaction = async (build: number) => {
+  const info = TxInfo.value;
+  const from = new PublicKey(getAddress(info.from));
+  const to = info.to ? new PublicKey(getAddress(info.to)) : from;
+  const amount = BigInt(toBN(info.value).toString());
+  cachedPriorityFee ??= getPriorityFees(props.network).then(fees => fees.high);
+  const priorityFee = await cachedPriorityFee;
   const transaction = new SolTransaction();
   if (priorityFee !== 0) {
     transaction.add(
@@ -528,36 +593,52 @@ const updateTransactionFees = async () => {
       }),
     );
   }
+  let txStorageFee = 0;
+  let belowRent = false;
 
-  if (isSendToken.value && TxInfo.value.contract === NATIVE_TOKEN_ADDRESS) {
-    const toBalance = await solConnection.value!.web3.getBalance(to);
-    const rentExempt =
-      await solConnection.value!.web3.getMinimumBalanceForRentExemption(
-        ACCOUNT_SIZE,
-      );
+  if (isSendToken.value && info.contract === NATIVE_TOKEN_ADDRESS) {
+    // Fork: upstream used a token account's rent and topped up any recipient
+    // below it, so sending to a new address quietly paid them that much more,
+    // labelled as a fee. A plain account needs less, and the amount sent can
+    // cover it.
+    const [toBalance, rent] = await Promise.all([
+      solConnection.value!.web3.getBalance(to),
+      solConnection.value!.web3.getMinimumBalanceForRentExemption(0),
+    ]);
+    belowRent =
+      !!info.to && amount > 0n && breaksRent(BigInt(toBalance) + amount, BigInt(rent));
+    transaction.add(
+      ComputeBudgetProgram.setComputeUnitLimit({
+        units: NATIVE_TRANSFER_COMPUTE_LIMIT,
+      }),
+    );
     transaction.add(
       SystemProgram.transfer({
         fromPubkey: from,
         toPubkey: to,
-        lamports: toBN(TxInfo.value.value).toNumber(),
+        lamports: amount,
       }),
     );
-    if (toBN(toBalance).lt(toBN(rentExempt))) {
-      storageFee.value = rentExempt - toBalance;
-      transaction.add(
-        SystemProgram.transfer({
-          fromPubkey: from,
-          toPubkey: to,
-          lamports: storageFee.value,
-        }),
-      );
-    }
   } else if (
     isSendToken.value ||
     (!isSendToken.value && selectedNft.value.type === NFTType.SolanaToken)
   ) {
-    const contract = new PublicKey(TxInfo.value.contract);
+    const contract = new PublicKey(info.contract);
     const programId = await solConnection.value!.web3.getAccountInfo(contract);
+    // Fork: "checked" makes the chain refuse a wrong decimals value, and
+    // Token-2022 mints with extensions accept nothing else. bigint because a
+    // token balance can pass 2^53, where upstream's toNumber threw.
+    const transferInstruction = (source: PublicKey, destination: PublicKey) =>
+      createTransferCheckedInstruction(
+        source,
+        contract,
+        destination,
+        from,
+        amount,
+        isSendToken.value ? selectedAsset.value.decimals! : 0,
+        [],
+        programId!.owner,
+      );
     const associatedTokenTo = getAssociatedTokenAddressSync(
       contract,
       to,
@@ -577,18 +658,17 @@ const updateTransactionFees = async () => {
       programId!.owner,
     )
       .then(() => true)
-      .catch(() => false);
+      .catch(e => {
+        // Fork: a failed lookup isn't "they have no token account".
+        if (
+          e instanceof TokenAccountNotFoundError ||
+          e instanceof TokenInvalidAccountOwnerError
+        )
+          return false;
+        throw e;
+      });
     if (validATA) {
-      transaction.add(
-        createTransferInstruction(
-          associatedTokenFrom,
-          associatedTokenTo,
-          from,
-          toBN(TxInfo.value.value).toNumber(),
-          [],
-          programId!.owner,
-        ),
-      );
+      transaction.add(transferInstruction(associatedTokenFrom, associatedTokenTo));
     } else {
       transaction.add(
         createAssociatedTokenAccountInstruction(
@@ -599,17 +679,8 @@ const updateTransactionFees = async () => {
           programId!.owner,
         ),
       );
-      transaction.add(
-        createTransferInstruction(
-          associatedTokenFrom,
-          associatedTokenTo,
-          from,
-          toBN(TxInfo.value.value).toNumber(),
-          [],
-          programId!.owner,
-        ),
-      );
-      storageFee.value =
+      transaction.add(transferInstruction(associatedTokenFrom, associatedTokenTo));
+      txStorageFee =
         await solConnection.value!.web3.getMinimumBalanceForRentExemption(
           ACCOUNT_SIZE,
         );
@@ -638,20 +709,21 @@ const updateTransactionFees = async () => {
     });
   }
   transaction.feePayer = from;
+  const { blockhash } = await solConnection.value!.web3.getLatestBlockhash();
+  if (build !== latestBuild) return;
+  transaction.recentBlockhash = blockhash;
+  storageFee.value = txStorageFee;
+  recipientBelowRent.value = belowRent;
+  buildError.value = '';
+  await setTransactionFees(transaction);
+  if (build !== latestBuild) return;
+  SolTx.value = transaction;
+  builtFor.value = txKey(info);
   if (isMaxSelected.value) {
-    amount.value = '';
+    inputAmount(
+      new BigNumber(assetMaxValue.value).lt(0) ? '0' : assetMaxValue.value,
+    );
   }
-  solConnection.value!.web3.getLatestBlockhash().then(async bhash => {
-    transaction.recentBlockhash = bhash.blockhash;
-    SolTx.value = transaction;
-    setTransactionFees(transaction).then(() => {
-      if (isMaxSelected.value) {
-        inputAmount(
-          parseFloat(assetMaxValue.value) < 0 ? '0' : assetMaxValue.value,
-        );
-      }
-    });
-  });
 };
 
 const isOpenSelectContactFrom = ref<boolean>(false);
@@ -705,6 +777,9 @@ const assetMaxValue = computed(() => {
 });
 const setMaxValue = () => {
   isMaxSelected.value = true;
+  // the same price in both builds of Max, or the fee and the amount won't add up
+  cachedPriorityFee = null;
+  amount.value = '';
   if (isInputsValid.value) {
     updateTransactionFees();
   }

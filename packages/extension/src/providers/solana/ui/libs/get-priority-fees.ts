@@ -33,10 +33,11 @@ const getPrioritizationFees = async (
           };
         };
       };
+      // Fork: the estimates can have decimals; the instruction takes an integer.
       return {
-        low: typedJson.result.priorityFeeLevels.low,
-        medium: typedJson.result.priorityFeeLevels.medium,
-        high: typedJson.result.priorityFeeLevels.high,
+        low: Math.ceil(typedJson.result.priorityFeeLevels.low),
+        medium: Math.ceil(typedJson.result.priorityFeeLevels.medium),
+        high: Math.ceil(typedJson.result.priorityFeeLevels.high),
       };
     })
     .catch(() => {

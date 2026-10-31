@@ -115,6 +115,7 @@ import { getSimulationComputeUnits } from '@solana-developers/helpers';
 import SolanaAPI from '@/providers/solana/libs/api';
 import bs58 from 'bs58';
 import { TransactionSigner } from '../../libs/signer';
+import { hasComputeUnitLimit } from '../../../libs/send-rules';
 import RateState from '@/libs/rate-state';
 import { useRateStore } from '@action/store/rate-store';
 
@@ -163,22 +164,34 @@ const sendAction = async () => {
   });
   const transactiontemp = SolTransaction.from(bs58.decode(txData.encodedTx));
   const solAPI = (await network.value.api()).api as SolanaAPI;
-  const computeUnits = await getSimulationComputeUnits(
-    solAPI.web3 as any,
-    transactiontemp.instructions,
-    transactiontemp.feePayer!,
-    [],
-  ).catch(e => {
-    console.error('ERROR', e);
-    return 0;
-  });
-  if (computeUnits) {
-    transactiontemp.instructions.unshift(
-      ComputeBudgetProgram.setComputeUnitLimit({ units: computeUnits + 5000 }), // adding few extra CUs as a buffer
-    );
+  // Fork: a plain transfer already has its limit (Max depends on it).
+  if (!hasComputeUnitLimit(transactiontemp.instructions)) {
+    const computeUnits = await getSimulationComputeUnits(
+      solAPI.web3 as any,
+      transactiontemp.instructions,
+      transactiontemp.feePayer!,
+      [],
+    ).catch(e => {
+      console.error('ERROR', e);
+      return 0;
+    });
+    if (computeUnits) {
+      transactiontemp.instructions.unshift(
+        ComputeBudgetProgram.setComputeUnitLimit({
+          units: computeUnits + 5000,
+        }), // adding few extra CUs as a buffer
+      );
+    }
   }
 
-  const latestBlock = await solAPI.web3.getLatestBlockhash();
+  // Fork: a failed lookup used to leave the spinner running forever.
+  const latestBlock = await solAPI.web3.getLatestBlockhash().catch(e => {
+    console.error('ERROR', e);
+    isProcessing.value = false;
+    errorMsg.value = `Not sent. ${e?.message ?? e}`;
+    return null;
+  });
+  if (!latestBlock) return;
   transactiontemp.recentBlockhash = latestBlock.blockhash;
   const transaction = new VersionedTransaction(
     new TransactionMessage({

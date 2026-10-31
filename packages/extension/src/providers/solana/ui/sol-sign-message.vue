@@ -35,6 +35,11 @@
           </div>
         </div>
 
+        <p v-if="isOtherDomain" class="common-popup__message">
+          Warning: {{ Options.domain }} is asking you to sign in to
+          {{ signInMessage!.domain }}. If that isn't where you meant to log in,
+          cancel: this site could use the signature to log in as you.
+        </p>
         <p class="common-popup__message">
           {{ message }}
         </p>
@@ -59,7 +64,7 @@ import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
-import { onBeforeMount, ref } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import {
   DEFAULT_SOLANA_NETWORK,
   getNetworkByName,
@@ -99,6 +104,14 @@ const signMessage = ref<{ address: string; message: string }>();
 const message = ref<string>('');
 const reqMethod = ref<'sol_signInMessage' | 'sol_signMessage'>(
   'sol_signInMessage',
+);
+// Fork: the domain in the message comes from the site, so it can name another.
+const isOtherDomain = computed(
+  () =>
+    reqMethod.value === 'sol_signInMessage' &&
+    !!Options.value.domain &&
+    !!signInMessage.value?.domain &&
+    signInMessage.value.domain !== Options.value.domain,
 );
 onBeforeMount(async () => {
   const { Request, Resolve, options } = await windowPromise;

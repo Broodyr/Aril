@@ -94,7 +94,9 @@ class API implements ProviderAPIInterface {
       },
       6 * 60 * 60 * 1000,
     );
-    let decimals = 9;
+    // Fork: unknown decimals show raw base units, not an amount off by a factor
+    // of a thousand (upstream guessed 9).
+    let decimals = 0;
     if (tokenResponse.result) {
       return {
         name: tokenResponse.result.content.metadata.name
@@ -116,7 +118,7 @@ class API implements ProviderAPIInterface {
           decimals = (info.value?.data as any).parsed.info.decimals;
         })
         .catch(() => {
-          decimals = 9;
+          decimals = 0;
         });
     }
     return {

@@ -46,7 +46,7 @@
           </div>
         </div>
         <swap-looking-animation
-          v-if="(!decodedTx || !decodedTx.length) && !errorMsg"
+          v-if="isDecoding && !errorMsg"
           style="height: 100px; margin-left: 100px"
         />
         <div v-if="decodedTx?.length">
@@ -82,6 +82,26 @@
             transaction will most likely fail! We recommend to cancel and try
             again!
           </p>
+        </div>
+        <div v-if="decodeFailed" class="provider-verify-transaction__error">
+          <alert-icon />
+          <p>
+            Warning: Couldn't work out what this transaction does. Only continue
+            if you trust this site.
+          </p>
+        </div>
+        <div v-if="changesTokenControl" class="provider-verify-transaction__error">
+          <alert-icon />
+          <p>
+            Warning: This transaction gives someone else control of tokens or of
+            an account (approve, or a change of owner). They could take them
+            later, even if nothing moves now. Only continue if you trust this
+            site.
+          </p>
+        </div>
+        <div v-if="feeFailed" class="provider-verify-transaction__error">
+          <alert-icon />
+          <p>Couldn't estimate the network fee for this transaction.</p>
         </div>
       </div>
 
@@ -122,7 +142,7 @@ import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SendFeeSelect from './send-transaction/components/send-fee-select.vue';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
-import { getError } from '@/libs/error';
+import { getCustomError, getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
@@ -157,6 +177,7 @@ import DecodeTransaction, { DecodedTxResponseType } from './libs/decode-tx';
 import { TransactionSigner } from './libs/signer';
 import { NATIVE_TOKEN_ADDRESS } from '@/providers/ethereum/libs/common';
 import getPrioritizationFees from './libs/get-priority-fees';
+import { changesControl } from '../libs/send-rules';
 
 const isProcessing = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
@@ -167,6 +188,10 @@ const activityState = new ActivityState();
 const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
 const decodedTx = ref<DecodedTxResponseType[] | null>([]);
 const errorMsg = ref('');
+const isDecoding = ref(true);
+const decodeFailed = ref(false);
+const changesTokenControl = ref(false);
+const feeFailed = ref(false);
 const account = ref<EnkryptAccount>({
   name: '',
   address: '',
@@ -190,7 +215,17 @@ const payloadMethod = ref<'sol_signTransaction' | 'sol_signAndSendTransaction'>(
   'sol_signTransaction',
 );
 defineExpose({ providerVerifyTransactionScrollRef });
-onBeforeMount(async () => {
+// Fork: a failed lookup left the popup with both buttons disabled, and the site
+// waiting for an answer.
+onBeforeMount(() =>
+  loadRequest().catch(e => {
+    console.error(e);
+    isDecoding.value = false;
+    isProcessing.value = false;
+    errorMsg.value = `Couldn't load this transaction. ${e?.message ?? e}`;
+  }),
+);
+const loadRequest = async () => {
   isProcessing.value = true;
   const { Request, options } = await windowPromise;
   network.value = (await getNetworkByName(
@@ -228,7 +263,9 @@ onBeforeMount(async () => {
     const priorityFee = await getPrioritizationFees(
       network.value as SolanaNetwork,
     );
-    if (!isPriorityFeesSet && !!priorityFee) {
+    // Fork: adding an instruction would void signatures already on it.
+    const isSigned = Tx.value.signatures.some(s => !!s.signature);
+    if (!isPriorityFeesSet && !isSigned && !!priorityFee.high) {
       Tx.value.add(
         ComputeBudgetProgram.setComputeUnitPrice({
           microLamports: priorityFee.high,
@@ -240,23 +277,30 @@ onBeforeMount(async () => {
     TxType.value === 'legacy'
       ? (Tx.value as LegacyTransaction).compileMessage()
       : (Tx.value as VersionedTransaction).message;
-  solConnection.value.web3.getFeeForMessage(feeMessage).then(fee => {
-    const getConvertedVal = () =>
-      fromBase(fee.value!.toString(), network.value.decimals);
-    marketdata
-      .getTokenValue('1', network.value.coingeckoID!, 'USD')
-      .then(val => {
-        const nativeVal = val;
-        gasCostValues.value[GasPriceTypes.ECONOMY] = {
-          nativeValue: getConvertedVal(),
-          fiatValue: new BigNumber(getConvertedVal())
-            .times(nativeVal!)
-            .toString(),
-          nativeSymbol: network.value.currencyName,
-          fiatSymbol: 'USD',
-        };
-      });
-  });
+  changesTokenControl.value = changesControl(Tx.value);
+  solConnection.value.web3
+    .getFeeForMessage(feeMessage)
+    .then(fee => {
+      const getConvertedVal = () =>
+        fromBase(fee.value!.toString(), network.value.decimals);
+      marketdata
+        .getTokenValue('1', network.value.coingeckoID!, 'USD')
+        .then(val => {
+          const nativeVal = val;
+          gasCostValues.value[GasPriceTypes.ECONOMY] = {
+            nativeValue: getConvertedVal(),
+            fiatValue: new BigNumber(getConvertedVal())
+              .times(nativeVal!)
+              .toString(),
+            nativeSymbol: network.value.currencyName,
+            fiatSymbol: 'USD',
+          };
+        });
+    })
+    .catch(e => {
+      console.error(e);
+      feeFailed.value = true;
+    });
 
   DecodeTransaction(
     Tx.value,
@@ -267,8 +311,15 @@ onBeforeMount(async () => {
     .then(vals => {
       decodedTx.value = vals;
     })
-    .finally(() => (isProcessing.value = false));
-});
+    .catch(e => {
+      console.error(e);
+      decodeFailed.value = true;
+    })
+    .finally(() => {
+      isDecoding.value = false;
+      isProcessing.value = false;
+    });
+};
 
 const approve = async () => {
   const { Resolve } = await windowPromise;
@@ -325,7 +376,7 @@ const approve = async () => {
           price: toData ? toData.price : '0',
         },
         type: ActivityType.transaction,
-        value: toData ? toData.change.toString() : '0',
+        value: toData ? toData.change : '0',
         transactionHash: bs58.encode(TransactionHash!),
       };
       txActivity.to =
@@ -362,6 +413,10 @@ const approve = async () => {
                 Resolve.value({
                   result: JSON.stringify(bufferToHex(bs58.decode(sig))),
                 });
+              })
+              .catch(e => {
+                // Fork: the site was left waiting forever.
+                Resolve.value({ error: getCustomError(e.message) });
               });
           }
         });
