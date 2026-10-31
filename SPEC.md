@@ -109,6 +109,8 @@ Remaining:
 - D: fees from mempool.space; a failed fetch shows an error and blocks Send unless a custom rate is entered; custom sat/vB field at the bottom of the fee picker; Bitcoin ETAs (~10 min to hours); RBF sequence `0xfffffffd` on every input; `libs/tx-plan.ts` sizes Max for one output and folds sub-dust change (< 546 sats) into the fee. Also fixes upstream's ordinal send, which counted the ordinal's value as fee.
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
 - Known gap: while a custom rate is active, the fee picker still highlights the preset tier and shows its fee in the header.
+- The big balance at the top of the assets and activity views stayed at its old value after a send; it now refreshes on the way back from the verify screen (all networks).
+- A failed scan now rejects instead of reading as balance 0 or empty activity: the assets view shows its error, Activity shows "Couldn't load activity", Send blocks. "Not enough balance" no longer flashes while coins are loading.
 - Upstream BTC issues fixed (2026-10-30), checked in Firefox:
   - A failed UTXO or ordinals lookup now shows "Couldn't load your coins…" and blocks Send, instead of looking like an empty wallet.
   - The ordinals filter excludes exactly the inscribed outputs; upstream's misplaced "≤ 1000 sats" check hid small coins, so Max sent less than the balance. Your address still goes to MEW's ordinals service on each lookup (WP4-E).
@@ -141,7 +143,15 @@ Remaining:
 - **Max fee bug:** `updateUTXOs` sizes every tx for 2 outputs. Size it for 1 output when Max is selected (or no change will result).
 - **Dust change bug:** any remainder > 0 becomes a change output. A remainder below the dust limit (294 sats for P2WPKH) makes the tx non-standard and nodes reject it. Fold sub-dust remainders into the fee.
 
-**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server. `libs/api-esplora.ts` (added for testnet4) speaks that API, so this is mostly a URL change; the ordinals filter would still call MEW.
+**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server. `libs/api-esplora.ts` (added for testnet4) speaks that API. Hosted options, tried from the extension on 2026-10-30; none hides your addresses from whoever runs it, so this only decides who sees them:
+  - **MEW's Haskoin (current):** multi-address, works, occasional 5xx under bursts.
+  - **`api.haskoin.com`:** the same API as today's client, so a URL change: balances for 50 addresses in one request, coins and history all answered. Its page doesn't say who runs it.
+  - **`blockstream.info/api`:** Esplora. A 45-request scan at full speed got 45 × 200 in 1.7 s. Uses `api-esplora.ts`, without testnet's pacing.
+  - **`btcscan.org/api`:** Esplora, 45 × 200 in 7.6 s. `mempool.emzy.de/api` answered one request.
+  - **`blockchain.info/multiaddr`, BlockCypher, bitaps:** answer, but a different API shape to write for; BlockCypher's and Blockchair's free limits are tight (Blockchair answered 430 on the first request here).
+  - **Not viable:** public mempool.space for a scan: a few scans got 429s and then this IP blocked for about 15 minutes, including mainnet fee rates from the same host. Electrum servers: the usual choice for wallet apps, but they speak raw TCP, which an extension can't open; none of the 9 servers tried answered on the WebSocket port. Trezor's Blockbook: its status page says it is for Trezor Suite only.
+  - **Ordinals filter:** stays on MEW whichever is picked, and MEW sees each funded address through it. Hiro now needs authentication, and ordinals.com has its JSON API switched off.
+  - Testnet4 only exists on mempool.space here, so that backend spaces requests 1 s apart and shares a scan for 5 minutes; its screens are slow.
 
 **F. Speed up (RBF).** Not built yet. Transactions signal RBF, but the wallet can't replace one; today a stuck BTC transaction needs the seed loaded into Sparrow.
 - A **Speed up** button on pending outgoing BTC transactions: same inputs, higher fee rate, the difference taken from the change. Reuses the signer, `feeForSize` and the verify screen.
@@ -182,9 +192,9 @@ Remaining:
 1. Create a new wallet in a test Firefox profile, pick **Bitcoin Testnet4** in the sidebar's testnets, and take the `tb1…` address from Deposit.
 2. Get coins from a faucet (`coinfaucet.eu/en/btc-testnet4` or `mempool.space/testnet4/faucet`; they need a CAPTCHA or login, so you do this step).
 3. Run the checks below on `mempool.space/testnet4`:
-- [ ] Send with change: two outputs, change to a fresh address, RBF shown, fee rate as picked.
-- [ ] A second send: change moves on to yet another address.
-- [ ] Max: one output, no change, fee rate as picked.
+- [x] Send with change (2026-10-30, `f519e7bc…`): two outputs, change to a fresh address, RBF (`fffffffd`), 141 sats on 141 vB = the 1 sat/vB picked. The confirm screen showed the same fee.
+- [x] A second send (`806a9fac…`): spent the change coin, which proves signing with a change address's key on a live network; change moved on to yet another address.
+- [x] Max (`1a5842ee…`): one output, no change, 110 sats on 110 vB; 224,702 sent + 110 fee = the exact balance.
 - [ ] Activity shows each send, Pending then confirmed; balance matches the explorer.
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
