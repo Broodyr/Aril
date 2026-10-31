@@ -27,6 +27,8 @@ class ActivityState {
       activity.forEach(lact => {
         if (act.transactionHash === lact.transactionHash) {
           act.status = lact.status;
+          // Fork: only a scan knows this; a just-sent record doesn't.
+          act.isSelfTransfer ||= lact.isSelfTransfer;
           liveHashesToRemove.push(lact.transactionHash);
         }
         if (

@@ -7,6 +7,10 @@
           Sends these coins back to your own address instead, at a higher fee.
           This isn't guaranteed: if the original confirms first, it stands.
         </p>
+        <p v-else-if="activity.isSelfTransfer" class="speed-up__intro">
+          Replaces this transaction with the same coins at a higher fee. They
+          still come back to you.
+        </p>
         <p v-else class="speed-up__intro">
           Replaces this send with the same coins at a higher fee. The original
           transaction won't confirm if this one does.
@@ -44,7 +48,7 @@
               <span>New fee</span>
               <span>{{ toCoin(plan.fee) }}</span>
             </div>
-            <div v-if="isCancel" class="speed-up__row">
+            <div v-if="paysBackToSelf" class="speed-up__row">
               <span>Back to you</span>
               <span>{{ toCoin(plan.outputs[0].value) }}</span>
             </div>
@@ -164,9 +168,13 @@ const feeRate = computed(() => {
 const dust = computed(() =>
   Math.round(props.network.dust * 10 ** props.network.decimals),
 );
+// Speeding up a Cancel (or any payment to yourself) has no recipient to protect.
+const paysBackToSelf = computed(
+  () => props.isCancel || !!props.activity.isSelfTransfer,
+);
 const result = computed(() => {
   if (!tx.value || feeRate.value === null) return null;
-  if (props.isCancel)
+  if (paysBackToSelf.value)
     return planCancel({
       tx: tx.value,
       own: own.value,
@@ -295,8 +303,13 @@ const send = async () => {
           transactionHash: signed.getId(),
           status: ActivityStatus.pending,
           timestamp: Date.now(),
-          ...(props.isCancel
-            ? { to: sentTo, value: String(sentValue) }
+          ...(paysBackToSelf.value
+            ? {
+                to: sentTo,
+                value: String(sentValue),
+                isSelfTransfer: true,
+                isCancel: props.isCancel || original.isCancel,
+              }
             : {
                 value: (
                   BigInt(original.value) - BigInt(recipientReduction)

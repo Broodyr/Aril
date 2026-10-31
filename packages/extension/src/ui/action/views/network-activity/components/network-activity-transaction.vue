@@ -64,7 +64,7 @@
 
       <div class="network-activity__transaction-amount">
         <h4>
-          {{ !activity.isIncoming ? '-' : '' }}
+          {{ !activity.isIncoming && !activity.isSelfTransfer ? '-' : '' }}
           {{
             $filters.formatFloatingPointValue(
               fromBase(activity.value, activity.token.decimals),
@@ -78,7 +78,12 @@
       </div>
     </a>
     <div v-if="canSpeedUp" class="network-activity__speed-up">
-      <button @click="replaceMode = 'cancel'">Cancel</button>
+      <button
+        v-if="!activity.isSelfTransfer"
+        @click="replaceMode = 'cancel'"
+      >
+        Cancel
+      </button>
       <button @click="replaceMode = 'speedUp'">Speed up</button>
     </div>
     <speed-up-transaction
@@ -282,6 +287,17 @@ watch(
 onMounted(() => {
   date.value = moment(props.activity.timestamp).fromNow();
   if (
+    props.activity.isSelfTransfer &&
+    [ActivityStatus.success, ActivityStatus.pending].includes(
+      props.activity.status,
+    )
+  ) {
+    // Fork: the coins came back; a label saying "Sent" would be wrong.
+    const pending = props.activity.status === ActivityStatus.pending;
+    if (props.activity.isCancel)
+      status.value = pending ? 'Cancelling' : 'Cancelled';
+    else status.value = pending ? 'Moving to yourself' : 'Moved to yourself';
+  } else if (
     props.activity.status === ActivityStatus.success &&
     props.activity.isIncoming
   ) {

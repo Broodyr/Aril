@@ -53,6 +53,7 @@ export default async (
 
         let toAddress = '';
         let value = 0;
+        let isSelfTransfer = false;
 
         if (isIncoming) {
           const ownOuts = tx.outputs.filter(out => own.has(out.address));
@@ -69,6 +70,7 @@ export default async (
           } else {
             toAddress = tx.outputs[0].address;
             value = Number(tx.outputs[0].value);
+            isSelfTransfer = true;
           }
         }
 
@@ -90,6 +92,7 @@ export default async (
         const act: Activity = {
           from: tx.inputs[0].address ?? NO_ADDRESS,
           isIncoming,
+          isSelfTransfer,
           network: network.name,
           status: !tx.block.mempool
             ? ActivityStatus.success
