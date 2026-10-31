@@ -1,12 +1,13 @@
 import { BTCAddressPath, SignerType } from "@enkryptcom/types";
 
-// Fork: a BTC base path that stops at the coin type (m/84'/0') makes each
-// account index a full BIP-84 account: m/84'/0'/<index>'/<change>/<i>.
+// Fork: a BTC-family base path that stops at the coin type (m/84'/0', Dogecoin's
+// m/44'/3') makes each account index a full BIP-84 or BIP-44 account:
+// m/84'/0'/<index>'/<change>/<i>.
 export const isBTCAccountBasePath = (
   basePath: string,
   type: SignerType,
 ): boolean =>
-  type === SignerType.secp256k1btc && /^m\/84'\/\d+'$/.test(basePath);
+  type === SignerType.secp256k1btc && /^m\/(84|44)'\/\d+'$/.test(basePath);
 
 export const pathParser = (
   basePath: string,

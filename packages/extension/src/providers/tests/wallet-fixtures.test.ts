@@ -18,10 +18,10 @@ import eth from '@/providers/ethereum/networks/eth';
 import base from '@/providers/ethereum/networks/base';
 import assetHubDot from '@/providers/polkadot/networks/assethub/assethub-dot';
 
-// Fork (WP6): the addresses the wallet derives for BTC, ETH/Base and DOT,
-// cross-checked against independent implementations of the same standards
+// Fork (WP6): the addresses the wallet derives for BTC, LTC, DOGE, ETH/Base and
+// DOT, cross-checked against independent implementations of the same standards
 // (@scure/bip32 via ethereum-cryptography, bitcoinjs-lib, polkadot-js), so
-// the seed alone restores them in Sparrow, MetaMask/Rabby and Nova.
+// the seed alone restores them in Sparrow, Electrum-LTC, MetaMask/Rabby and Nova.
 //
 // With ENKRYPT_FIXTURE_MNEMONIC set (check-wallet-fixtures.ps1 reads it
 // masked), the same checks run on that seed and compare it with the addresses
@@ -37,6 +37,8 @@ const RECEIVE = 3;
 
 interface Addresses {
   btc: { receive: string[]; change0: string }[];
+  ltc: { receive0: string; change0: string }[];
+  doge: { receive0: string; change0: string }[];
   eth: string[];
   dot: string[];
 }
@@ -55,9 +57,25 @@ const forkAddresses = async (mnemonic: string): Promise<Addresses> => {
   );
   await keyring.init('password', { mnemonic });
   await keyring.unlockMnemonic('password');
-  const bitcoin = bitcoinNetworks.bitcoin;
-  const result: Addresses = { btc: [], eth: [], dot: [] };
+  const { bitcoin, litecoin, dogecoin } = bitcoinNetworks;
+  const result: Addresses = { btc: [], ltc: [], doge: [], eth: [], dot: [] };
   for (let i = 0; i < ACCOUNTS; i++) {
+    for (const [network, list] of [
+      [litecoin, result.ltc],
+      [dogecoin, result.doge],
+    ] as const) {
+      const { extendedPublicKey } = await keyring.createAndSaveKey(
+        keyAdd(network.basePath, network.signer[0]),
+      );
+      list.push({
+        receive0: network.displayAddress(
+          deriveChildPublicKey(extendedPublicKey!, 0, 0),
+        ),
+        change0: network.displayAddress(
+          deriveChildPublicKey(extendedPublicKey!, 1, 0),
+        ),
+      });
+    }
     const btc = await keyring.createAndSaveKey(
       keyAdd(bitcoin.basePath, bitcoin.signer[0]),
     );
@@ -92,9 +110,27 @@ const referenceAddresses = async (mnemonic: string): Promise<Addresses> => {
       pubkey: Buffer.from(root.derive(path).publicKey!),
       network: networks.bitcoin,
     }).address!;
+  const ltc = (path: string) =>
+    payments.p2wpkh({
+      pubkey: Buffer.from(root.derive(path).publicKey!),
+      network: { ...networks.bitcoin, bech32: 'ltc' },
+    }).address!;
+  const doge = (path: string) =>
+    payments.p2pkh({
+      pubkey: Buffer.from(root.derive(path).publicKey!),
+      network: { ...networks.bitcoin, pubKeyHash: 0x1e },
+    }).address!;
   const polkadot = new PolkadotKeyring({ type: 'sr25519', ss58Format: 0 });
-  const result: Addresses = { btc: [], eth: [], dot: [] };
+  const result: Addresses = { btc: [], ltc: [], doge: [], eth: [], dot: [] };
   for (let i = 0; i < ACCOUNTS; i++) {
+    result.ltc.push({
+      receive0: ltc(`m/84'/2'/${i}'/0/0`),
+      change0: ltc(`m/84'/2'/${i}'/1/0`),
+    });
+    result.doge.push({
+      receive0: doge(`m/44'/3'/${i}'/0/0`),
+      change0: doge(`m/44'/3'/${i}'/1/0`),
+    });
     result.btc.push({
       receive: Array.from({ length: RECEIVE }, (_, j) =>
         p2wpkh(`m/84'/0'/${i}'/0/${j}`),

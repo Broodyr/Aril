@@ -11,23 +11,26 @@ interface FeeType {
     satsPerKiloByte: number;
   };
 }
+// Fork: the node's own estimates. Upstream added a flat 10-20 sat/vB to keep the
+// tiers apart, which on Litecoin meant 21 sat/vB when the network wanted 1. The
+// tiers can now be equal; on a quiet network they are.
 const SSFeeHandler = async (
   url: string,
 ): Promise<Record<GasPriceTypes, number>> => {
   return fetch(url)
     .then(res => res.json())
     .then((json: FeeType) => {
-      if (json.fast.satsPerKiloByte < 0)
-        json.fast.satsPerKiloByte = json.average.satsPerKiloByte;
-      if (json.average.satsPerKiloByte < 0)
-        json.average.satsPerKiloByte = json.slow.satsPerKiloByte;
+      // an estimate the node doesn't have is negative: use the next slower one
+      const slow = json.slow.satsPerKiloByte;
+      const average =
+        json.average.satsPerKiloByte < 0 ? slow : json.average.satsPerKiloByte;
+      const fast =
+        json.fast.satsPerKiloByte < 0 ? average : json.fast.satsPerKiloByte;
       const rates = {
-        [GasPriceTypes.FASTEST]:
-          Math.ceil(json.fast.satsPerKiloByte / 1024) + 20,
-        [GasPriceTypes.FAST]: Math.ceil(json.fast.satsPerKiloByte / 1024) + 12,
-        [GasPriceTypes.REGULAR]:
-          Math.ceil(json.average.satsPerKiloByte / 1024) + 10,
-        [GasPriceTypes.ECONOMY]: Math.ceil(json.slow.satsPerKiloByte / 1024),
+        [GasPriceTypes.FASTEST]: Math.ceil(fast / 1000),
+        [GasPriceTypes.FAST]: Math.ceil(fast / 1000),
+        [GasPriceTypes.REGULAR]: Math.ceil(average / 1000),
+        [GasPriceTypes.ECONOMY]: Math.ceil(slow / 1000),
       };
       // Fork: a malformed response must not become a zero or NaN fee rate;
       // the send screen shows an error and blocks Send instead.

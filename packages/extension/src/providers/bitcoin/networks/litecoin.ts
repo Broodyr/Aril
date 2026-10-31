@@ -5,7 +5,7 @@ import {
   BitcoinNetworkOptions,
   PaymentType,
 } from '../types/bitcoin-network';
-import { ssHandler } from '../libs/activity-handlers';
+import { haskoinHandler } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import SSFeeHandler from '../libs/ss-fee-handler';
 import SSApi from '../libs/api-ss';
@@ -25,8 +25,9 @@ const litecoinOptions: BitcoinNetworkOptions = {
   coingeckoID: 'litecoin',
   dust: 0.0001,
   apiType: SSApi,
-  activityHandler: wrapActivityHandler(ssHandler),
-  basePath: "m/49'/2'/0'/0",
+  activityHandler: wrapActivityHandler(haskoinHandler),
+  // Fork: each account is a standard BIP-84 account, m/84'/2'/<n>'.
+  basePath: "m/84'/2'",
   feeHandler: () => {
     return SSFeeHandler('https://partners.mewapi.io/nodes/ss/ltc/api/v1/fees');
   },

@@ -1,41 +1,63 @@
 import { BTCRawInfo } from '@/types/activity';
-import { ProviderAPIInterface } from '@/types/provider';
 import {
-  BitcoinNetworkInfo,
+  HaskoinTxType,
   HaskoinUnspentType,
   SSTxType,
   SSUnspentType,
 } from '../types';
-import { toBN } from 'web3-utils';
 import cacheFetch from '@/libs/cache-fetch';
-import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
 import { filterOutOrdinals } from './filter-ordinals';
+import { HaskoinAPI, fetchWithRetry, inParallel, mergeTransactions } from './api';
+import { AddressStats, getHDAccount } from './hd-account';
 
-class API implements ProviderAPIInterface {
-  node: string;
-  networkInfo: BitcoinNetworkInfo;
+// Fork: Litecoin and Dogecoin through MEW's ShapeShift Unchained node, shaped
+// like the Haskoin API so accounts, send and activity are the code Bitcoin uses.
+// An API error is a 200 with only a `message`, so res.ok proves nothing here.
+// An address's `balance` is its confirmed coins; there's no unconfirmed figure
+// (upstream added a missing `unconfirmedBalance`, which threw and read as 0).
 
-  constructor(node: string, networkInfo: BitcoinNetworkInfo) {
-    this.node = node;
-    this.networkInfo = networkInfo;
+const TX_PAGE_SIZE = 40;
+
+const toHaskoinTx = (tx: SSTxType): HaskoinTxType => {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    txid: tx.txid,
+    size: tx.hex.length / 2,
+    version: 0,
+    locktime: 0,
+    fee: Number(tx.fee),
+    // a coinbase input or a data output has no address; the activity list
+    // handles that
+    inputs: tx.vin.map(input => ({
+      txid: input.txid,
+      output: input.vout === undefined ? undefined : Number(input.vout),
+      sequence: input.sequence,
+      pkscript: '',
+      value: Number(input.value ?? 0),
+      address: input.addresses?.[0] as string,
+    })),
+    outputs: tx.vout.map(output => ({
+      address: output.addresses?.[0] as string,
+      pkscript: output.scriptPubKey.hex,
+      value: Number(output.value),
+    })),
+    block:
+      tx.blockHeight > 0
+        ? { height: tx.blockHeight, position: 0 }
+        : { mempool: now },
+    time: tx.timestamp || now,
+  };
+};
+
+class API extends HaskoinAPI {
+  private async get<T>(path: string): Promise<T> {
+    const res = await fetchWithRetry(`${this.node}/api/v1/${path}`);
+    if (!res.ok) throw new Error(`Lookup failed (HTTP ${res.status})`);
+    const json = await res.json();
+    if (json?.message) throw new Error(`Lookup failed: ${json.message}`);
+    return json;
   }
 
-  public get api() {
-    return this;
-  }
-  private getAddress(pubkey: string) {
-    return getBitcoinAddress(pubkey, this.networkInfo);
-  }
-
-  async init(): Promise<void> {}
-  // Fork: Litecoin/Dogecoin accounts stay single-address; these match the
-  // Haskoin API's BIP-84 helpers so the shared send and deposit screens work.
-  async getReceiveAddress(pubkey: string): Promise<string> {
-    return this.getAddress(pubkey);
-  }
-  async getChangeAddress(pubkey: string): Promise<{ address: string }> {
-    return { address: this.getAddress(pubkey) };
-  }
   async getRawTransaction(hash: string): Promise<string | null> {
     return fetch(`${this.node}/api/v1/tx/${hash}/raw`)
       .then(res => res.json())
@@ -45,6 +67,15 @@ class API implements ProviderAPIInterface {
         return `0x${tx.hex}`;
       });
   }
+
+  async getTransaction(hash: string): Promise<HaskoinTxType | null> {
+    const res = await fetchWithRetry(`${this.node}/api/v1/tx/${hash}`);
+    const tx = await res.json();
+    if (tx?.txid) return toHaskoinTx(tx);
+    if (/not found/i.test(tx?.message ?? '')) return null;
+    throw new Error('Transaction lookup failed');
+  }
+
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
     return fetch(`${this.node}/api/v1/tx/${hash}`)
       .then(res => res.json())
@@ -73,35 +104,85 @@ class API implements ProviderAPIInterface {
         return rawInfo;
       });
   }
-  async getBalance(pubkey: string): Promise<string> {
-    const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
-    return fetch(`${this.node}/api/v1/account/${address}`)
-      .then(res => res.json())
-      .then((balance: { balance: string; unconfirmedBalance: string }) => {
-        if ((balance as any).message) return '0';
-        return toBN(balance.balance)
-          .add(toBN(balance.unconfirmedBalance))
-          .toString();
-      })
-      .catch(() => '0');
+
+  private async getAddressBalance(address: string): Promise<string> {
+    const { balance } = await this.get<{ balance: string }>(
+      `account/${address}`,
+    );
+    if (typeof balance !== 'string')
+      throw new Error('Unexpected balance response');
+    return balance;
   }
+
+  async getBalance(pubkey: string): Promise<string> {
+    if (await getHDAccount(pubkey, this.networkInfo))
+      return super.getBalance(pubkey);
+    return this.getAddressBalance(
+      pubkey.length < 64 ? pubkey : this.getAddress(pubkey),
+    );
+  }
+
+  // Only an answer with a txid counts as sent (see HaskoinAPI.broadcastTx). A
+  // refusal arrives as a 200 with a message.
   async broadcastTx(rawtx: string): Promise<boolean> {
-    return fetch(`${this.node}/api/v1/send`, {
+    const res = await fetch(`${this.node}/api/v1/send`, {
       method: 'POST',
       headers: {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ hex: rawtx }),
-    })
-      .then(res => res.json())
-      .then(response => {
-        if (response.error) {
-          return Promise.reject(response.message);
-        }
-        return true;
-      });
+    }).catch(() => null);
+    const text = res ? await res.text().catch(() => '') : '';
+    if (res?.ok && /^"?[0-9a-f]{64}"?$/i.test(text.trim())) return true;
+    let message = '';
+    try {
+      message = JSON.parse(text).message ?? '';
+    } catch {
+      // not JSON: an outage page, or nothing at all
+    }
+    return Promise.reject(
+      message ||
+        "The network didn't confirm this send. Check the explorer before trying again.",
+    );
   }
+
+  async getAddressStats(addresses: string[]): Promise<AddressStats[]> {
+    return inParallel(addresses, async address => {
+      const { txs } = await this.get<{ txs: SSTxType[] }>(
+        `account/${address}/txs?pageSize=1`,
+      );
+      if (!Array.isArray(txs)) throw new Error('Unexpected history response');
+      if (!txs.length) return { address, txCount: 0, balance: 0 };
+      // only "any or none" matters for the scan, so one page says enough
+      return {
+        address,
+        txCount: txs.length,
+        balance: Number(await this.getAddressBalance(address)),
+      };
+    });
+  }
+
+  /** The newest page per address. A failed address is left out; when all of
+   * them fail, this rejects so that it doesn't read as "no activity". */
+  async getTransactions(addresses: string[]): Promise<HaskoinTxType[]> {
+    let failures = 0;
+    const lists = await inParallel(addresses, address =>
+      this.get<{ txs: SSTxType[] }>(
+        `account/${address}/txs?pageSize=${TX_PAGE_SIZE}`,
+      )
+        .then(({ txs }) => txs.map(toHaskoinTx))
+        .catch(e => {
+          failures++;
+          console.warn('Activity: a transaction lookup failed', address, e);
+          return [] as HaskoinTxType[];
+        }),
+    );
+    if (addresses.length && failures === addresses.length)
+      throw new Error('Activity lookup failed');
+    return mergeTransactions(lists);
+  }
+
   async SSToHaskoinUTXOs(
     SSUTXOs: SSUnspentType[],
     address: string,
@@ -124,34 +205,19 @@ class API implements ProviderAPIInterface {
         raw: res.hex,
       });
     }
-    ret.sort((a, b) => {
-      return a.value - b.value;
-    });
     return ret;
   }
 
-  async getUTXOs(pubkey: string): Promise<HaskoinUnspentType[]> {
-    const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
-    return fetch(`${this.node}/api/v1/account/${address}/utxos`)
-      .then(res => {
-        // Fork: a failed lookup rejects instead of looking like an empty wallet.
-        if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
-        return res.json();
-      })
-      .then(async (utxos: SSUnspentType[]) => {
-        if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
-        if (!utxos.length) return [];
-        return filterOutOrdinals(
-          address,
-          this.networkInfo.name,
-          await this.SSToHaskoinUTXOs(utxos, address),
-        ).then(futxos => {
-          futxos.sort((a, b) => {
-            return a.value - b.value;
-          });
-          return futxos;
-        });
-      });
+  async getAddressUTXOs(address: string): Promise<HaskoinUnspentType[]> {
+    const utxos = await this.get<SSUnspentType[]>(`account/${address}/utxos`);
+    if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
+    if (!utxos.length) return [];
+    const coins = await filterOutOrdinals(
+      address,
+      this.networkInfo.name,
+      await this.SSToHaskoinUTXOs(utxos, address),
+    );
+    return coins.sort((a, b) => a.value - b.value);
   }
 }
 export default API;

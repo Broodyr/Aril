@@ -96,6 +96,8 @@ export interface SSTxType {
   hex: string;
   vin: {
     txid: string;
+    vout?: string;
+    sequence?: number;
     addresses?: string[];
     value: string;
   }[];

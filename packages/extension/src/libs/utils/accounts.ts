@@ -1,4 +1,9 @@
-import { EnkryptAccount, NetworkNames, SignerType } from '@enkryptcom/types';
+import {
+  EnkryptAccount,
+  NetworkNames,
+  SignerType,
+  WalletType,
+} from '@enkryptcom/types';
 import PublicKeyRing from '../keyring/public-keyring';
 import { getNetworkByName } from './networks';
 import { ProviderName } from '@/types/provider';
@@ -11,6 +16,18 @@ const getOtherSigners = (signers: SignerType[]): SignerType[] => {
   return otherSigners;
 };
 
+const coinType = (path: string) => /^m\/\d+'\/(\d+)'/.exec(path)?.[1];
+
+// Fork: Bitcoin, Litecoin, Dogecoin and testnet share a signer type but not
+// keys: a seed account belongs to the coin type in its path. Upstream showed
+// Bitcoin's keys as LTC and DOGE addresses, which no other wallet would find.
+export const isAccountOfCoin = (
+  account: EnkryptAccount,
+  basePath: string,
+): boolean =>
+  account.walletType !== WalletType.mnemonic ||
+  coinType(account.basePath) === coinType(basePath);
+
 export const getAccountsByNetworkName = async (
   networkName: NetworkNames,
 ): Promise<EnkryptAccount[]> => {
@@ -22,7 +39,7 @@ export const getAccountsByNetworkName = async (
 
   const accounts = await keyring.getAccounts(network.signer);
 
-  const filtered = accounts.filter(account => {
+  return accounts.filter(account => {
     if (
       account.isHardware &&
       account.HWOptions !== undefined &&
@@ -30,16 +47,9 @@ export const getAccountsByNetworkName = async (
     ) {
       return account.HWOptions.networkName === networkName;
     }
+    if (network.provider === ProviderName.bitcoin)
+      return isAccountOfCoin(account, network.basePath);
     return true;
-  });
-  return filtered.map(f => {
-    if (
-      network.signer.includes(SignerType.secp256k1btc) &&
-      f.name === 'Bitcoin Account 1'
-    ) {
-      f.name = f.name.replace('Bitcoin', network.name_long);
-    }
-    return f;
   });
 };
 

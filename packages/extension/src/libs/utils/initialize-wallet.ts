@@ -7,19 +7,23 @@ import { NetworkNames, WalletType } from '@enkryptcom/types';
 import { getAccountsByNetworkName } from '@/libs/utils/accounts';
 import BackupState from '../backup-state';
 import type BitcoinAPI from '@/providers/bitcoin/libs/api';
+import type { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import { isHDAccountUsed } from '@/providers/bitcoin/libs/hd-account';
-// Fork: on a new or restored wallet, add each further BIP-84 account that has
-// history, stopping at the first unused one (BIP-44 account discovery). This
-// waits at most BTC_DISCOVERY_TIMEOUT_MS so unlocking never hangs on the
+// Fork: on a new or restored wallet, add each further BIP-84/BIP-44 account that
+// has history, stopping at the first unused one (BIP-44 account discovery). This
+// waits at most BTC_DISCOVERY_TIMEOUT_MS in all so unlocking never hangs on the
 // network; a failure only means fewer accounts, and "Add account" brings the
 // rest back in order.
 const BTC_DISCOVERY_TIMEOUT_MS = 20_000;
-const discoverBTCAccounts = async (keyring: KeyRing) => {
-  const network = BitcoinNetworks.bitcoin;
-  const api = (await network.api()) as BitcoinAPI;
+const discoverBTCAccounts = async (
+  keyring: KeyRing,
+  networks: BitcoinNetwork[],
+) => {
+  if (!networks.length) return;
   let timedOut = false;
-  const discover = async () => {
-    for (let n = 2; ; n++) {
+  const discover = async (network: BitcoinNetwork) => {
+    const api = (await network.api()) as BitcoinAPI;
+    for (let n = 2; !timedOut; n++) {
       const next = await keyring.getNewAccount({
         basePath: network.basePath,
         signerType: network.signer[0],
@@ -33,14 +37,21 @@ const discoverBTCAccounts = async (keyring: KeyRing) => {
       if (!used || timedOut) return;
       await keyring.saveNewAccount({
         basePath: network.basePath,
-        name: `Bitcoin Account ${n}`,
+        name: `${network.name_long} Account ${n}`,
         signerType: network.signer[0],
         walletType: WalletType.mnemonic,
       });
     }
   };
+  // one coin after the other: saving accounts in parallel would lose some
+  const discoverAll = async () => {
+    for (const network of networks)
+      await discover(network).catch(e =>
+        console.error(`${network.name_long} account discovery failed`, e),
+      );
+  };
   await Promise.race([
-    discover().catch(e => console.error('BTC account discovery failed', e)),
+    discoverAll(),
     new Promise<void>(resolve =>
       setTimeout(() => {
         timedOut = true;
@@ -48,6 +59,27 @@ const discoverBTCAccounts = async (keyring: KeyRing) => {
       }, BTC_DISCOVERY_TIMEOUT_MS),
     ),
   ]);
+};
+
+/** Fork: each coin's first account; true if it had to be created. */
+const createBTCFamilyAccount = async (
+  keyring: KeyRing,
+  network: BitcoinNetwork,
+): Promise<boolean> => {
+  const accounts = await getAccountsByNetworkName(network.name as NetworkNames);
+  if (
+    accounts.some(
+      acc => !acc.isTestWallet && acc.walletType === WalletType.mnemonic,
+    )
+  )
+    return false;
+  await keyring.saveNewAccount({
+    basePath: network.basePath,
+    name: `${network.name_long} Account 1`,
+    signerType: network.signer[0],
+    walletType: WalletType.mnemonic,
+  });
+  return true;
 };
 
 // Fork: one run at a time. Two unlocks in quick succession (Enter plus a
@@ -61,9 +93,6 @@ export const initAccounts = (keyring: KeyRing): Promise<void> => {
 };
 
 const createMissingAccounts = async (keyring: KeyRing) => {
-  const secp256k1btc = (
-    await getAccountsByNetworkName(NetworkNames.Bitcoin)
-  ).filter(acc => !acc.isTestWallet);
   const secp256k1 = (
     await getAccountsByNetworkName(NetworkNames.Ethereum)
   ).filter(acc => !acc.isTestWallet);
@@ -87,15 +116,13 @@ const createMissingAccounts = async (keyring: KeyRing) => {
       signerType: PolkadotNetworks.polkadot.signer[0],
       walletType: WalletType.mnemonic,
     });
-  if (secp256k1btc.length == 0) {
-    await keyring.saveNewAccount({
-      basePath: BitcoinNetworks.bitcoin.basePath,
-      name: 'Bitcoin Account 1',
-      signerType: BitcoinNetworks.bitcoin.signer[0],
-      walletType: WalletType.mnemonic,
-    });
-    await discoverBTCAccounts(keyring);
-  }
+  const { bitcoin, litecoin, dogecoin, bitcoinTest } = BitcoinNetworks;
+  const toDiscover: BitcoinNetwork[] = [];
+  for (const network of [bitcoin, litecoin, dogecoin])
+    if (await createBTCFamilyAccount(keyring, network))
+      toDiscover.push(network);
+  await createBTCFamilyAccount(keyring, bitcoinTest);
+  await discoverBTCAccounts(keyring, toDiscover);
   if (ed25519sol.length == 0)
     await keyring.saveNewAccount({
       basePath: SolanaNetworks.solana.basePath,
