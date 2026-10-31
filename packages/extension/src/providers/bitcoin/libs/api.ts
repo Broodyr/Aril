@@ -73,6 +73,8 @@ class API implements ProviderAPIInterface {
   networkInfo: BitcoinNetworkInfo;
   /** how long callers share one gap-limit scan */
   protected scanKeepMs: number | undefined;
+  /** see EsploraOptions.gapLimit */
+  protected gapLimit: number | undefined;
 
   constructor(node: string, networkInfo: BitcoinNetworkInfo) {
     this.node = node;
@@ -95,6 +97,15 @@ class API implements ProviderAPIInterface {
         if (!tx.result) return null;
         return `0x${tx.result}`;
       });
+  }
+  /** A transaction by id, or null if the node doesn't know it. Rejects when the
+   * node can't answer. */
+  async getTransaction(hash: string): Promise<HaskoinTxType | null> {
+    const res = await fetchWithRetry(`${this.node}transaction/${hash}`);
+    const tx = await res.json();
+    if (tx?.txid) return tx;
+    if (tx?.error) return null;
+    throw new Error('Transaction lookup failed');
   }
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
     return fetch(`${this.node}transaction/${hash}`)
@@ -182,7 +193,12 @@ class API implements ProviderAPIInterface {
         utxos.map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey })),
       ),
     );
-    return perAddress.flat().sort((a, b) => a.value - b.value);
+    // Fork: an unconfirmed incoming coin isn't spent: its sender can still
+    // replace it. Your own unconfirmed change is fine.
+    return perAddress
+      .flat()
+      .filter(u => u.block?.height || u.hdPath?.change === 1)
+      .sort((a, b) => a.value - b.value);
   }
 
   /** The account's used addresses, from cache or a fresh gap-limit scan. */
@@ -191,7 +207,7 @@ class API implements ProviderAPIInterface {
       account,
       this.networkInfo,
       addresses => this.getAddressStats(addresses),
-      this.scanKeepMs,
+      { keepMs: this.scanKeepMs, gapLimit: this.gapLimit },
     );
   }
 

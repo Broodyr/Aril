@@ -51,6 +51,12 @@ class FallbackAPI extends HaskoinAPI {
     return this.fallback.getTransactions(addresses);
   }
 
+  async getTransaction(hash: string): Promise<HaskoinTxType | null> {
+    return this.withFallback(super.getTransaction(hash), () =>
+      this.fallback.getTransaction(hash),
+    );
+  }
+
   async getRawTransaction(hash: string): Promise<string | null> {
     const raw = await super.getRawTransaction(hash).catch(() => null);
     return raw ?? this.fallback.getRawTransaction(hash);

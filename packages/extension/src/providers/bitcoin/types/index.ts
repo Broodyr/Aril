@@ -61,8 +61,12 @@ export interface HaskoinTxType {
   version: number;
   locktime: number;
   fee: number;
+  weight?: number;
   inputs: {
     txid: string;
+    /** index of the spent output in txid */
+    output?: number;
+    sequence?: number;
     pkscript: string;
     value: number;
     address: string;
@@ -71,6 +75,8 @@ export interface HaskoinTxType {
     address: string;
     pkscript: string;
     value: number;
+    /** only known for a transaction fetched by id */
+    spent?: boolean;
   }[];
   block: {
     height?: number;

@@ -43,7 +43,7 @@ const tx = (txid: string, status: object) => ({
   locktime: 0,
   size: 222,
   fee: 141,
-  vin: [{ txid: 'prev', prevout: output(1000, ADDRESS) }],
+  vin: [{ txid: 'prev', vout: 0, sequence: 1, prevout: output(1000, ADDRESS) }],
   vout: [output(600, 'tb1qother'), output(259, ADDRESS), output(0)],
   status,
 });
@@ -92,6 +92,38 @@ describe('Esplora API', () => {
     });
     await api().getAddressStats([ADDRESS, 'tb1qa', 'tb1qb']);
     expect(most).toBe(1);
+  });
+
+  it('fetches a transaction with its outpoints and spent outputs', async () => {
+    fakeNode({
+      'tx/abc': {
+        ...tx('abc', { confirmed: false }),
+        weight: 561,
+        vin: [
+          {
+            txid: 'prev',
+            vout: 3,
+            sequence: 0xfffffffd,
+            prevout: output(1000, ADDRESS),
+          },
+        ],
+      },
+      'tx/abc/outspends': [{ spent: true }, { spent: false }, { spent: false }],
+    });
+    const found = await api().getTransaction('abc');
+    expect(found?.inputs[0]).toMatchObject({
+      txid: 'prev',
+      output: 3,
+      sequence: 0xfffffffd,
+    });
+    expect(found?.outputs.map(o => o.spent)).toEqual([true, false, false]);
+    expect(found?.weight).toBe(561);
+    expect(found?.block.mempool).toBeGreaterThan(0);
+  });
+
+  it('returns null for an unknown transaction', async () => {
+    fakeNode({});
+    expect(await api().getTransaction('nope')).toBeNull();
   });
 
   it('rejects when an address lookup fails', async () => {

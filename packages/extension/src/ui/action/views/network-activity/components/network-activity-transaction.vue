@@ -77,6 +77,21 @@
         </p>
       </div>
     </a>
+    <button
+      v-if="canSpeedUp"
+      class="network-activity__speed-up"
+      @click="isSpeedUpOpen = true"
+    >
+      Speed up
+    </button>
+    <speed-up-transaction
+      v-if="isSpeedUpOpen"
+      :activity="activity"
+      :network="network as BitcoinNetwork"
+      :account="account!"
+      @close="isSpeedUpOpen = false"
+      @replaced="$emit('replaced')"
+    />
   </section>
   <section v-if="activity.type === ActivityType.swap" class="container-empty">
     <section class="network-activity__transaction">
@@ -129,6 +144,9 @@
 import { computed, onMounted, PropType, ref, watch } from 'vue';
 import moment from 'moment';
 import TransactionTimer from './transaction-timer.vue';
+import SpeedUpTransaction from '@/providers/bitcoin/ui/speed-up-transaction.vue';
+import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
+import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
 import {
   Activity,
   ActivityStatus,
@@ -149,7 +167,25 @@ const props = defineProps({
     type: Object as PropType<BaseNetwork>,
     default: () => ({}),
   },
+  account: {
+    type: Object as PropType<EnkryptAccount>,
+    default: undefined,
+  },
 });
+defineEmits<{ (e: 'replaced'): void }>();
+
+const isSpeedUpOpen = ref(false);
+// Fork: BIP-84 BTC accounts; a hardware account couldn't sign other addresses.
+const canSpeedUp = computed(
+  () =>
+    [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
+      props.network.name as NetworkNames,
+    ) &&
+    props.activity.status === ActivityStatus.pending &&
+    !props.activity.isIncoming &&
+    !!props.account?.extendedPublicKey &&
+    !props.account.isHardware,
+);
 
 const status = ref('~');
 const date = ref('~');
@@ -283,6 +319,20 @@ onMounted(() => {
 
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
+
+.network-activity__speed-up {
+  display: block;
+  margin: -4px 12px 8px auto;
+  padding: 4px 12px;
+  border: 1px solid @primary;
+  border-radius: 8px;
+  background: transparent;
+  color: @primary;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  cursor: pointer;
+}
 
 @keyframes fadeInUp {
   from {

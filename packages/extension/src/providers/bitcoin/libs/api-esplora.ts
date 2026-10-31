@@ -46,8 +46,14 @@ interface EsploraTx {
   version: number;
   locktime: number;
   size: number;
+  weight: number;
   fee: number;
-  vin: { txid: string; prevout: EsploraOutput | null }[];
+  vin: {
+    txid: string;
+    vout: number;
+    sequence: number;
+    prevout: EsploraOutput | null;
+  }[];
   vout: EsploraOutput[];
   status: EsploraStatus;
 }
@@ -60,9 +66,16 @@ export interface EsploraOptions {
   spacingMs?: number;
   /** how long callers share one gap-limit scan */
   scanKeepMs?: number;
+  /** only for test coins, which don't need to restore elsewhere */
+  gapLimit?: number;
 }
-// Public mempool.space, which is what testnet4 has.
-const CAUTIOUS: EsploraOptions = { spacingMs: 1000, scanKeepMs: 5 * 60_000 };
+// Public mempool.space, which is what testnet4 has. It answers 429 after about
+// 38 requests in a row, so a scan has to stay well below that.
+const CAUTIOUS: EsploraOptions = {
+  spacingMs: 1000,
+  scanKeepMs: 5 * 60_000,
+  gapLimit: 3,
+};
 
 // per node: an API object is created for each use
 const nextSlots = new Map<string, number>();
@@ -111,9 +124,12 @@ const toHaskoinTx = (tx: EsploraTx): HaskoinTxType => {
     version: tx.version,
     locktime: tx.locktime,
     fee: tx.fee,
+    weight: tx.weight,
     // a coinbase input has no prevout; the activity list handles no address
     inputs: tx.vin.map(input => ({
       txid: input.txid,
+      output: input.vout,
+      sequence: input.sequence,
       pkscript: input.prevout?.scriptpubkey ?? '',
       value: input.prevout?.value ?? 0,
       address: input.prevout?.scriptpubkey_address as string,
@@ -141,6 +157,7 @@ class EsploraAPI extends HaskoinAPI {
     super(node, networkInfo);
     this.spacingMs = options.spacingMs ?? 0;
     this.scanKeepMs = options.scanKeepMs;
+    this.gapLimit = options.gapLimit;
   }
 
   private get(url: string) {
@@ -150,6 +167,20 @@ class EsploraAPI extends HaskoinAPI {
   async getRawTransaction(hash: string): Promise<string | null> {
     const res = await this.get(`${this.node}tx/${hash}/hex`);
     return res.ok ? `0x${await res.text()}` : null;
+  }
+
+  async getTransaction(hash: string): Promise<HaskoinTxType | null> {
+    const res = await this.get(`${this.node}tx/${hash}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`Transaction lookup failed (${res.status})`);
+    const tx = toHaskoinTx((await res.json()) as EsploraTx);
+    const spends = await this.get(`${this.node}tx/${hash}/outspends`);
+    if (!spends.ok) throw new Error('Transaction lookup failed');
+    const outspends = (await spends.json()) as { spent: boolean }[];
+    tx.outputs.forEach((output, i) => {
+      output.spent = outspends[i]?.spent;
+    });
+    return tx;
   }
 
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {

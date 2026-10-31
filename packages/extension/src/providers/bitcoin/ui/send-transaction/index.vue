@@ -138,7 +138,7 @@
         "
         :dust="(props.network as BitcoinNetwork).dust.toString()"
         :not-enough="isInsufficient"
-        :error="loadError"
+        :error="loadError || heldBackNote"
       />
 
       <div class="send-transaction__buttons">
@@ -307,6 +307,14 @@ const loadError = computed(() => {
   if (assetsError.value) return assetsError.value;
   if (feeError.value && parsedCustomRate.value === null) return feeError.value;
   return '';
+});
+
+// Fork: the balance counts coins that aren't spent yet, so say why they're short.
+const heldBackNote = computed(() => {
+  if (!isInsufficient.value || !selectedAsset.value.balance) return '';
+  return UTXOBalance.value.lt(toBN(selectedAsset.value.balance))
+    ? 'Not enough to spend yet: part of your balance is still unconfirmed or holds inscriptions.'
+    : '';
 });
 
 const feeETAs = computed(() =>

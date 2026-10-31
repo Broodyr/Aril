@@ -22,6 +22,8 @@
             :key="index + `${forceUpdateVal}`"
             :activity="item"
             :network="network"
+            :account="accountInfo.selectedAccount ?? undefined"
+            @replaced="setActivities"
           />
         </div>
         <!-- <div class="network-activity__header">July</div>

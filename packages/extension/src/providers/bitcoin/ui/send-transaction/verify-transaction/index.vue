@@ -223,6 +223,9 @@ const sendAction = async () => {
             network: network.value.name,
           });
           console.error('ERROR', error);
+          // Fork: a failed broadcast used to leave the spinner running forever.
+          isProcessing.value = false;
+          errorMsg.value = error?.message ?? String(error);
         });
     })
     .catch(error => {
