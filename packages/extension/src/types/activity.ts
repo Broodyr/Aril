@@ -121,6 +121,8 @@ interface Activity {
   nonce?: string;
   isIncoming: boolean;
   transactionHash: string;
+  /** Fork: replaced by another transaction of the same coins (BIP-125) */
+  replaced?: boolean;
   token: BaseTokenOptions;
   status: ActivityStatus;
   type: ActivityType;

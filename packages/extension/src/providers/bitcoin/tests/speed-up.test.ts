@@ -5,6 +5,7 @@ import {
   currentFeeRate,
   isRefusal,
   OwnAddress,
+  planCancel,
   planSpeedUp,
   speedUpRefusal,
 } from '../libs/speed-up';
@@ -98,6 +99,42 @@ describe('Speed up: when a transaction can be replaced', () => {
 
   it('accepts a pending RBF send of our own coins', () => {
     expect(speedUpRefusal(txWithChange(), own)).toBeNull();
+  });
+});
+
+describe('Cancel', () => {
+  const cancel = (tx: HaskoinTxType, feeRate: number) =>
+    planCancel({ tx, own, returnAddress: MINE_1, feeRate, dust: DUST });
+
+  it('pays the same coins back to the account, minus the new fee', () => {
+    const plan = planOf(cancel(txWithChange(), 5));
+    expect(plan.inputs.map(i => i.hash)).toEqual(['parent']);
+    expect(plan.outputs).toEqual([
+      { address: MINE_1, value: 100_000 - plan.fee },
+    ]);
+    expect(plan.fee).toBe(Math.ceil(109.5 * 5));
+    expect(conserved(plan)).toBe(plan.fee);
+  });
+
+  it('always beats the old fee by the new size (BIP-125)', () => {
+    const plan = planOf(cancel(txWithChange(), 0.5));
+    expect(plan.fee).toBeGreaterThanOrEqual(141 + 110);
+  });
+
+  it('refuses what speed up refuses', () => {
+    const tx = txWithChange();
+    tx.outputs[1].spent = true;
+    const result = cancel(tx, 5);
+    expect(isRefusal(result) && result.refused).toContain(
+      'cancel that transaction',
+    );
+  });
+
+  it('refuses when only dust would come back', () => {
+    const tx = txWithChange();
+    tx.inputs[0].value = 900;
+    const result = cancel(tx, 5);
+    expect(isRefusal(result) && result.refused).toContain('Not enough coins');
   });
 });
 

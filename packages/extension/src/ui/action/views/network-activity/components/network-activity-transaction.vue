@@ -77,19 +77,17 @@
         </p>
       </div>
     </a>
-    <button
-      v-if="canSpeedUp"
-      class="network-activity__speed-up"
-      @click="isSpeedUpOpen = true"
-    >
-      Speed up
-    </button>
+    <div v-if="canSpeedUp" class="network-activity__speed-up">
+      <button @click="replaceMode = 'cancel'">Cancel</button>
+      <button @click="replaceMode = 'speedUp'">Speed up</button>
+    </div>
     <speed-up-transaction
-      v-if="isSpeedUpOpen"
+      v-if="replaceMode"
       :activity="activity"
       :network="network as BitcoinNetwork"
       :account="account!"
-      @close="isSpeedUpOpen = false"
+      :is-cancel="replaceMode === 'cancel'"
+      @close="replaceMode = null"
       @replaced="$emit('replaced')"
     />
   </section>
@@ -174,7 +172,7 @@ const props = defineProps({
 });
 defineEmits<{ (e: 'replaced'): void }>();
 
-const isSpeedUpOpen = ref(false);
+const replaceMode = ref<'speedUp' | 'cancel' | null>(null);
 // Fork: BIP-84 BTC accounts; a hardware account couldn't sign other addresses.
 const canSpeedUp = computed(
   () =>
@@ -310,7 +308,7 @@ onMounted(() => {
     status.value =
       props.activity.type === ActivityType.transaction ? 'Sending' : 'Swapping';
   } else if (props.activity.status === ActivityStatus.dropped) {
-    status.value = 'Dropped';
+    status.value = props.activity.replaced ? 'Replaced' : 'Dropped';
   } else {
     status.value = 'Failed';
   }
@@ -321,17 +319,22 @@ onMounted(() => {
 @import '@action/styles/theme.less';
 
 .network-activity__speed-up {
-  display: block;
-  margin: -4px 12px 8px auto;
-  padding: 4px 12px;
-  border: 1px solid @primary;
-  border-radius: 8px;
-  background: transparent;
-  color: @primary;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  cursor: pointer;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: -4px 12px 8px;
+
+  button {
+    padding: 4px 12px;
+    border: 1px solid @primary;
+    border-radius: 8px;
+    background: transparent;
+    color: @primary;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    cursor: pointer;
+  }
 }
 
 @keyframes fadeInUp {

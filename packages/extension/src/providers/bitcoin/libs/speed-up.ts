@@ -73,6 +73,59 @@ export const speedUpRefusal = (
   return null;
 };
 
+const toSignerInputs = (tx: HaskoinTxType, own: Map<string, OwnAddress>) =>
+  tx.inputs.map(i => ({
+    hash: i.txid,
+    index: i.output!,
+    witnessUtxo: { script: i.pkscript, value: i.value },
+    hdPath: own.get(i.address)!.path,
+    publicKey: own.get(i.address)!.publicKey,
+  }));
+
+/** BIP-125: at the chosen rate, and beating the old fee by the new size. */
+const replacementFee = (oldFee: number, vsize: number, feeRate: number) =>
+  Math.max(
+    Math.ceil(vsize * feeRate),
+    oldFee + Math.ceil(vsize * INCREMENTAL_RELAY_RATE),
+  );
+
+/**
+ * Replaces a send with one that pays the same coins back to the account. A
+ * race, not a guarantee: the original can still confirm first.
+ */
+export const planCancel = (options: {
+  tx: HaskoinTxType;
+  own: Map<string, OwnAddress>;
+  /** an address of this account */
+  returnAddress: string;
+  /** sat/vB */
+  feeRate: number;
+  dust: number;
+}): SpeedUpResult => {
+  const { tx, own, returnAddress, feeRate, dust } = options;
+  const refusal = speedUpRefusal(tx, own);
+  if (refusal) return { refused: refusal };
+  const fee = replacementFee(
+    tx.fee,
+    vsizeOf(tx.inputs.length, [P2WPKH_SCRIPT_BYTES]),
+    feeRate,
+  );
+  const inputTotal = tx.inputs.reduce((sum, i) => sum + i.value, 0);
+  const amount = inputTotal - fee;
+  if (amount < dust)
+    return { refused: 'Not enough coins to pay this fee rate.' };
+  return {
+    plan: {
+      inputs: toSignerInputs(tx, own),
+      outputs: [{ address: returnAddress, value: amount }],
+      fee,
+      change: 0,
+      addedCoins: 0,
+      recipientReduction: 0,
+    },
+  };
+};
+
 export const planSpeedUp = (options: {
   tx: HaskoinTxType;
   own: Map<string, OwnAddress>;
@@ -89,13 +142,7 @@ export const planSpeedUp = (options: {
   const refusal = speedUpRefusal(tx, own);
   if (refusal) return { refused: refusal };
 
-  const originalInputs = tx.inputs.map(i => ({
-    hash: i.txid,
-    index: i.output!,
-    witnessUtxo: { script: i.pkscript, value: i.value },
-    hdPath: own.get(i.address)!.path,
-    publicKey: own.get(i.address)!.publicKey,
-  }));
+  const originalInputs = toSignerInputs(tx, own);
   const outputs = tx.outputs.map(o => ({
     address: o.address,
     value: o.value,
@@ -111,10 +158,7 @@ export const planSpeedUp = (options: {
   const recipientTotal = recipients.reduce((sum, o) => sum + o.value, 0);
   const inputTotal = tx.inputs.reduce((sum, i) => sum + i.value, 0);
   const requiredFee = (vsize: number) =>
-    Math.max(
-      Math.ceil(vsize * feeRate),
-      tx.fee + Math.ceil(vsize * INCREMENTAL_RELAY_RATE),
-    );
+    replacementFee(tx.fee, vsize, feeRate);
   const scripts = recipients.map(o => o.scriptBytes);
 
   // 1. The original change pays.

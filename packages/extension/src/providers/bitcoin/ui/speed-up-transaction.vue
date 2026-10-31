@@ -2,8 +2,12 @@
   <teleport to="body">
     <div class="speed-up" @click.self="close">
       <div class="speed-up__dialog">
-        <h3>Speed up transaction</h3>
-        <p class="speed-up__intro">
+        <h3>{{ isCancel ? 'Cancel transaction' : 'Speed up transaction' }}</h3>
+        <p v-if="isCancel" class="speed-up__intro">
+          Sends these coins back to your own address instead, at a higher fee.
+          This isn't guaranteed: if the original confirms first, it stands.
+        </p>
+        <p v-else class="speed-up__intro">
           Replaces this send with the same coins at a higher fee. The original
           transaction won't confirm if this one does.
         </p>
@@ -40,14 +44,20 @@
               <span>New fee</span>
               <span>{{ toCoin(plan.fee) }}</span>
             </div>
-            <div class="speed-up__row">
-              <span>Recipient gets</span>
-              <span>{{ toCoin(recipientAmount) }}</span>
+            <div v-if="isCancel" class="speed-up__row">
+              <span>Back to you</span>
+              <span>{{ toCoin(plan.outputs[0].value) }}</span>
             </div>
-            <div class="speed-up__row">
-              <span>Change back to you</span>
-              <span>{{ plan.change ? toCoin(plan.change) : 'None' }}</span>
-            </div>
+            <template v-else>
+              <div class="speed-up__row">
+                <span>Recipient gets</span>
+                <span>{{ toCoin(recipientAmount) }}</span>
+              </div>
+              <div class="speed-up__row">
+                <span>Change back to you</span>
+                <span>{{ plan.change ? toCoin(plan.change) : 'None' }}</span>
+              </div>
+            </template>
             <p v-if="plan.addedCoins" class="speed-up__note">
               Also spends {{ plan.addedCoins }} more of your coins, because the
               change can't cover this fee.
@@ -72,7 +82,7 @@
             :disabled="isSending"
           />
           <base-button
-            :title="isSending ? 'Sending…' : 'Speed up'"
+            :title="sendTitle"
             :click="send"
             :disabled="!canSend"
           />
@@ -97,6 +107,7 @@ import {
   currentFeeRate,
   isRefusal,
   OwnAddress,
+  planCancel,
   planSpeedUp,
   speedUpRefusal,
 } from '../libs/speed-up';
@@ -108,6 +119,7 @@ const props = defineProps({
   activity: { type: Object as PropType<Activity>, required: true },
   network: { type: Object as PropType<BitcoinNetwork>, required: true },
   account: { type: Object as PropType<EnkryptAccount>, required: true },
+  isCancel: { type: Boolean, default: false },
 });
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -122,6 +134,7 @@ const tx = ref<HaskoinTxType | null>(null);
 const own = ref(new Map<string, OwnAddress>());
 const spareCoins = ref<HaskoinUnspentType[]>([]);
 const nextChange = ref<{ address: string; path?: any }>({ address: '' });
+const returnAddress = ref('');
 const rates = ref<Record<GasPriceTypes, number> | null>(null);
 const rateInput = ref('');
 const consent = ref(false);
@@ -148,15 +161,26 @@ const feeRate = computed(() => {
     ? rate
     : null;
 });
+const dust = computed(() =>
+  Math.round(props.network.dust * 10 ** props.network.decimals),
+);
 const result = computed(() => {
   if (!tx.value || feeRate.value === null) return null;
+  if (props.isCancel)
+    return planCancel({
+      tx: tx.value,
+      own: own.value,
+      returnAddress: returnAddress.value,
+      feeRate: feeRate.value,
+      dust: dust.value,
+    });
   return planSpeedUp({
     tx: tx.value,
     own: own.value,
     spareCoins: spareCoins.value,
     nextChange: nextChange.value,
     feeRate: feeRate.value,
-    dust: Math.round(props.network.dust * 10 ** props.network.decimals),
+    dust: dust.value,
     reduceRecipient: consent.value,
   });
 });
@@ -174,6 +198,10 @@ const recipientAmount = computed(() => {
   if (!plan.value) return 0;
   const change = plan.value.change;
   return plan.value.outputs.reduce((sum, o) => sum + o.value, 0) - change;
+});
+const sendTitle = computed(() => {
+  if (isSending.value) return 'Sending…';
+  return props.isCancel ? 'Cancel transaction' : 'Speed up';
 });
 const canSend = computed(
   () => !!plan.value && !needsConsent.value && !isSending.value,
@@ -208,6 +236,7 @@ onMounted(async () => {
       u => u.block?.height && !spentHere.has(`${u.txid}:${u.index}`),
     );
     nextChange.value = await api.getChangeAddress(props.account.address);
+    returnAddress.value = await api.getReceiveAddress(props.account.address);
     rates.value = await props.network.feeHandler().catch(() => null);
     const floor = Math.ceil(currentFeeRate(found)) + 1;
     rateInput.value = String(
@@ -231,6 +260,8 @@ const send = async () => {
   sendError.value = '';
   try {
     const { inputs, outputs, newChangePath, recipientReduction } = plan.value;
+    const sentTo = outputs[0].address;
+    const sentValue = outputs[0].value;
     const signed = await TransactionSigner({
       account: props.account,
       network: props.network,
@@ -254,7 +285,7 @@ const send = async () => {
     );
     const activityState = new ActivityState();
     await activityState.updateActivity(
-      { ...original, status: ActivityStatus.dropped },
+      { ...original, status: ActivityStatus.dropped, replaced: true },
       options,
     );
     await activityState.addActivities(
@@ -264,7 +295,13 @@ const send = async () => {
           transactionHash: signed.getId(),
           status: ActivityStatus.pending,
           timestamp: Date.now(),
-          value: (BigInt(original.value) - BigInt(recipientReduction)).toString(),
+          ...(props.isCancel
+            ? { to: sentTo, value: String(sentValue) }
+            : {
+                value: (
+                  BigInt(original.value) - BigInt(recipientReduction)
+                ).toString(),
+              }),
         },
       ],
       options,

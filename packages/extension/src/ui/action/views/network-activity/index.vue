@@ -298,6 +298,9 @@ const checkSwap = (activity: Activity): void => {
 };
 const selectedNetworkName = computed(() => props.network.name);
 const setActivities = () => {
+  // Fork: reloading the list left the old timers polling alongside the new ones.
+  activityCheckTimers.forEach(timer => clearInterval(timer));
+  activityCheckTimers.length = 0;
   activities.value = [];
   isNoActivity.value = false;
   activityError.value = '';
@@ -308,10 +311,17 @@ const setActivities = () => {
         activities.value = all;
         isNoActivity.value = all.length === 0;
         activities.value.forEach(act => {
+          // Fork: a replaced BTC send is gone from the node, so asking every 5 s
+          // only starves other requests. If it confirmed after all, the
+          // periodic activity refresh updates it.
+          const isGoneBTC =
+            act.status === ActivityStatus.dropped &&
+            props.network.provider === ProviderName.bitcoin;
           if (
             (act.status === ActivityStatus.pending ||
               act.status === ActivityStatus.dropped) &&
-            act.type === ActivityType.transaction
+            act.type === ActivityType.transaction &&
+            !isGoneBTC
           ) {
             checkActivity(act);
           }
