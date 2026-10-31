@@ -143,7 +143,11 @@ Remaining:
 - **Max fee bug:** `updateUTXOs` sizes every tx for 2 outputs. Size it for 1 output when Max is selected (or no change will result).
 - **Dust change bug:** any remainder > 0 becomes a change output. A remainder below the dust limit (294 sats for P2WPKH) makes the tx non-standard and nodes reject it. Fold sub-dust remainders into the fee.
 
-**E. Backend.** BTC balances and UTXOs come from MEW's Haskoin node (`partners.mewapi.io`). It works but depends on MEW, and their server sees your addresses. Optional later: point it at mempool.space's Esplora API, or your own server. `libs/api-esplora.ts` (added for testnet4) speaks that API. Hosted options, tried from the extension on 2026-10-30; none hides your addresses from whoever runs it, so this only decides who sees them:
+**E. Backend.** ✅ Decided and built (2026-10-30, `libs/api-fallback.ts`): mainnet BTC stays on MEW's Haskoin node (`partners.mewapi.io`), and uses `blockstream.info` when MEW can't answer. Blockstream sees nothing while MEW works. Checked with unit tests (including that the fallback isn't contacted while MEW answers) and one live pass with a dead primary; not yet seen in the wallet. During an outage, activity shows the newest 25 transactions per address instead of 100.
+- Why Blockstream over `api.haskoin.com`: its operator is known, and it runs different software, so it's less likely to fail together with MEW's Haskoin. Why not make it the main backend: the ordinals filter stays on MEW, so two companies would see your addresses.
+- Also fixed: only a broadcast answered with a txid counts as sent. Upstream took any answer without an `error` field as success, and MEW's outages answer 200 with only a `message`, so the wallet could report a send that never left. When MEW's answer doesn't say, the transaction goes to Blockstream too; sending it twice is harmless. The txid shape comes from what I recall of Haskoin Store's API, not from a live send: if it's wrong, successful sends also get posted to Blockstream, which answers "already known" (treated as sent).
+
+Hosted options, tried from the extension on 2026-10-30; none hides your addresses from whoever runs it, so this only decides who sees them:
   - **MEW's Haskoin (current):** multi-address, works, occasional 5xx under bursts.
   - **`api.haskoin.com`:** the same API as today's client, so a URL change: balances for 50 addresses in one request, coins and history all answered. Its page doesn't say who runs it.
   - **`blockstream.info/api`:** Esplora. A 45-request scan at full speed got 45 × 200 in 1.7 s. Uses `api-esplora.ts`, without testnet's pacing.
@@ -195,7 +199,9 @@ Remaining:
 - [x] Send with change (2026-10-30, `f519e7bc…`): two outputs, change to a fresh address, RBF (`fffffffd`), 141 sats on 141 vB = the 1 sat/vB picked. The confirm screen showed the same fee.
 - [x] A second send (`806a9fac…`): spent the change coin, which proves signing with a change address's key on a live network; change moved on to yet another address.
 - [x] Max (`1a5842ee…`): one output, no change, 110 sats on 110 vB; 224,702 sent + 110 fee = the exact balance.
-- [ ] Activity shows each send, Pending then confirmed; balance matches the explorer.
+- [ ] Activity shows each send, Pending then confirmed; balance matches the explorer. Balance matched after each send. Activity is not seen yet: a scan is ~45 requests, mempool.space answered 429 after about 38, and Firefox's requests to it then hung for minutes while `curl` from the same machine still answered. The list shows "Couldn't load activity" meanwhile. Its mapping is unit-tested, and the same mapping worked against live Blockstream.
+- [ ] Top balance refreshes after a send (fixed, not yet seen; needs more faucet coins).
+- Testnet4 is only on mempool.space here. For Speed up's live test, a smaller gap limit on testnet only (about 12 requests a scan) would avoid the throttling; test coins don't need to restore elsewhere.
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
 - [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
