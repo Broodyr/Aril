@@ -157,7 +157,7 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
   - **Ordinals filter:** stays on MEW whichever is picked, and MEW sees each funded address through it. Hiro now needs authentication, and ordinals.com has its JSON API switched off.
   - Testnet4 only exists on mempool.space here, so that backend spaces requests 1 s apart and shares a scan for 5 minutes; its screens are slow.
 
-**F. Speed up (RBF).** ✅ Built (2026-10-30): `libs/speed-up.ts`, `ui/speed-up-transaction.vue`, a button on pending outgoing BTC transactions in Activity. Planned below; Cancel isn't built. Live on testnet4: a Max send replaced with the recipient reduced after consent (`1a5842ee…` gone, `e30844b5…` with the same input, 329 sats on 110 vB).
+**F. Speed up (RBF).** ✅ Built (2026-10-30): `libs/speed-up.ts`, `ui/speed-up-transaction.vue`, a button on pending outgoing BTC transactions in Activity. Planned below; Cancel isn't built. Live on testnet4: a Max send replaced with the recipient reduced after consent (`1a5842ee…` gone, `e30844b5…` with the same input, 329 sats on 110 vB), and a normal send paid from change (`c507406b…`, recipient unchanged, 422 sats on 141 vB = the 3 sat/vB picked, the original gone). Adding a confirmed coin is unit-tested only. The replaced original shows as "Dropped".
 - A **Speed up** button on pending outgoing BTC transactions: same inputs, higher fee rate, the difference taken from the change. Reuses the signer, `feeForSize` and the verify screen.
 - Fee rule (BIP-125): the new fee beats the old one by at least 1 sat/vB of the new transaction's size, and no new unconfirmed inputs.
 - No change to take from (Max or a changeless send): add another confirmed coin with a new change output; for Max, reduce what the recipient gets, only after an explicit confirmation.
@@ -201,9 +201,9 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
 - [x] Max (`1a5842ee…`): one output, no change, 110 sats on 110 vB; 224,702 sent + 110 fee = the exact balance.
 - [x] Activity shows each send with the right amounts; balance matched the explorer after each send. mempool.space answers 429 after about 38 requests in a row and Firefox's requests to it then hang for minutes, so testnet only now uses a gap limit of 3 (about 12 requests a scan; test coins don't need to restore elsewhere).
 - [x] Speed up with no change and no other coins: asks before reducing the recipient; the replacement evicts the original.
-- [ ] Speed up paid from change: recipient unchanged, original gone.
-- [ ] Unconfirmed incoming coins aren't spent; Send says why.
-- [ ] Top balance refreshes after a send (fixed, not yet seen).
+- [x] Speed up paid from change: recipient unchanged, original gone.
+- [x] Unconfirmed incoming coins aren't spent; Send says why.
+- [x] Top balance refreshes after a send. After a Speed up it refreshes too (added afterwards, unit tests only).
 
 **Live tests, smallest amounts first.** Do the seed check first: it costs nothing.
 - [ ] **BTC send with change** (an amount well below the balance). On mempool.space's tx page: two outputs; the change output's address has no earlier transactions (click it); Features shows **RBF**; the fee rate is the tier you picked. Afterwards the next send's change goes to yet another address.
