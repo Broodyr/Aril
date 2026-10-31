@@ -167,6 +167,14 @@ export const getHDAccountScan = (
   return promise;
 };
 
+/** After a broadcast: the next lookup should see it. */
+export const forgetHDScan = (
+  account: EnkryptAccount,
+  networkInfo: BitcoinNetworkInfo,
+): void => {
+  recentScans.delete(storageKey(networkInfo, account.extendedPublicKey!));
+};
+
 /**
  * Called after a broadcast that paid change to path, so the next send picks a
  * new change address even before the indexer has seen this transaction.

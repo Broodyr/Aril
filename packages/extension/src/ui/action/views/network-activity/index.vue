@@ -23,7 +23,7 @@
             :activity="item"
             :network="network"
             :account="accountInfo.selectedAccount ?? undefined"
-            @replaced="setActivities"
+            @replaced="onReplaced"
           />
         </div>
         <!-- <div class="network-activity__header">July</div>
@@ -330,6 +330,12 @@ const setActivities = () => {
         activityError.value = e?.message ?? String(e);
       });
   else activities.value = [];
+};
+
+const emit = defineEmits<{ (e: 'update:balances'): void }>();
+const onReplaced = () => {
+  setActivities();
+  emit('update:balances');
 };
 
 watch([selectedAddress, selectedNetworkName], setActivities);

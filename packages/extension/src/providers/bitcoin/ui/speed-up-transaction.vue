@@ -92,7 +92,7 @@ import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { Activity, ActivityStatus } from '@/types/activity';
 import { GasPriceTypes } from '@/providers/common/types';
 import type BitcoinAPI from '../libs/api';
-import { markHDAddressUsed } from '../libs/hd-account';
+import { forgetHDScan, markHDAddressUsed } from '../libs/hd-account';
 import {
   currentFeeRate,
   isRefusal,
@@ -238,6 +238,7 @@ const send = async () => {
     });
     const api = (await props.network.api()) as BitcoinAPI;
     await api.broadcastTx(signed.toHex());
+    forgetHDScan(props.account, props.network.networkInfo);
     if (newChangePath)
       await markHDAddressUsed(
         props.account,

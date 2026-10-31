@@ -55,6 +55,7 @@
               :subnetwork="currentSubNetwork"
               :account-info="accountHeaderData"
               @update:init="init"
+              @update:balances="refreshActiveBalances"
               @toggle:deposit="toggleDepositWindow"
               @open:buy-action="openBuyPage"
             />
@@ -446,16 +447,19 @@ const updateActiveBalances = async (
   }
 };
 
+const refreshActiveBalances = () =>
+  updateActiveBalances(
+    currentNetwork.value,
+    accountHeaderData.value.activeAccounts,
+  );
+
 // Fork: the header balance stayed at its old value after a send, until the
 // network was switched.
 watch(
   () => route.name,
   (name, previous) => {
     if (previous === 'verify-transaction' && showNetworkMenu.value)
-      updateActiveBalances(
-        currentNetwork.value,
-        accountHeaderData.value.activeAccounts,
-      );
+      refreshActiveBalances();
   },
 );
 
