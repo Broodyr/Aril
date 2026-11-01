@@ -30,6 +30,7 @@ const handleIncomingMessage: handleIncomingMessageType = (
         })
         .then((res: { address: string; pubkey: string }[]) => {
           _provider.accounts = res;
+          _provider.connected = res.length > 0;
           _provider.emit(EmitEvent.accountsChanged);
         });
     }

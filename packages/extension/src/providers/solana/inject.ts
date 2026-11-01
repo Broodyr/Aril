@@ -28,7 +28,8 @@ export class Provider
   accounts: EnkryptSolAccount[];
   constructor(options: ProviderOptions) {
     super();
-    this.connected = true;
+    // Fork: was always true, so a site couldn't tell a declined connect apart.
+    this.connected = false;
     this.name = options.name;
     this.type = options.type;
     this.sendMessageHandler = options.sendMessageHandler;
@@ -42,11 +43,13 @@ export class Provider
       params: [options],
     }).then((res: { address: string; pubkey: string }[]) => {
       this.accounts = res;
+      this.connected = res.length > 0;
       return res;
     });
   }
   disconnect(): Promise<void> {
     this.accounts = [];
+    this.connected = false;
     return Promise.resolve();
   }
   signAndSendTransaction(
@@ -67,6 +70,7 @@ export class Provider
       if (!accExists) {
         this.accounts.push({ address: res.address, pubkey: res.pubkey });
       }
+      this.connected = true;
       return res;
     });
   }

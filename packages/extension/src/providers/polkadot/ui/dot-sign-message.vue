@@ -13,7 +13,15 @@
           <div class="common-popup__account-info">
             <h4>{{ account.name }}</h4>
             <p>
-              {{ $filters.replaceWithEllipsis(account.address, 6, 4) }}
+              {{
+                $filters.replaceWithEllipsis(
+                  account.address
+                    ? networks.polkadot.displayAddress(account.address)
+                    : '',
+                  6,
+                  4,
+                )
+              }}
             </p>
           </div>
         </div>

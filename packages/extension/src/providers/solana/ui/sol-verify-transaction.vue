@@ -106,8 +106,7 @@
       </div>
 
       <send-fee-select
-        style="margin-left: 0px"
-        :in-swap="false"
+        style="margin: 4px 0 8px; width: 100%"
         :selected="selectedFee"
         :fee="gasCostValues[selectedFee]"
       />

@@ -69,7 +69,12 @@
         </div>
       </div>
 
-      <best-offer-error v-if="insufficientBalance" :not-enought-verify="true" />
+      <send-alert
+        v-if="insufficientBalance"
+        style="margin: 0 0 8px"
+        :alert-type="AlertType.ERROR"
+        :message="insufficientBalance"
+      />
 
       <div class="provider-verify-transaction__data">
         <a
@@ -126,7 +131,10 @@ import SignLogo from '@action/icons/common/sign-logo.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import BestOfferError from '@action/views/swap/views/swap-best-offer/components/swap-best-offer-block/components/best-offer-error.vue';
+import SendAlert from './send-transaction/components/send-alert.vue';
+import { AlertType } from './types';
+import { TransferProps } from './custom-views/types';
+import { SubstrateNativeToken } from '../types/substrate-native-token';
 import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
@@ -165,7 +173,7 @@ const txView = shallowRef<any>(BlindVerifyView);
 const account = ref<EnkryptAccount>();
 const txFee = ref<BigNumber>();
 const userBalance = ref<{ balance: BigNumber; symbol: string }>();
-const insufficientBalance = ref(false);
+const insufficientBalance = ref('');
 const Options = ref<ProviderRequestOptions>({
   domain: '',
   faviconURL: '',
@@ -289,8 +297,24 @@ const formatBalance = (balance: BigNumber): string => {
 
 watch([txFee, userBalance], () => {
   if (txFee.value && userBalance.value) {
-    if (userBalance.value.balance.lt(txFee.value)) {
-      insufficientBalance.value = true;
+    insufficientBalance.value = '';
+    // A native transfer spends its amount too; other calls only the fee.
+    const { token, amount } = txViewProps.value as Partial<TransferProps>;
+    const sending =
+      token instanceof SubstrateNativeToken && amount
+        ? new BigNumber(amount)
+        : new BigNumber(0);
+    const needed = txFee.value.plus(sending);
+    if (network.value && userBalance.value.balance.lt(needed)) {
+      const { decimals, currencyName } = network.value;
+      const short = needed
+        .minus(userBalance.value.balance)
+        .div(new BigNumber(10 ** decimals))
+        .toFixed();
+      const purpose = sending.gt(0)
+        ? 'this transfer and its network fee'
+        : 'the network fee';
+      insufficientBalance.value = `Not enough ${currencyName} for ${purpose}: ${short} ${currencyName} short.`;
     }
   }
 });

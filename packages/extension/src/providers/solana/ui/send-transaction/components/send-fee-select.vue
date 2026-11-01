@@ -56,6 +56,7 @@ defineProps({
   justify-content: space-between;
   align-items: center;
   flex-direction: row;
+  gap: 8px;
   position: relative;
   text-decoration: none;
   transition: all 200ms ease-in-out;
@@ -67,6 +68,7 @@ defineProps({
   }
 
   &__value {
+    min-width: 0;
     display: flex;
     justify-content: flex-start;
     align-items: center;
@@ -92,6 +94,8 @@ defineProps({
       letter-spacing: 0.2px;
       color: @secondaryLabel;
       margin: 0;
+      min-width: 0;
+      overflow-wrap: anywhere;
       padding: 2px 8px;
       background: @black004;
       border-radius: 6px;
@@ -104,6 +108,7 @@ defineProps({
   }
 
   &__arrow {
+    flex-shrink: 0;
     font-size: 0;
     display: flex;
     justify-content: flex-end;

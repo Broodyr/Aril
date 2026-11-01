@@ -947,7 +947,10 @@ const toggleData = () => {
     width: 100%;
     box-sizing: border-box;
 
+    // Fork: other providers' unscoped popup styles position this icon absolutely.
     svg {
+      position: static;
+      margin: 0;
       width: 16px;
       height: 16px;
       flex-shrink: 0;
