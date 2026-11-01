@@ -91,7 +91,7 @@ What exists:
 
 Visual pass (2026-10-29, Firefox, both themes): onboarding (privacy, welcome, restore, phrase, password, backups, ready), lock screen, main assets view, sidebar, ⋯ menu, ETH and BTC send (invalid address, fee picker), activity, account switcher, add account, deposit/QR, settings and General, testnets list. All fine after fixing the switch track and selected-row tint.
 
-Second pass (2026-11-01, Firefox, both themes, every request declined; text in the fixed popups measured for contrast):
+Second pass (2026-11-01, Firefox, both themes, every request declined; contrast measured on the typed-data, token approval and watch-asset popups, the rest judged by eye):
 - dApp popups seen: Ethereum connect (with account picker), personal sign, typed data (Permit), verify transaction (send and token approval, with transaction data and fee picker), encryption key, decrypt, watch asset; Solana connect, sign, verify; Polkadot connect, sign, verify (with call data), update metadata; Bitcoin connect.
 - Polkadot and Solana assets, send, activity and deposit; Polkadot DApps; Ethereum "Add a token".
 - Fixed:
