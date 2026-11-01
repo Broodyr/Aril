@@ -5,7 +5,7 @@ import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
 } from '../../types/substrate-network';
-import { subscanActivity } from '../../libs/activity-handlers';
+import { historyActivity } from '../../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import { toBN } from 'web3-utils';
 import icon from '../icons/bifrost.webp';
@@ -14,8 +14,10 @@ const bifrostKusamaOptions: SubstrateNetworkOptions = {
   name: NetworkNames.BifrostKusama,
   name_long: 'Bifrost (Kusama)',
   homePage: 'https://bifrost.finance/',
-  blockExplorerTX: 'https://bifrost-kusama.subscan.io/extrinsic/[[txHash]]',
-  blockExplorerAddr: 'https://bifrost-kusama.subscan.io/account/[[address]]',
+  blockExplorerTX:
+    'https://polkadot.js.org/apps/?rpc=wss://bifrost-rpc.liebi.com/ws#/explorer',
+  blockExplorerAddr:
+    'https://polkadot.js.org/apps/?rpc=wss://bifrost-rpc.liebi.com/ws#/explorer',
   isTestNetwork: false,
   currencyName: 'BNC',
   currencyNameLong: 'Kusama Bifrost',
@@ -27,10 +29,10 @@ const bifrostKusamaOptions: SubstrateNetworkOptions = {
   coingeckoPlatform: CoingeckoPlatform.Bifrost,
   genesisHash:
     '0x9f28c6a68e0fc9646eff64935684f6eeeece527e37bbe1f213d22caa1d9d6bed',
-  activityHandler: wrapActivityHandler(subscanActivity),
+  activityHandler: wrapActivityHandler(historyActivity),
   assetHandler: assetHandler,
   knownTokens: assets,
-  existentialDeposit: toBN('100000000000'),
+  existentialDeposit: toBN('10000000000'),
 };
 
 const bifrostKusama = new SubstrateNetwork(bifrostKusamaOptions);

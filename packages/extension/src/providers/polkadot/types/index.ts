@@ -54,6 +54,7 @@ export interface PolkadotNodeType extends NodeType {
 export interface PolkadotAPIOptions {
   name: string;
   decimals: number;
+  prefix?: number;
 }
 export enum PolkadotStorageNamespace {
   metadata = 'polkadot_metadata',

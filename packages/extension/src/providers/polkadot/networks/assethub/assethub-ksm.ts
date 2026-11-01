@@ -4,7 +4,7 @@ import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
 } from '@/providers/polkadot/types/substrate-network';
-import { subscanActivity } from '@/providers/polkadot/libs/activity-handlers';
+import { historyActivity } from '@/providers/polkadot/libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import assetHandler from '@/providers/polkadot/libs/asset-handler';
 import assets from './assets-ksm';
@@ -27,7 +27,7 @@ const assetHubOptions: SubstrateNetworkOptions = {
   coingeckoID: 'kusama',
   genesisHash:
     '0x48239ef607d7928874027a43a67689209727dfb3d3dc5e5b03a39bdc2eda771a',
-  activityHandler: wrapActivityHandler(subscanActivity),
+  activityHandler: wrapActivityHandler(historyActivity),
   existentialDeposit: toBN(toBase('0.000003333333', 12)),
   assetHandler,
   knownTokens: assets,

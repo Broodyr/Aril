@@ -87,6 +87,7 @@
         v-if="!hasFeeFunds && !edWarn"
         :alert-type="AlertType.FEE_FUNDS"
         :existential-balance="nativeExistentialBalance"
+        :currency="network.currencyName"
       ></send-alert>
       <send-alert
         v-if="loadError"
@@ -154,6 +155,7 @@ import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import {
   SubstrateAccountInfo,
   canPayFee,
+  getChainExistentialDeposit,
   getSendAllAmount,
   getSpendable,
   parseAccountInfo,
@@ -206,12 +208,26 @@ const loadError = ref('');
 const isNative = computed(
   () => selectedAsset.value instanceof SubstrateNativeToken,
 );
+// Fork: read from the chain; the configured values had drifted (Kusama's by a
+// factor of 10 too low, which let through sends the chain then refused).
+const chainEd = ref<BNType | null>(null);
+const networkEd = computed(
+  () => (chainEd.value ?? props.network.existentialDeposit)!,
+);
 const nativeExistentialBalance = computed(
   () =>
-    `${fromBase(
-      props.network.existentialDeposit!.toString(),
-      props.network.decimals,
-    )} ${props.network.currencyName}`,
+    `${fromBase(networkEd.value.toString(), props.network.decimals)} ${
+      props.network.currencyName
+    }`,
+);
+// Fork: what a send of the selected token can move; an ORML token's locks
+// count in its balance, and a send above them fails.
+const spendableAsset = computed(() =>
+  toBN(
+    (selectedAsset.value as SubstrateToken).spendable ??
+      selectedAsset.value.balance ??
+      0,
+  ),
 );
 // Fork: the minimum of the asset being sent (an asset's minBalance, not DOT's).
 const existentialBalance = computed(() =>
@@ -246,11 +262,13 @@ const edWarn = computed(() => {
       selectedAsset.value.decimals ?? 0,
     ),
   );
-  const ed = selectedAsset.value.existentialDeposit ?? toBN(0);
+  const ed = isNative.value
+    ? networkEd.value
+    : (selectedAsset.value.existentialDeposit ?? toBN(0));
   const userBalance =
     isNative.value && fromAccountInfo.value
       ? getSpendable(fromAccountInfo.value)
-      : toBN(selectedAsset.value.balance ?? 0);
+      : spendableAsset.value;
 
   if (!sendMax.value && userBalance.sub(rawAmount).lte(ed)) {
     return true;
@@ -306,6 +324,11 @@ const validate = async () => {
 
     const api = (await props.network.api()).api as ApiPromise;
     await api.isReady;
+    const ed = getChainExistentialDeposit(
+      api,
+      props.network.existentialDeposit!,
+    );
+    chainEd.value = ed;
 
     let rawAmount = toBN(
       toBase(
@@ -331,7 +354,7 @@ const validate = async () => {
         } = res;
         return currentFree as BNType;
       });
-    if (addressToBalance.lt(props.network.existentialDeposit!)) {
+    if (addressToBalance.lt(ed)) {
       destinationHasEnough.value = false;
     }
     const tx = await selectedAsset.value.send!(
@@ -344,12 +367,11 @@ const validate = async () => {
       await tx.paymentInfo(props.accountInfo.selectedAccount!.address)
     ).toJSON();
     const rawFee = toBN(partialFee?.toString() ?? '0');
-    const ed = props.network.existentialDeposit!;
     // Fork: DOT sends are checked against the spendable balance (free minus
     // locks), and Max shows what transferAll will actually move.
     const rawBalance = isNative.value
       ? getSpendable(info)
-      : toBN(selectedAsset.value.balance!);
+      : spendableAsset.value;
     if (sendMax.value && isNative.value) {
       rawAmount = getSendAllAmount(info, ed, rawFee);
       amount.value = fromBase(
@@ -513,7 +535,9 @@ const sendButtonTitle = computed(() => {
 const setSendMax = () => {
   if (selectedAsset.value) {
     const humanBalance = fromBase(
-      selectedAsset.value.balance!,
+      isNative.value
+        ? selectedAsset.value.balance!
+        : spendableAsset.value.toString(),
       selectedAsset.value.decimals!,
     );
     amount.value = humanBalance;
@@ -537,10 +561,7 @@ const destinationBalanceCheck = computed(() => {
           selectedAsset.value.decimals ?? 0,
         ),
       );
-      return (
-        destinationHasEnough.value ||
-        rawAmount.gte(props.network.existentialDeposit!)
-      );
+      return destinationHasEnough.value || rawAmount.gte(networkEd.value);
     }
   }
   return true;

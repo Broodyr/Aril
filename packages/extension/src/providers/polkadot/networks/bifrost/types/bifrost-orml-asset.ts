@@ -4,51 +4,51 @@ import { SubmittableExtrinsic } from '@polkadot/api/types';
 import { ISubmittableResult } from '@polkadot/types/types';
 import { SubstrateToken } from '@/providers/polkadot/types/substrate-token';
 import { BaseTokenOptions } from '@/types/base-token';
-
-export type OrmlAssetType =
-  | 'token'
-  | 'foreignAsset'
-  | 'stableAssetPoolToken'
-  | 'liquidCrowdloan';
+import { getOrmlSpendable } from '@/providers/polkadot/libs/transferable';
 
 export interface BifrostOrmlAssetOptions extends BaseTokenOptions {
-  assetType: OrmlAssetType;
-  lookupValue: string | number;
+  // The variant and value of a Bifrost CurrencyId: token2 + 0, vsBond2 + [...].
+  assetType: string;
+  lookupValue: unknown;
+  spendable?: string;
 }
 
 export class BifrostOrmlAsset extends SubstrateToken {
-  public assetType: OrmlAssetType;
-  public lookupValue: string | number;
+  public assetType: string;
+  public lookupValue: unknown;
 
   constructor(options: BifrostOrmlAssetOptions) {
     super(options);
 
     this.assetType = options.assetType;
     this.lookupValue = options.lookupValue;
+    this.spendable = options.spendable;
+  }
+
+  public get currencyId(): Record<string, unknown> {
+    return { [this.assetType]: this.lookupValue };
   }
 
   public async getLatestUserBalance(
     api: ApiPromise,
     address: any,
   ): Promise<string> {
-    const tokenLookup: Record<string, string | number> = {};
-    tokenLookup[this.assetType] = this.lookupValue;
-
-    return api.query.tokens.accounts(address, tokenLookup).then(res => {
-      const balance = (res as unknown as OrmlTokensAccountData).free.toString();
+    return api.query.tokens.accounts(address, this.currencyId).then(res => {
+      const data = res as unknown as OrmlTokensAccountData;
+      const balance = data.free.toString();
       this.balance = balance;
+      this.spendable = getOrmlSpendable(data);
       return balance;
     });
   }
 
+  // Fork: Bifrost has no `currencies` pallet, so upstream's
+  // currencies.transfer threw and no token could be sent.
   public async send(
     api: ApiPromise,
     to: string,
     amount: string,
   ): Promise<SubmittableExtrinsic<'promise', ISubmittableResult>> {
-    const currencyId: Record<string, string | number> = {};
-    currencyId[this.assetType] = this.lookupValue;
-
-    return (api as ApiPromise).tx.currencies.transfer(to, currencyId, amount);
+    return api.tx.tokens.transfer(to, this.currencyId as any, amount);
   }
 }

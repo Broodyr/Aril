@@ -2,53 +2,57 @@ import { ProviderAPIInterface } from '@/types/provider';
 import { ApiPromise, WsProvider } from '@polkadot/api';
 import { PolkadotAPIOptions } from '../types';
 import { AccountInfoWithRefCount } from '@polkadot/types/interfaces';
-import { NetworkEndpoints } from './activity-handlers/providers/subscan/configs';
+import { getExtrinsicStatus } from './activity-handlers/providers/nova';
 import { SubscanExtrinsicInfo } from '@/types/activity';
+
+const CONNECT_TIMEOUT = 20_000;
 
 /** Polkadot Substrate API wrapper */
 class API implements ProviderAPIInterface {
   node: string;
   decimals: number;
   name: string;
+  prefix: number;
   api!: ApiPromise;
   constructor(node: string, options: PolkadotAPIOptions) {
     this.node = node;
     this.decimals = options.decimals;
     this.name = options.name;
+    this.prefix = options.prefix ?? 42;
   }
+  // Fork: by default a node that's down never settles this (the provider just
+  // retries), so balances, sends and activity showed a spinner forever.
   init(): Promise<void> {
     const provider = new WsProvider(this.node);
-    return ApiPromise.create({ provider }).then(api => {
-      this.api = api;
-    });
+    let timer: ReturnType<typeof setTimeout>;
+    return Promise.race([
+      ApiPromise.create({ provider, throwOnConnect: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error(`No answer from ${this.node}`)),
+          CONNECT_TIMEOUT,
+        );
+      }),
+    ])
+      .then(api => {
+        this.api = api;
+      })
+      .catch(e => {
+        // Stop the retries too; the next attempt opens a new connection.
+        provider.disconnect().catch(() => null);
+        throw new Error(
+          e?.message ? e.message : `Couldn't connect to ${this.node}`,
+        );
+      })
+      .finally(() => clearTimeout(timer));
   }
   async getTransactionStatus(
     hash: string,
+    from?: string,
   ): Promise<SubscanExtrinsicInfo | null> {
-    const endpoint =
-      NetworkEndpoints[this.name as keyof typeof NetworkEndpoints];
-    if (!endpoint)
-      throw new Error(
-        'substrate-api: no handlers found to get transaction status',
-      );
-
-    const status: { code: number; message: string; data: any } = await fetch(
-      `${endpoint}api/scan/extrinsic`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          hash,
-          events_limit: 1,
-        }),
-      },
-    )
-      .then(res => res.json())
-      .catch(() => null);
-    if (!status.data || status.message !== 'Success') return null;
-    return status.data as SubscanExtrinsicInfo;
+    return getExtrinsicStatus(this.name, this.prefix, hash, from).catch(
+      () => null,
+    );
   }
   async getBalance(address: string): Promise<string> {
     const { data: balance } =

@@ -4,6 +4,7 @@ import { ISubmittableResult } from '@polkadot/types/types';
 import { SubstrateToken } from '@/providers/polkadot/types/substrate-token';
 import { BaseTokenOptions } from '@/types/base-token';
 import type { u128 } from '@polkadot/types-codec';
+import { getOrmlSpendable } from '@/providers/polkadot/libs/transferable';
 
 export type OrmlAssetType =
   | 'token'
@@ -19,6 +20,7 @@ export type OrmlTokensAccountData = {
 export interface AcalaOrmlAssetOptions extends BaseTokenOptions {
   assetType: OrmlAssetType;
   lookupValue: string | number;
+  spendable?: string;
 }
 
 export class AcalaOrmlAsset extends SubstrateToken {
@@ -30,6 +32,7 @@ export class AcalaOrmlAsset extends SubstrateToken {
 
     this.assetType = options.assetType;
     this.lookupValue = options.lookupValue;
+    this.spendable = options.spendable;
   }
 
   public async getLatestUserBalance(
@@ -40,8 +43,10 @@ export class AcalaOrmlAsset extends SubstrateToken {
     tokenLookup[this.assetType] = this.lookupValue;
 
     return api.query.tokens.accounts(address, tokenLookup).then(res => {
-      const balance = (res as unknown as OrmlTokensAccountData).free.toString();
+      const data = res as unknown as OrmlTokensAccountData;
+      const balance = data.free.toString();
       this.balance = balance;
+      this.spendable = getOrmlSpendable(data);
       return balance;
     });
   }

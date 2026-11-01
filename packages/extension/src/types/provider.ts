@@ -142,6 +142,7 @@ export abstract class ProviderAPIInterface {
   abstract getBalance(address: string): Promise<string>;
   abstract getTransactionStatus(
     hash: string,
+    from?: string,
   ): Promise<
     | EthereumRawInfo
     | SubscanExtrinsicInfo

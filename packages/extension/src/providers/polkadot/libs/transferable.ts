@@ -54,6 +54,28 @@ export const canPayFee = (
 ): boolean =>
   info.free.sub(fee).gte(max(lockedInFree(info), ed)) && info.free.gte(fee);
 
+/**
+ * What an ORML token account can send (`tokens.accounts`): free minus its
+ * locks. ORML's frozen, unlike pallet_balances', doesn't overlap reserved.
+ */
+export const getOrmlSpendable = (data: {
+  free: { toString(): string };
+  frozen?: { toString(): string };
+}): string =>
+  max(
+    toBN(data.free.toString()).sub(toBN(data.frozen?.toString() ?? '0')),
+    toBN(0),
+  ).toString();
+
+/** The chain's own existential deposit; the network's value is only a fallback. */
+export const getChainExistentialDeposit = (
+  api: any,
+  fallback: BNType,
+): BNType => {
+  const live = api?.consts?.balances?.existentialDeposit;
+  return live ? toBN(live.toString()) : fallback;
+};
+
 /** Reads the account fields above from `system.account` (any runtime). */
 export const parseAccountInfo = (raw: any): SubstrateAccountInfo => {
   const data = raw.data;

@@ -152,9 +152,11 @@ const checkActivity = (activity: Activity): void => {
   const networkApi = props.network.api();
   const timer = setInterval(() => {
     networkApi.then(api => {
-      api.getTransactionStatus(activity.transactionHash).then(info => {
-        handleActivityUpdate(activity, info, timer);
-      });
+      api
+        .getTransactionStatus(activity.transactionHash, activity.from)
+        .then(info => {
+          handleActivityUpdate(activity, info, timer);
+        });
     });
   }, 5_000);
 

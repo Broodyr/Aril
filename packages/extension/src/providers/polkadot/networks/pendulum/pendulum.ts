@@ -5,6 +5,7 @@ import {
   SubstrateNetworkOptions,
 } from '../../types/substrate-network';
 import assets from './assets/pendulum-assets';
+import { historyActivity } from '../../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import icon from '../icons/pendulum.webp';
 
@@ -12,8 +13,10 @@ const pendulumOptions: SubstrateNetworkOptions = {
   name: NetworkNames.Pendulum,
   name_long: 'Pendulum',
   homePage: 'https://pendulumchain.org',
-  blockExplorerTX: 'https://polkaholic.io/tx/[[txHash]]',
-  blockExplorerAddr: 'https://polkaholic.io/account/[[address]]',
+  blockExplorerTX:
+    'https://polkadot.js.org/apps/?rpc=wss://rpc-pendulum.prd.pendulumchain.tech#/explorer',
+  blockExplorerAddr:
+    'https://polkadot.js.org/apps/?rpc=wss://rpc-pendulum.prd.pendulumchain.tech#/explorer',
   isTestNetwork: false,
   currencyName: 'PEN',
   currencyNameLong: 'Pendulum',
@@ -24,8 +27,8 @@ const pendulumOptions: SubstrateNetworkOptions = {
   node: 'wss://rpc-pendulum.prd.pendulumchain.tech',
   genesisHash:
     '0x5d3c298622d5634ed019bf61ea4b71655030015bde9beb0d6a24743714462c86',
-  activityHandler: wrapActivityHandler(() => Promise.resolve([])),
-  existentialDeposit: toBN('1000000000000'),
+  activityHandler: wrapActivityHandler(historyActivity),
+  existentialDeposit: toBN('1000000000'),
   knownTokens: assets,
 };
 

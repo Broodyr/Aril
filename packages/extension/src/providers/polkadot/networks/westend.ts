@@ -4,7 +4,7 @@ import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
 } from '../types/substrate-network';
-import { subscanActivity } from '../libs/activity-handlers';
+import { historyActivity } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import icon from './icons/westend.webp';
 
@@ -13,17 +13,17 @@ const wndOptions: SubstrateNetworkOptions = {
   name_long: 'Westend',
   homePage: 'https://polkadot.network',
   blockExplorerTX: 'https://westend.subscan.io/extrinsic/[[txHash]]',
-  blockExplorerAddr: 'https://westend.subscan.io/extrinsic/[[address]]',
+  blockExplorerAddr: 'https://westend.subscan.io/account/[[address]]',
   isTestNetwork: true,
   currencyName: 'WND',
   currencyNameLong: 'Westend',
   icon,
   decimals: 12,
   prefix: 42,
-  node: 'wss://westend-rpc.dwellir.com',
+  node: 'wss://westend-rpc.polkadot.io',
   genesisHash:
     '0xe143f23803ac50e8f6f8e62695d1ce9e4e1d68aa36c1cd2cfd15340213f3423e',
-  activityHandler: wrapActivityHandler(subscanActivity),
+  activityHandler: wrapActivityHandler(historyActivity),
   existentialDeposit: toBN('10000000000'),
 };
 

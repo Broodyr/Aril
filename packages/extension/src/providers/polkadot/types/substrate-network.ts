@@ -50,8 +50,8 @@ export class SubstrateNetwork extends BaseNetwork {
   public assets: BaseToken[] = [];
   public genesisHash: string;
   public existentialDeposit?: BNType;
+  public knownTokens?: KnownTokenDisplay[];
 
-  private knownTokens?: KnownTokenDisplay[];
   private activityHandler: (
     network: BaseNetwork,
     address: string,
@@ -68,6 +68,7 @@ export class SubstrateNetwork extends BaseNetwork {
       const api = new SubstrateAPI(options.node, {
         decimals: options.decimals,
         name: options.name,
+        prefix: options.prefix,
       });
       await api.init();
       addNewApi(options.node, api);

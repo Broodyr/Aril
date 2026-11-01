@@ -1,3 +1,3 @@
-import subscanActivity from './providers/subscan';
+import historyActivity from './providers/nova';
 
-export { subscanActivity };
+export { historyActivity };

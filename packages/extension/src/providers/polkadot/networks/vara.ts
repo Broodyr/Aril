@@ -1,6 +1,6 @@
 import { NetworkNames } from '@enkryptcom/types';
 import { toBN } from 'web3-utils';
-import { subscanActivity } from '../libs/activity-handlers';
+import { historyActivity } from '../libs/activity-handlers';
 import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
@@ -23,8 +23,8 @@ const varaOptions: SubstrateNetworkOptions = {
   node: 'wss://rpc.vara-network.io',
   genesisHash:
     '0xfe1b4c55fd4d668101126434206571a7838a8b6b93a6d1b95d607e78e6c53763',
-  activityHandler: wrapActivityHandler(subscanActivity),
-  existentialDeposit: toBN('10000000000000'),
+  activityHandler: wrapActivityHandler(historyActivity),
+  existentialDeposit: toBN('1000000000000'),
 };
 
 const vara = new SubstrateNetwork(varaOptions);

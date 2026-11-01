@@ -12,8 +12,8 @@
       >
     </p>
     <p v-if="alertType === AlertType.FEE_FUNDS">
-      Not enough DOT for the network fee. Fees are paid in DOT, and
-      {{ existentialBalance }} must stay in the account.
+      Not enough {{ currency }} for the network fee. Fees are paid in
+      {{ currency }}, and {{ existentialBalance }} must stay in the account.
     </p>
     <p v-if="alertType === AlertType.ERROR">{{ message }}</p>
     <p v-if="alertType === AlertType.DESTINATION_BALANCE">
@@ -39,6 +39,10 @@ defineProps({
   message: {
     type: String,
     default: () => '',
+  },
+  currency: {
+    type: String,
+    default: () => 'DOT',
   },
 });
 </script>

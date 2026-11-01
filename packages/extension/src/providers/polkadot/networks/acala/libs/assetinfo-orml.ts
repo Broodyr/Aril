@@ -11,6 +11,7 @@ import { toBN } from 'web3-utils';
 import { KnownTokenDisplay } from '@/providers/polkadot/types';
 import { SubstrateNativeToken } from '@/providers/polkadot/types/substrate-native-token';
 import { BNType } from '@/providers/common/types';
+import { getOrmlSpendable } from '@/providers/polkadot/libs/transferable';
 
 type AssetMetadata = {
   name: `0x${string}`;
@@ -132,7 +133,7 @@ export default async (
 
   const nativeAsset = new SubstrateNativeToken({
     name: network.currencyNameLong,
-    symbol: network.name,
+    symbol: network.currencyName,
     decimals: network.decimals,
     existentialDeposit: network.existentialDeposit,
     icon: network.icon,
@@ -154,6 +155,7 @@ export default async (
       const data = tokenData as unknown as OrmlTokensAccountData;
 
       tokenOptions[index].balance = data.free.toString();
+      tokenOptions[index].spendable = getOrmlSpendable(data);
     });
   }
 

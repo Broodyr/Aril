@@ -5,7 +5,7 @@ import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
 } from '../../types/substrate-network';
-import { subscanActivity } from '../../libs/activity-handlers';
+import { historyActivity } from '../../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import { toBN } from 'web3-utils';
 import icon from '../icons/bifrost.webp';
@@ -22,15 +22,15 @@ const bifrostPolkadotOptions: SubstrateNetworkOptions = {
   icon,
   decimals: 12,
   prefix: 6,
-  node: 'wss://hk.p.bifrost-rpc.liebi.com/ws',
+  node: 'wss://eu.bifrost-polkadot-rpc.liebi.com/ws',
   coingeckoID: 'bifrost-native-coin',
   coingeckoPlatform: CoingeckoPlatform.Bifrost,
   genesisHash:
     '0x262e1b2ad728475fd6fe88e62d34c200abe6fd693931ddad144059b1eb884e5b',
-  activityHandler: wrapActivityHandler(subscanActivity),
+  activityHandler: wrapActivityHandler(historyActivity),
   assetHandler: assetHandler,
   knownTokens: assets,
-  existentialDeposit: toBN('100000000000'),
+  existentialDeposit: toBN('10000000000'),
 };
 
 const bifrostPolkadot = new SubstrateNetwork(bifrostPolkadotOptions);

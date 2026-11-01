@@ -1,6 +1,6 @@
 import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 import { toBN } from 'web3-utils';
-import { subscanActivity } from '../libs/activity-handlers';
+import { historyActivity } from '../libs/activity-handlers';
 import {
   SubstrateNetwork,
   SubstrateNetworkOptions,
@@ -25,8 +25,8 @@ const ksmOptions: SubstrateNetworkOptions = {
   coingeckoPlatform: CoingeckoPlatform.Kusama,
   genesisHash:
     '0xb0a8d493285c2df73290dfb7e61f870f17b41801197a149ca93654499ea3dafe',
-  activityHandler: wrapActivityHandler(subscanActivity),
-  existentialDeposit: toBN('33333300'),
+  activityHandler: wrapActivityHandler(historyActivity),
+  existentialDeposit: toBN('333333333'),
 };
 
 const ksm = new SubstrateNetwork(ksmOptions);

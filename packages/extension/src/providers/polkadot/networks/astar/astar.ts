@@ -1,5 +1,5 @@
 import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
-import { subscanActivity } from '../../libs/activity-handlers';
+import { historyActivity } from '../../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import assets from './assets/astar-assets';
 import {
@@ -28,7 +28,7 @@ const astarOptions: SubstrateNetworkOptions = {
   genesisHash:
     '0x9eb76c5184c4ab8679d2d5d819fdf90b9c001403e9e17da2e14b6d8aec4029c6',
   existentialDeposit: toBN('1000000'),
-  activityHandler: wrapActivityHandler(subscanActivity),
+  activityHandler: wrapActivityHandler(historyActivity),
   assetHandler,
   knownTokens: assets,
 };
