@@ -115,6 +115,8 @@ Remaining:
 4. SVG icons: replace literal fills with `currentColor` where they're monochrome.
 5. Optional: an accent colour from your gradient branding.
 
+**Unscoped CSS leaks between providers (found 2026-11-01).** All providers' popups share one bundle, and many components use unscoped `<style lang="less">`. Polkadot's and Kadena's fee components leaked `position: absolute` into every fee row (a long fee ran under the time pill), and other popups' `__error svg` rules put Ethereum's alert icon on its text. Those are fixed by scoping the fee components and overriding the icon. Other unscoped styles, like each provider's `verify-transaction.less`, are still there and can cause more of this.
+
 ### WP3 — Exact amounts
 - In `formatFloatingPointValue`, display up to **the asset's native decimals** (BTC 8, USDC 6, DOT 10, ETH 18), trimming trailing zeros. Keep the compact formatting only for fiat values.
 - Send screens: the amount field and "available balance" must show the exact value. Max must fill the exact base-unit amount.
