@@ -421,11 +421,11 @@ const deny = async () => {
 
       .sign-typedata__security-icon {
         background: rgba(245, 158, 11, 0.12);
-        color: #d97706;
+        color: @warningText;
       }
 
       .sign-typedata__security-title {
-        color: #b45309;
+        color: @warningText;
       }
     }
   }
@@ -435,7 +435,7 @@ const deny = async () => {
     height: 32px;
     border-radius: 8px;
     background: rgba(34, 197, 94, 0.1);
-    color: #16a34a;
+    color: @successText;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -450,7 +450,7 @@ const deny = async () => {
   &__security-title {
     font-size: 13px;
     font-weight: 600;
-    color: #15803d;
+    color: @successText;
     display: block;
     margin-bottom: 2px;
   }
@@ -544,7 +544,7 @@ const deny = async () => {
   &__message-type {
     font-size: 10px;
     font-weight: 500;
-    color: @primary;
+    color: @primaryText;
     background: rgba(117, 89, 209, 0.1);
     padding: 2px 8px;
     border-radius: 4px;
@@ -613,7 +613,7 @@ const deny = async () => {
     }
 
     &.unlimited {
-      color: #dc2626;
+      color: @dangerText;
       font-weight: 700;
     }
   }

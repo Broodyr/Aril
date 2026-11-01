@@ -744,7 +744,7 @@ const toggleData = () => {
     span {
       font-size: 10px;
       font-weight: 700;
-      color: white;
+      color: @black;
       text-transform: uppercase;
       letter-spacing: 0.03em;
     }
@@ -752,7 +752,7 @@ const toggleData = () => {
 
   &__approval-amount {
     font-weight: 600;
-    color: #d97706;
+    color: @warningText;
   }
 
   // Transaction Flow

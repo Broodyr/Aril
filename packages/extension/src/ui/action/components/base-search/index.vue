@@ -92,7 +92,7 @@ defineExpose({ setFocus });
     box-shadow:
       0px 0.25px 1px rgba(0, 0, 0, 0.039),
       0px 0.85px 3px rgba(0, 0, 0, 0.19);
-    border-color: @white;
+    border-color: @primaryBg;
   }
 
   &__icon {

@@ -293,7 +293,7 @@ const deny = async () => {
     height: 32px;
     border-radius: 8px;
     background: rgba(139, 92, 246, 0.1);
-    color: #7c3aed;
+    color: @primaryText;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -308,7 +308,7 @@ const deny = async () => {
   &__security-title {
     font-size: 14px;
     font-weight: 600;
-    color: #6d28d9;
+    color: @primaryText;
     display: block;
     margin-bottom: 2px;
   }
@@ -385,7 +385,7 @@ const deny = async () => {
   }
 
   &__warning-icon {
-    color: #d97706;
+    color: @warningText;
     flex-shrink: 0;
     margin-top: 1px;
   }

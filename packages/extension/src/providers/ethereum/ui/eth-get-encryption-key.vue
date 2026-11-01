@@ -293,7 +293,7 @@ const deny = async () => {
     height: 32px;
     border-radius: 8px;
     background: rgba(59, 130, 246, 0.1);
-    color: #2563eb;
+    color: @infoText;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -308,7 +308,7 @@ const deny = async () => {
   &__security-title {
     font-size: 14px;
     font-weight: 600;
-    color: #1d4ed8;
+    color: @infoText;
     display: block;
     margin-bottom: 2px;
   }

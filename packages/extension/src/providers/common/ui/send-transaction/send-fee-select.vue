@@ -163,11 +163,11 @@ defineProps({
       font-weight: 500;
       font-size: 12px;
       line-height: 16px;
-      color: #16a34a;
+      color: @successText;
     }
 
     svg {
-      color: #16a34a;
+      color: @successText;
     }
   }
 }

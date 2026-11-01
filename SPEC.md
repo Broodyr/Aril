@@ -89,12 +89,29 @@ What exists:
 - Theme setting: "Theme: System / Dark / Light" in the sidebar's ⋯ menu (`ui/action/store/theme-store.ts`), stored in `localStorage['enkrypt_theme']` (absent = system). `public/theme-boot.js` applies it before first paint on every page (inline scripts are blocked by the extension CSP).
 - Colour sweep: upstream's v2.16–2.19 restyle (send flow, activity, assets, unlock, dApp popups) mapped to tokens; black-alpha borders and fills across the app mapped to `@black0xx`.
 
-Visual pass (2026-10-29, Firefox, both themes): onboarding (privacy, welcome, restore, phrase, password, backups, ready), lock screen, main assets view, sidebar, ⋯ menu, ETH and BTC send (invalid address, fee picker), activity, account switcher, add account, deposit/QR, settings and General, testnets list. All fine after fixing the switch track and selected-row tint. Not yet seen: dApp popups (connect, sign, verify transaction), swap, NFTs, Polkadot/Solana-specific screens, hardware wallet pages.
+Visual pass (2026-10-29, Firefox, both themes): onboarding (privacy, welcome, restore, phrase, password, backups, ready), lock screen, main assets view, sidebar, ⋯ menu, ETH and BTC send (invalid address, fee picker), activity, account switcher, add account, deposit/QR, settings and General, testnets list. All fine after fixing the switch track and selected-row tint.
+
+Second pass (2026-11-01, Firefox, both themes, every request declined; text in the fixed popups measured for contrast):
+- dApp popups seen: Ethereum connect (with account picker), personal sign, typed data (Permit), verify transaction (send and token approval, with transaction data and fee picker), encryption key, decrypt, watch asset; Solana connect, sign, verify; Polkadot connect, sign, verify (with call data), update metadata; Bitcoin connect.
+- Polkadot and Solana assets, send, activity and deposit; Polkadot DApps; Ethereum "Add a token".
+- Fixed:
+  - Typed-data field names were `#073642` on a dark card (1.2:1, nearly invisible). The JSON tree now uses theme tokens.
+  - New tokens `@primaryText`, `@infoText`, `@successText`, `@warningText`, `@dangerText` for accent text on tinted cards: dark shades in light, light shades in dark. Used for popup titles and method badges, "Unlimited", "any amount", the fee time, and the watch-asset and add-network warnings.
+  - The Approval badge text was white on amber (2.2:1); it's now black.
+  - The "Address copied" toast was white on grey in dark (2.6:1); it now uses `@primaryBg`.
+  - The search box had a white border on focus in dark.
+- `@white` triage: no reachable surface still uses it wrongly. The rest is text on accent buttons or banners, the switch knob, token-icon backings and the network tag badge. The uses in swap, Massa and the backup-detected step weren't changed, as those screens are unreachable.
+
+Not seen:
+- Bitcoin sign and verify popups: they refuse unless the site is already connected, and connecting would mean approving.
+- Add-network popup: both test RPCs were refused with "RPC not responding". It got the warning colour fix without being looked at.
+- Polkadot and Solana in-wallet verify and activity rows: the test wallet has no funds on either. Solana's dApp verify was only seen in its "failed simulation" state.
+- Swap, NFT, hardware wallet, Massa and Kadena screens: unreachable since WP1.
 
 Remaining:
-1. Look at the screens not yet seen (above).
-2. Split `@white` by usage: `@white` stays white in dark mode, which is right for text on accent buttons, token-icon backings, QR codes and the "Updated!" badge, but wrong for any surface still using it.
-3. Remaining literals: 175 hex values in `.vue` files (many are brand colours or SVG fills) and ~250 `rgba(0, 0, 0, …)` (mostly shadows, which are fine).
+1. `@primary` text on dark cards is about 3:1 (the "SOL" unit on the balance card, "Send token", tab labels). Fine for large text; a wider switch to `@primaryText` could go with the accent colour work.
+2. `@orange` warning in `custom-evm-token.vue` is 2.5:1 in light (popups are fixed, this one isn't).
+3. Remaining literals: about 175 hex values in `.vue` files (many are brand colours or SVG fills) and ~250 `rgba(0, 0, 0, …)` (mostly shadows, which are fine).
 4. SVG icons: replace literal fills with `currentColor` where they're monochrome.
 5. Optional: an accent colour from your gradient branding.
 

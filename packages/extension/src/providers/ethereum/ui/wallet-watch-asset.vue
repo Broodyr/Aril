@@ -382,7 +382,7 @@ const addToken = async () => {
     font-size: 14px;
     line-height: 20px;
     letter-spacing: 0.25px;
-    color: @orange;
+    color: @warningText;
     margin: 0;
   }
 }

@@ -59,7 +59,7 @@ setTimeout(() => {
     font-size: 14px;
     line-height: 20px;
     letter-spacing: 0.25px;
-    color: @white;
+    color: @primaryBg;
 
     &.visible {
       opacity: 1;

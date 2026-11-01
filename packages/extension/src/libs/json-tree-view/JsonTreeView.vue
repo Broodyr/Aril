@@ -125,15 +125,15 @@ const parsed = computed((): ItemData => {
 
 <style lang="less" scoped>
 .root-item {
-  --jtv-key-color: #0977e6;
-  --jtv-valueKey-color: #073642;
-  --jtv-string-color: #268bd2;
-  --jtv-number-color: #2aa198;
-  --jtv-boolean-color: #cb4b16;
-  --jtv-null-color: #6c71c4;
+  --jtv-key-color: var(--enkrypt-infoText);
+  --jtv-valueKey-color: var(--enkrypt-primaryLabel);
+  --jtv-string-color: var(--enkrypt-infoText);
+  --jtv-number-color: var(--enkrypt-successText);
+  --jtv-boolean-color: var(--enkrypt-warningText);
+  --jtv-null-color: var(--enkrypt-primaryText);
   --jtv-arrow-size: 6px;
-  --jtv-arrow-color: #444;
-  --jtv-hover-color: rgba(0, 0, 0, 0.1);
+  --jtv-arrow-color: var(--enkrypt-secondaryLabel);
+  --jtv-hover-color: var(--enkrypt-black01);
   margin-left: 0;
   width: 100%;
   height: auto;
