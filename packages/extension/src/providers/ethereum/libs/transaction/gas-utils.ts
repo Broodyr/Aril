@@ -66,39 +66,61 @@ const getGasBasedOnType = (
 const getMinPriorityFee = (): BNType => {
   return toBN(toWei('1', 'gwei'));
 };
-const getPriorityFeeAvg = (arr: BNType[]): BNType => {
-  const sum = arr.reduce((a, v) => a.add(v));
-  const fee = sum.divn(arr.length);
-  if (fee.eqn(0)) return getMinPriorityFee();
-  return fee;
+/**
+ * Fork: the tip where recent blocks show none. Upstream used a flat 1 gwei:
+ * 1000x the going rate on quiet OP-stack chains (Mode, Fraxtal), which really
+ * charge it, and 20x the base fee on Arbitrum and zkSync, which don't but show
+ * it. Now the node's own suggestion, with room for the base fee to jump
+ * (Arbitrum's more than doubles within seconds), and never over the old 1 gwei
+ * unless the node asks for more.
+ */
+const getNoRewardTip = (gasPrice: string, nextBaseFee: string): BNType => {
+  const suggested = toBN(gasPrice).sub(toBN(nextBaseFee));
+  const fourBaseFees = toBN(nextBaseFee).muln(4);
+  const headroom = fourBaseFees.lt(getMinPriorityFee())
+    ? fourBaseFees
+    : getMinPriorityFee();
+  return suggested.gt(headroom) ? suggested : headroom;
+};
+
+const getPriorityFeeAvg = (
+  gasFeeHistory: FormattedFeeHistory,
+  percentile: number,
+): BNType => {
+  // Fork: where the low percentiles pay nothing, take the lowest that pays; a
+  // fallback here made Economy dearer than Recommended (seen on Mode).
+  for (let i = percentile; i < GAS_PERCENTILES.length; i++) {
+    const tips = gasFeeHistory.blocks.map(b => b.priorityFeePerGas[i]);
+    const fee = tips.reduce((a, v) => a.add(v)).divn(tips.length);
+    if (!fee.eqn(0)) return fee;
+  }
+  return gasFeeHistory.noRewardTip ?? getMinPriorityFee();
+};
+
+const PERCENTILE_OF_TYPE: Partial<Record<GasPriceTypes, number>> = {
+  [GasPriceTypes.ECONOMY]: 0,
+  [GasPriceTypes.REGULAR]: 1,
+  [GasPriceTypes.FAST]: 2,
+  [GasPriceTypes.FASTEST]: 3,
 };
 
 const getPriorityFeeBasedOnType = (
   gasFeeHistory: FormattedFeeHistory,
   gasPriceType: GasPriceTypes,
 ): BNType => {
-  if (gasFeeHistory.blocks.length === 0) return getMinPriorityFee();
-  switch (gasPriceType) {
-    case GasPriceTypes.ECONOMY:
-      return getPriorityFeeAvg(
-        gasFeeHistory.blocks.map(b => b.priorityFeePerGas[0]),
-      );
-    case GasPriceTypes.REGULAR:
-      return getPriorityFeeAvg(
-        gasFeeHistory.blocks.map(b => b.priorityFeePerGas[1]),
-      );
-    case GasPriceTypes.FAST:
-      return getPriorityFeeAvg(
-        gasFeeHistory.blocks.map(b => b.priorityFeePerGas[2]),
-      );
-    case GasPriceTypes.FASTEST:
-      return getPriorityFeeAvg(
-        gasFeeHistory.blocks.map(b => b.priorityFeePerGas[3]),
-      );
-    default:
-      return getMinPriorityFee();
-  }
+  const fallback = gasFeeHistory.noRewardTip ?? getMinPriorityFee();
+  const percentile = PERCENTILE_OF_TYPE[gasPriceType];
+  if (gasFeeHistory.blocks.length === 0 || percentile === undefined)
+    return fallback;
+  return getPriorityFeeAvg(gasFeeHistory, percentile);
 };
+
+/** Whether a tier would fall back to the no-reward tip. */
+const needsNoRewardTip = (gasFeeHistory: FormattedFeeHistory): boolean =>
+  gasFeeHistory.blocks.length === 0 ||
+  gasFeeHistory.blocks.every(b =>
+    b.priorityFeePerGas[GAS_PERCENTILES.length - 1].eqn(0),
+  );
 
 const formatFeeHistory = (
   feeHistory: FeeHistoryResult,
@@ -251,6 +273,8 @@ const safeGasForStaking = async (chainID: string, estimatedGas: number) => {
 export {
   getBaseFeeBasedOnType,
   getPriorityFeeBasedOnType,
+  getNoRewardTip,
+  needsNoRewardTip,
   safeGasForStaking,
   collectiveGasConfig,
   getGasBasedOnType,

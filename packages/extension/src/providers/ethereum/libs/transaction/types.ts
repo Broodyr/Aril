@@ -17,6 +17,8 @@ export interface FormattedFeeHistory {
   blocks: FormattedBlockFees[];
   highestBaseFee: BN;
   pendingBlock: FormattedBlockFees;
+  // Fork: the tip to use where recent blocks show none; see getNoRewardTip.
+  noRewardTip?: BN;
 }
 
 export interface EthereumTransaction {

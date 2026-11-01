@@ -24,6 +24,7 @@ import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
 
 const API_ENPOINT = 'https://tokenbalance.mewapi.io/';
 const API_ENPOINT2 = 'https://partners.mewapi.io/balances/';
+const CELO_NATIVE_TOKEN_CONTRACT = '0x471ece3750da237f93b8e339c536989b8978a438';
 
 const supportedNetworks: Record<SupportedNetworkNames, SupportedNetwork> = {
   [NetworkNames.Binance]: {
@@ -223,7 +224,13 @@ const getTokens = (
             balance: '0x0',
           });
         }
-        return json.result as TokenBalance[];
+        // Fork: on Celo this "token" is the native coin, so its balance counted
+        // twice, and a Max on it reverted: the fee comes out of the same coins.
+        return (json.result as TokenBalance[]).filter(
+          token =>
+            chain !== NetworkNames.Celo ||
+            token.contract.toLowerCase() !== CELO_NATIVE_TOKEN_CONTRACT,
+        );
       }
     });
 };

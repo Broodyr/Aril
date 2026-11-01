@@ -15,7 +15,7 @@ const ethOptions: EvmNetworkOptions = {
   isTestNetwork: false,
   currencyName: 'ETH',
   currencyNameLong: 'Ethereum',
-  node: 'wss://blast-rpc.publicnode.com',
+  node: 'https://rpc.blast.io',
   icon,
   coingeckoID: 'ethereum',
   coingeckoPlatform: CoingeckoPlatform.Blast,

@@ -17,12 +17,20 @@ import {
   safeGasForStaking,
   collectiveGasConfig,
   getPriorityFeeBasedOnType,
+  getNoRewardTip,
+  needsNoRewardTip,
 } from './gas-utils';
 import rsk from '../../networks/rsk';
 import rskTestnet from '../../networks/rsk-testnet';
+import scroll from '../../networks/scroll';
 import { Hardfork, Common } from '@ethereumjs/common';
 import { FeeMarketEIP1559Transaction, LegacyTransaction } from '@ethereumjs/tx';
-import { OPTIMISM_PRICE_ORACLE, OPTIMISM_PRICE_ORACLE_ABI } from './op-data';
+import {
+  OPTIMISM_PRICE_ORACLE,
+  OPTIMISM_PRICE_ORACLE_ABI,
+  SCROLL_PRICE_ORACLE,
+  SCROLL_SIGNATURE_FILLER,
+} from './op-data';
 import { bufferToHex } from '@enkryptcom/utils';
 
 /** Represents an EVM transaction */
@@ -45,20 +53,43 @@ class Transaction {
   async getOPfees(
     fTx: LegacyTransaction | FeeMarketEIP1559Transaction,
   ): Promise<BNType> {
+    // Fork: Scroll charges an L1 fee too, about 100x the L2 fee of a plain
+    // send, from its own oracle; upstream showed none, and Max then failed.
+    // That oracle counts the bytes of the signed tx, so add a signature's
+    // (the OP oracle adds its own allowance).
+    const isScroll = this.tx.chainId === scroll.chainID;
+    const oracle = isScroll ? SCROLL_PRICE_ORACLE : OPTIMISM_PRICE_ORACLE;
     const OPContract = new this.web3.Contract(
       OPTIMISM_PRICE_ORACLE_ABI as any,
-      OPTIMISM_PRICE_ORACLE,
+      oracle,
     );
-    // Fork: only a chain without the OP-stack oracle has no L1 fee. On an
-    // OP-stack chain (Base) a failed call used to count as 0, which showed
-    // too low a fee and made Max fail; now it fails the estimate.
-    const code = await this.web3.getCode(OPTIMISM_PRICE_ORACLE);
+    // Fork: only a chain without the oracle has no L1 fee. On an OP-stack
+    // chain (Base) a failed call used to count as 0, which showed too low a
+    // fee and made Max fail; now it fails the estimate.
+    const code = await this.web3.getCode(oracle);
     if (!code || code === '0x') return toBN(0);
-    const serializedTx = fTx.serialize();
+    const serializedTx = bufferToHex(fTx.serialize());
     return OPContract.methods
-      .getL1Fee(bufferToHex(serializedTx))
+      .getL1Fee(
+        isScroll ? serializedTx + SCROLL_SIGNATURE_FILLER : serializedTx,
+      )
       .call()
       .then((val: string) => toBN(val));
+  }
+  /**
+   * Fork: the gas price part of a total that includes the L1 fee. Where L1 is
+   * most of the fee (Scroll, opBNB), a small rise since the total was shown
+   * used to leave little or even less than nothing for gas; never go below
+   * the going price.
+   */
+  private l2PriceFromTotal(
+    total: BNType,
+    opFee: BNType,
+    gasLimit: string,
+    goingPrice: BNType,
+  ): BNType {
+    const price = total.sub(opFee).div(toBN(gasLimit));
+    return price.lt(goingPrice) ? goingPrice : price;
   }
   private getFeeMarketGasInfo = (
     baseFeePerGas: string,
@@ -147,12 +178,32 @@ class Transaction {
       const common = Common.custom({
         chainId: BigInt(this.tx.chainId),
       });
-      const finalizedTransaction = LegacyTransaction.fromTxData(
+      let finalizedTransaction = LegacyTransaction.fromTxData(
         legacyTx as FinalizedLegacyEthereumTransaction,
         {
           common,
         },
       );
+      if (options.totalGasPrice) {
+        // Fork: opBNB's base fee is 0, so it comes through here, with an L1 fee.
+        const opFee = await this.getOPfees(finalizedTransaction);
+        if (opFee.gtn(0)) {
+          legacyTx.gasPrice = numberToHex(
+            this.l2PriceFromTotal(
+              options.totalGasPrice,
+              opFee,
+              gasLimit,
+              getGasBasedOnType(gasPrice, options.gasPriceType),
+            ),
+          ) as `0x${string}`;
+          finalizedTransaction = LegacyTransaction.fromTxData(
+            legacyTx as FinalizedLegacyEthereumTransaction,
+            {
+              common,
+            },
+          );
+        }
+      }
       return {
         transaction: legacyTx,
         gasPrice: gasPrice,
@@ -166,6 +217,12 @@ class Transaction {
       const baseFeePerGas =
         feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 1];
       const formattedFeeHistory = formatFeeHistory(feeHistory);
+      if (needsNoRewardTip(formattedFeeHistory)) {
+        formattedFeeHistory.noRewardTip = await this.web3
+          .getGasPrice()
+          .then(gasPrice => getNoRewardTip(gasPrice, baseFeePerGas!))
+          .catch(() => undefined);
+      }
       const feeMarket = this.getFeeMarketGasInfo(
         baseFeePerGas!,
         formattedFeeHistory,
@@ -213,8 +270,12 @@ class Transaction {
       if (options.totalGasPrice) {
         const opFee = await this.getOPfees(finalizedTransaction);
         if (opFee.gtn(0)) {
-          const gasFeeWithoutOPFee = options.totalGasPrice.sub(opFee);
-          maxFeePerGas = gasFeeWithoutOPFee.div(toBN(gasLimit));
+          maxFeePerGas = this.l2PriceFromTotal(
+            options.totalGasPrice,
+            opFee,
+            gasLimit,
+            feeMarket.maxFeePerGas,
+          );
           feeMarketTx.maxFeePerGas = numberToHex(maxFeePerGas) as `0x${string}`;
           feeMarketTx.maxPriorityFeePerGas = numberToHex(
             maxPriorityFeePerGas.gt(maxFeePerGas)
@@ -270,24 +331,28 @@ class Transaction {
       gasPriceType: GasPriceTypes.ECONOMY,
     });
     if (gasPrice) {
+      // Fork: a legacy chain can have an L1 fee too (opBNB).
+      const opFee = await this.getOPfees(finalizedTransaction);
       return {
         [GasPriceTypes.ECONOMY]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.ECONOMY).mul(
-            toBN(gasLimit),
-          ),
+          getGasBasedOnType(gasPrice, GasPriceTypes.ECONOMY)
+            .mul(toBN(gasLimit))
+            .add(opFee),
         ),
         [GasPriceTypes.REGULAR]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.REGULAR).mul(
-            toBN(gasLimit),
-          ),
+          getGasBasedOnType(gasPrice, GasPriceTypes.REGULAR)
+            .mul(toBN(gasLimit))
+            .add(opFee),
         ),
         [GasPriceTypes.FAST]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.FAST).mul(toBN(gasLimit)),
+          getGasBasedOnType(gasPrice, GasPriceTypes.FAST)
+            .mul(toBN(gasLimit))
+            .add(opFee),
         ),
         [GasPriceTypes.FASTEST]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.FASTEST).mul(
-            toBN(gasLimit),
-          ),
+          getGasBasedOnType(gasPrice, GasPriceTypes.FASTEST)
+            .mul(toBN(gasLimit))
+            .add(opFee),
         ),
       };
     } else {
