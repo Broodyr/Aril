@@ -6,7 +6,8 @@
       <p>Amount</p>
       <h4>
         {{ fromBase(token.amount, token.decimals) }}
-        <span>{{ token.symbol.toUpperCase() }}</span>
+        <!-- Fork: real casing (stETH) -->
+        <span>{{ token.symbol }}</span>
       </h4>
       <h6>{{ $filters.parseCurrency(token.valueUSD) }}</h6>
     </div>

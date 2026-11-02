@@ -282,7 +282,7 @@ const toggleDetail = () => {
   }
 
   &__symbol {
-    text-transform: uppercase;
+    // Fork: symbols come in their real casing (stETH), so no upper-casing.
     font-weight: 500;
     color: @tertiaryLabel;
     font-size: 12px;

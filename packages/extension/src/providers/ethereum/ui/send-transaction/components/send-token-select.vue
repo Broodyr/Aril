@@ -123,7 +123,7 @@ const balance = computed(() =>
       gap: 4px;
 
       span {
-        font-variant: small-caps;
+        // Fork: small caps hid the real casing (stETH).
         font-weight: 500;
         color: @tertiaryLabel;
       }

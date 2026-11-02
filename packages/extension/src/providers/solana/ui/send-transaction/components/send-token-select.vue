@@ -123,7 +123,8 @@ const balance = computed(() =>
       gap: 4px;
 
       span {
-        font-variant: small-caps;
+        // Fork: small caps hid the real casing (stETH); this rule also reaches
+        // the other providers' send screens, the same class is unscoped in each.
         font-weight: 500;
         color: @tertiaryLabel;
       }

@@ -21,6 +21,7 @@ import getBlockscoutBalances from './blockscout';
 import getTomoBalances from './tomochain';
 import getSolBalances from './solanachain';
 import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
+import { getTokenSymbols, withRealCasing } from '@/libs/token-symbols-state';
 
 const API_ENPOINT = 'https://tokenbalance.mewapi.io/';
 const API_ENPOINT2 = 'https://partners.mewapi.io/balances/';
@@ -296,6 +297,36 @@ export default (
       symbol: network.currencyName,
     };
 
+    // Fork: CoinGecko's symbols are all lower-case; take the casing from each
+    // contract's own symbol() (stETH, cbBTC). A failed lookup never fails the
+    // balances, the symbol is just upper-cased as before.
+    const onChainSymbols =
+      networkName !== NetworkNames.Solana && network.api
+        ? await network
+            .api()
+            .then(api =>
+              getTokenSymbols(
+                network.name,
+                Object.keys(marketInfo).filter(
+                  a =>
+                    a !== NATIVE_TOKEN_ADDRESS && marketInfo[a] && tokenInfo[a],
+                ),
+                contract =>
+                  (api as API)
+                    .getTokenInfo(contract)
+                    .then(t => (t.symbol === 'UNKNWN' ? undefined : t.symbol)),
+              ),
+            )
+            .catch(() => ({}) as Record<string, string>)
+        : {};
+    const displaySymbol = (address: string, market: CoinGeckoTokenMarket) => {
+      if (address === NATIVE_TOKEN_ADDRESS) return network.currencyName;
+      return withRealCasing(
+        market.symbol,
+        onChainSymbols[address.toLowerCase()],
+      );
+    };
+
     const unknownTokens: string[] = [];
     let nativeAsset: AssetsType | null = null;
     for (const [address, market] of Object.entries(marketInfo)) {
@@ -313,7 +344,7 @@ export default (
           balanceUSDf: usdBalance.toString(),
           icon: market.image,
           name: market.name,
-          symbol: market.symbol,
+          symbol: displaySymbol(address, market), // Fork: real casing
           value: currentPrice.toString(),
           valuef: currentPrice.toString(),
           contract: address,

@@ -237,7 +237,7 @@ const model = defineModel<boolean>();
     font-size: 13px;
     font-weight: 500;
     color: @secondaryLabel;
-    text-transform: uppercase;
+    // Fork: symbols come in their real casing (stETH), so no upper-casing.
     letter-spacing: 0.03em;
   }
 
@@ -350,7 +350,7 @@ const model = defineModel<boolean>();
     font-size: 16px;
     font-weight: 600;
     color: @secondaryLabel;
-    text-transform: uppercase;
+    // Fork: symbols come in their real casing (stETH), so no upper-casing.
   }
 
   &__balance-usd {

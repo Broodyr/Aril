@@ -592,7 +592,7 @@ const sendButtonTitle = computed(() => {
       'Send ' +
       formatFloatingPointValue(sendAmount.value).value +
       ' ' +
-      selectedAsset.value?.symbol!.toUpperCase();
+      selectedAsset.value?.symbol; // Fork: real casing (stETH)
   if (!isSendToken.value) {
     title = 'Send NFT';
   }

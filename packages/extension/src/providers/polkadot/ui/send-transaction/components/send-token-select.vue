@@ -98,7 +98,8 @@ const balance = computed(() =>
       width: 290px;
 
       span {
-        font-variant: small-caps;
+        // Fork: small caps hid the real casing (stETH); this rule also reaches
+        // the other providers' send screens, the same class is unscoped in each.
       }
     }
   }

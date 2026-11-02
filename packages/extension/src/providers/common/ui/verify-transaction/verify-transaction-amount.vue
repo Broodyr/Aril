@@ -62,7 +62,7 @@ defineProps({
       word-break: break-all;
 
       span {
-        font-variant: small-caps;
+        // Fork: small caps hid the real casing (stETH).
         font-weight: 500;
         color: @secondaryLabel;
       }

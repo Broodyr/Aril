@@ -125,7 +125,7 @@ const select = () => {
           flex-direction: row;
 
           span {
-            font-variant: small-caps;
+            // Fork: small caps hid the real casing (stETH).
             margin-left: 4px;
           }
         }
