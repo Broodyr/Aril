@@ -19,7 +19,8 @@
         }}</span>
       </div>
       <p class="portfolio-row__amount">
-        {{ row.asset.balancef }} {{ row.asset.symbol }}
+        {{ row.asset.balancef }}
+        <span class="portfolio-row__unit">{{ row.asset.symbol }}</span>
       </p>
     </div>
     <div class="portfolio-row__value">
@@ -121,6 +122,9 @@ const hasPrice = computed(() => new BigNumber(props.row.asset.value).gt(0));
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    // MEW's token API gives lowercase symbols (eth, usdc); the asset views
+    // upper-case them the same way.
+    text-transform: uppercase;
   }
 
   &__account {
@@ -141,6 +145,10 @@ const hasPrice = computed(() => new BigNumber(props.row.asset.value).gt(0));
     line-height: 18px;
     color: @secondaryLabel;
     overflow-wrap: anywhere;
+  }
+
+  &__unit {
+    text-transform: uppercase;
   }
 
   &__value {
