@@ -8,7 +8,6 @@ import {
   HaskoinUnspentType,
   WalletCoin,
 } from '../types';
-import { toBN } from 'web3-utils';
 import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
 import { getHeldCoins } from './coin-holds';
 import { filterOutOrdinals } from './filter-ordinals';
@@ -61,7 +60,9 @@ export const inParallel = async <T, R>(
 };
 
 /** One list of transactions, each once, pending first and then newest first. */
-export const mergeTransactions = (lists: HaskoinTxType[][]): HaskoinTxType[] => {
+export const mergeTransactions = (
+  lists: HaskoinTxType[][],
+): HaskoinTxType[] => {
   const byId = new Map<string, HaskoinTxType>();
   lists.flat().forEach(tx => byId.set(tx.txid, tx));
   return [...byId.values()].sort((a, b) => {
@@ -137,20 +138,17 @@ class API implements ProviderAPIInterface {
   }
   async getBalance(pubkey: string): Promise<string> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
-    // Fork: a failed scan rejects, so the assets view shows its error instead
-    // of a balance of 0.
+    // Fork: a failed lookup rejects, so the assets view and the portfolio
+    // show an error instead of a balance of 0. A single address goes through
+    // getAddressStats, which on mainnet also falls back to Blockstream.
     if (hdAccount)
       return this.getHDScan(hdAccount).then(scan =>
         scan.addresses.reduce((sum, a) => sum + a.balance, 0).toString(),
       );
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
-    return fetch(`${this.node}address/${address}/balance`)
-      .then(res => res.json())
-      .then((balance: HaskoinBalanceType) => {
-        if ((balance as any).error) return '0';
-        return toBN(balance.confirmed).addn(balance.unconfirmed).toString();
-      })
-      .catch(() => '0');
+    return this.getAddressStats([address]).then(([stats]) =>
+      stats.balance.toString(),
+    );
   }
   // Fork: only an answer with a txid counts as sent. Upstream took anything
   // without an error field as success, including MEW's 200 "Service
@@ -310,8 +308,7 @@ class API implements ProviderAPIInterface {
       ? addresses.map(a => [a])
       : Array.from(
           { length: Math.ceil(addresses.length / TX_BATCH_SIZE) },
-          (_, i) =>
-            addresses.slice(i * TX_BATCH_SIZE, (i + 1) * TX_BATCH_SIZE),
+          (_, i) => addresses.slice(i * TX_BATCH_SIZE, (i + 1) * TX_BATCH_SIZE),
         );
     const lists = await inParallel(groups, async group => {
       const url = noBatch
@@ -339,9 +336,7 @@ class API implements ProviderAPIInterface {
     return [];
   }
 
-  async getAddressUTXOs(
-    address: string,
-  ): Promise<HaskoinUnspentType[]> {
+  async getAddressUTXOs(address: string): Promise<HaskoinUnspentType[]> {
     const res = await fetch(`${this.node}address/${address}/unspent`);
     if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
     const utxos = await res.json();

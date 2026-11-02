@@ -83,8 +83,7 @@ const waitForSlot = async (node: string, spacingMs: number) => {
   const now = Date.now();
   const slot = Math.max(now, nextSlots.get(node) ?? 0);
   nextSlots.set(node, slot + spacingMs);
-  if (slot > now)
-    await new Promise(resolve => setTimeout(resolve, slot - now));
+  if (slot > now) await new Promise(resolve => setTimeout(resolve, slot - now));
 };
 
 const fetchPaced = async (
@@ -203,9 +202,10 @@ class EsploraAPI extends HaskoinAPI {
     if (await getHDAccount(pubkey, this.networkInfo))
       return super.getBalance(pubkey);
     const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
-    return this.getAddressStats([address])
-      .then(([stats]) => stats.balance.toString())
-      .catch(() => '0');
+    // Fork: a failed lookup rejects rather than reading as a balance of 0.
+    return this.getAddressStats([address]).then(([stats]) =>
+      stats.balance.toString(),
+    );
   }
 
   async broadcastTx(rawtx: string): Promise<boolean> {

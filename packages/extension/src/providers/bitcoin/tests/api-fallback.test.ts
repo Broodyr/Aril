@@ -67,6 +67,20 @@ describe('Mainnet BTC API with a fallback node', () => {
     );
   });
 
+  it('gives a single address its balance, through the fallback too', async () => {
+    fakeNodes([HASKOIN_BALANCE], {});
+    expect(await api().getBalance(ADDRESS)).toBe('700');
+    fakeNodes(OUTAGE, { [`address/${ADDRESS}`]: ESPLORA_STATS });
+    expect(await api().getBalance(ADDRESS)).toBe('900');
+  });
+
+  it('rejects a single-address balance when both nodes fail, never 0', async () => {
+    fakeNodes(OUTAGE, {});
+    await expect(api().getBalance(ADDRESS)).rejects.toThrow(
+      'Balance lookup failed',
+    );
+  });
+
   it('gets coins from the fallback', async () => {
     fakeNodes(OUTAGE, {
       [`address/${ADDRESS}/utxo`]: [

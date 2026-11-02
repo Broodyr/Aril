@@ -60,6 +60,17 @@ describe('Esplora API', () => {
     ]);
   });
 
+  it('gives a single address its balance, and rejects when it cannot', async () => {
+    fakeNode({
+      [`address/${ADDRESS}`]: { chain_stats: SPENT, mempool_stats: PENDING },
+    });
+    expect(await api().getBalance(ADDRESS)).toBe('3600');
+    fakeNode({});
+    await expect(api().getBalance(ADDRESS)).rejects.toThrow(
+      'Balance lookup failed',
+    );
+  });
+
   it('waits and retries when rate limited', async () => {
     let calls = 0;
     vi.stubGlobal('fetch', async () => {
