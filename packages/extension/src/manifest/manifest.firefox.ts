@@ -21,8 +21,11 @@ const firefoxManifest = {
   web_accessible_resources: [],
   browser_specific_settings: {
     gecko: {
-      id: '{21a9e8ea-7aa4-4aae-923c-ec8211f2779c}',
-      strict_min_version: '112.0',
+      id: 'enkrypt-minified@broodyr',
+      strict_min_version: '128.0',
+      data_collection_permissions: {
+        required: ['financialAndPaymentInfo'],
+      },
     },
   },
   content_security_policy: {
