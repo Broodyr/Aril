@@ -18,7 +18,7 @@ import AlertIcon from '@action/icons/send/alert-icon.vue';
 // const props = defineProps<null>();
 </script>
 
-<style lang="less">
+<style lang="less" scoped>
 @import '@action/styles/theme.less';
 @import '../styles/verify-transaction.less';
 </style>

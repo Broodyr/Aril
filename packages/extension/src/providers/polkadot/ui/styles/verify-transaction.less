@@ -302,6 +302,8 @@
       line-height: 16px;
       letter-spacing: 0.5px;
       color: @secondaryLabel;
+      // Fork: long call args need this; it used to leak in from Solana's styles.
+      word-break: break-all;
 
       p {
         font-family: 'SF Mono', 'Segoe UI Mono', 'Menlo', 'Consolas';

@@ -70,7 +70,7 @@ onBeforeMount(async () => {
 });
 </script>
 
-<style lang="less">
+<style lang="less" scoped>
 @import '@action/styles/theme.less';
 @import '../styles/verify-transaction.less';
 </style>

@@ -38,7 +38,7 @@ defineProps({
 });
 </script>
 
-<style lang="less">
+<style lang="less" scoped>
 @import '@action/styles/theme.less';
 @import '@/providers/ethereum/ui/styles/common-popup.less';
 @import '../styles/verify-transaction.less';
