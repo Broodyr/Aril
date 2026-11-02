@@ -1,5 +1,4 @@
 import BrowserStorage from '../common/browser-storage';
-import { POPULAR_NAMES } from '../utils/networks';
 import { InternalStorageNamespace } from '@/types/provider';
 import { IState, StorageKeys, NetworkStorageElement } from './types';
 
@@ -10,12 +9,11 @@ class NetworksState {
     this.storage = new BrowserStorage(InternalStorageNamespace.networksState);
   }
 
+  // Fork: a new wallet starts with nothing pinned; you pin what you use.
+  // Upstream pinned POPULAR_NAMES (Bitcoin, Ethereum, Solana and six more).
   private async setInitialActiveNetworks(): Promise<void> {
-    const networks: NetworkStorageElement[] = POPULAR_NAMES.map(name => ({
-      name,
-    }));
     await this.setState({
-      networks,
+      networks: [],
       newNetworksVersion: '',
       enabledTestNetworks: [],
       newUsedFeatures: { networks: [], swap: [] },
@@ -91,7 +89,7 @@ class NetworksState {
       return validNetworks.map(({ name }) => name);
     } else {
       await this.setInitialActiveNetworks();
-      return POPULAR_NAMES;
+      return [];
     }
   }
 
