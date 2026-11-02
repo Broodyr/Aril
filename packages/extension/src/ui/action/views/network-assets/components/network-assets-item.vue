@@ -82,8 +82,6 @@ import { TooltipComponent, GridComponent } from 'echarts/components';
 import { TokensState } from '@/libs/tokens-state';
 import VChart from 'vue-echarts';
 
-const isDetail = ref(false);
-
 const props = defineProps({
   token: {
     type: Object as PropType<AssetsType>,
@@ -93,7 +91,14 @@ const props = defineProps({
     type: Object as PropType<BaseNetwork>,
     default: () => ({}),
   },
+  // Fork (WP7): open the detail on mount (from a portfolio row).
+  openDetail: {
+    type: Boolean,
+    default: false,
+  },
 });
+
+const isDetail = ref(props.openDetail);
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
 
 const option = ref({

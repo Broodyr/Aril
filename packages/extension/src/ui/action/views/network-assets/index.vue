@@ -33,6 +33,7 @@
             :key="index"
             :token="item"
             :network="network"
+            :open-detail="!!assetToOpen && assetKey(item) === assetToOpen"
             @update:tokens="updateAssets"
             v-bind="$attrs"
           />
@@ -81,7 +82,16 @@ import NetworkAssetsHeader from './components/network-assets-header.vue';
 import NetworkAssetsLoading from './components/network-assets-loading.vue';
 import NetworkAssetsError from './components/network-assets-error.vue';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
-import { computed, onMounted, type PropType, ref, toRef, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onMounted,
+  type PropType,
+  ref,
+  toRef,
+  watch,
+} from 'vue';
+import { assetKey } from '@/libs/portfolio';
 import type { AssetsType } from '@/types/provider';
 import type { AccountsHeaderData } from '../../types/account';
 import accountInfoComposable from '@action/composables/account-info';
@@ -125,6 +135,9 @@ const {
   sparkline,
 } = accountInfoComposable(toRef(props, 'network'), toRef(props, 'accountInfo'));
 const selected: string = route.params.id as string;
+// Fork (WP7): a portfolio row lands here with ?asset=<key>; that token's
+// detail opens with the first load only.
+const assetToOpen = ref((route.query.asset as string) || '');
 
 const updateAssets = () => {
   isFetchError.value = false;
@@ -138,6 +151,7 @@ const updateAssets = () => {
         if (selectedNetworkName.value !== currentNetwork) return;
         assets.value = _assets;
         isLoading.value = false;
+        nextTick(() => (assetToOpen.value = ''));
       })
       .catch(e => {
         console.error(e);

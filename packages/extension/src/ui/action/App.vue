@@ -21,6 +21,8 @@
       <div v-show="!isLoading">
         <app-menu
           :active-network="currentNetwork"
+          :is-portfolio="route.name === 'portfolio'"
+          @show:portfolio="router.push({ name: 'portfolio' })"
           @update:network="setNetwork"
           @show:updates-dialog="setShowUpdatesDialog(true)"
           @show:settings-dialog="settingsShow = true"
@@ -58,6 +60,7 @@
               @update:balances="refreshActiveBalances"
               @toggle:deposit="toggleDepositWindow"
               @open:buy-action="openBuyPage"
+              @open:asset="openPortfolioAsset"
             />
           </transition>
         </router-view>
@@ -245,13 +248,21 @@ const isKeyRingLocked = async (): Promise<boolean> => {
 };
 
 const init = async () => {
+  // Fork (WP7): opening the popup or unlocking lands on the portfolio; an
+  // init from inside a network's views (account added, renamed…) stays there.
+  const open = {
+    portfolio:
+      !route.name ||
+      route.name === 'intro-screen' ||
+      route.name === 'lock-screen',
+  };
   const curNetwork = await domainState.getSelectedNetWork();
   if (curNetwork) {
     const savedNetwork = await getNetworkByName(curNetwork);
-    if (savedNetwork) setNetwork(savedNetwork);
-    else setNetwork(defaultNetwork);
+    if (savedNetwork) setNetwork(savedNetwork, open);
+    else setNetwork(defaultNetwork, open);
   } else {
-    setNetwork(defaultNetwork);
+    setNetwork(defaultNetwork, open);
   }
   await networksStore.setActiveNetworks();
   backupState.backup(true).catch(console.error);
@@ -324,7 +335,12 @@ onMounted(async () => {
  * Update the gradient of the app menu on the active network change
  */
 
-const setNetwork = async (network: BaseNetwork) => {
+// Fork (WP7): `open` picks where to land: the portfolio, or the network's
+// assets with one token's detail open (`asset`, from a portfolio row).
+const setNetwork = async (
+  network: BaseNetwork,
+  open: { portfolio?: boolean; asset?: string } = {},
+) => {
   trackNetwork(NetworkChangeEvents.NetworkChangePopup, {
     provider: network.provider,
     network: network.name,
@@ -354,7 +370,13 @@ const setNetwork = async (network: BaseNetwork) => {
 
   currentNetwork.value = network;
   checkAddress(selectedAccount);
-  router.push({ name: 'assets', params: { id: network.name } });
+  if (open.portfolio) router.push({ name: 'portfolio' });
+  else
+    router.push({
+      name: 'assets',
+      params: { id: network.name },
+      query: open.asset ? { asset: open.asset } : undefined,
+    });
   const tabId = await domainState.getCurrentTabId();
   const curSavedNetwork = await domainState.getSelectedNetWork();
 
@@ -445,6 +467,17 @@ const updateActiveBalances = async (
       console.error(e);
     }
   }
+};
+
+// Fork (WP7): a portfolio row opens its network's assets for the row's
+// account, with that token's detail (and so Send) already open.
+const openPortfolioAsset = async (
+  network: BaseNetwork,
+  address: string,
+  asset: string,
+) => {
+  await domainState.setSelectedAddress(address);
+  await setNetwork(network, { asset });
 };
 
 const refreshActiveBalances = () =>

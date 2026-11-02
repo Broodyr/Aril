@@ -66,6 +66,23 @@
         </div>
       </div>
     </div>
+    <!-- Fork (WP7): the portfolio, above the network list it covers -->
+    <button
+      v-if="isExpanded"
+      :class="['app__menu-portfolio', { active: isPortfolio }]"
+      @click="emit('show:portfolio')"
+    >
+      <portfolio-icon /><span>Portfolio</span>
+    </button>
+    <tooltip v-else text="Portfolio" is-top-right teleport-to-app>
+      <button
+        :class="['app__menu-portfolio', 'collapsed', { active: isPortfolio }]"
+        aria-label="Portfolio"
+        @click="emit('show:portfolio')"
+      >
+        <portfolio-icon />
+      </button>
+    </tooltip>
     <base-search
       ref="searchNetworksComponent"
       v-show="isExpanded"
@@ -124,7 +141,9 @@
               v-bind="$attrs"
               :network="element"
               :is-active="
-                !!activeNetwork && element.name === activeNetwork.name
+                !isPortfolio &&
+                !!activeNetwork &&
+                element.name === activeNetwork.name
               "
               :is-pinned="getIsPinned(element.name)"
               :scroll-position="y"
@@ -219,12 +238,17 @@ import SolanaStakingBanner from './components/solana-staking-banner.vue';
 import BannersState from '@/libs/banners-state';
 import ThemeToggle from '@action/icons/actions/theme-toggle.vue';
 import { useThemeStore } from '@action/store/theme-store';
+import PortfolioIcon from '@action/icons/common/portfolio-icon.vue';
 
 const appMenuRef = ref(null);
 
 const props = defineProps({
   activeNetwork: {
     type: Object as PropType<BaseNetwork>,
+  },
+  isPortfolio: {
+    type: Boolean,
+    default: false,
   },
 });
 
@@ -238,6 +262,7 @@ const emit = defineEmits<{
   (e: 'show:settings-dialog'): void;
   (e: 'action:lock-enkrypt'): void;
   (e: 'show:other-networks-dialog'): void;
+  (e: 'show:portfolio'): void;
 }>();
 
 const newNetworksWithTags = ref<{ networks: string[]; swap: string[] }>({
@@ -624,6 +649,47 @@ const closeSolanaStakingBanner = () => {
     padding-bottom: 4px;
   }
 
+  &-portfolio {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 40px;
+    margin: 3px 0 3px;
+    padding: 0 8px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    font: inherit;
+    font-size: 14px;
+    letter-spacing: 0.25px;
+    color: @primaryLabel;
+    cursor: pointer;
+    transition: background 300ms ease-in-out;
+
+    svg {
+      flex-shrink: 0;
+      color: @primary;
+    }
+
+    &:hover {
+      background: @black007;
+    }
+
+    &.active {
+      font-weight: 500;
+      background: @primaryBg;
+      box-shadow: 0px 1px 3px 0px rgba(0, 0, 0, 0.16);
+    }
+
+    &.collapsed {
+      width: 40px;
+      margin-left: -4px;
+      justify-content: center;
+      padding: 0;
+    }
+  }
+
   &-add {
     display: flex;
     box-sizing: border-box;
@@ -745,12 +811,13 @@ const closeSolanaStakingBanner = () => {
       box-shadow 0.4s ease-in-out;
 
     &__scroll-area {
+      // Fork (WP7): 46px less each, for the Portfolio entry.
       &-expand {
-        height: 448px;
+        height: 402px;
       }
 
       &-collapse {
-        height: 496px;
+        height: 450px;
       }
 
       position: static;

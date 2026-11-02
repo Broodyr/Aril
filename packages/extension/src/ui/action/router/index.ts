@@ -10,6 +10,7 @@ import Swap from '@action/views/swap/index.vue';
 import SwapBestOffer from '@action/views/swap/views/swap-best-offer/index.vue';
 import VerifyTransaction from '@action/views/verify-transaction/index.vue';
 import SendTransaction from '@action/views/send-transaction/index.vue';
+import Portfolio from '@action/views/portfolio/index.vue';
 
 const routes = {
   intro: {
@@ -86,6 +87,14 @@ const routes = {
     path: '/swap-best-offer-hw/:id?',
     component: SwapBestOffer,
     name: 'swap-best-offer-hw',
+  },
+  // Fork (WP7): every pinned network's balances in one list.
+  portfolio: {
+    path: '/portfolio',
+    components: {
+      view: Portfolio,
+    },
+    name: 'portfolio',
   },
   addNetwork: {
     path: '/add-network',

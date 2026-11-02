@@ -47,7 +47,7 @@ Consequences:
 | R13 | Exact amounts | ⚠️ Partial: amounts use BigNumber (no float bugs), but display rounds balances below 1 to **6 dp** and 1–10k to **4 dp** (`libs/utils/number-formatter.ts`). BTC needs 8. | WP3 |
 | R14 | Custom BTC fee rate | ❌ only 4 presets from `bitcoiner.live`; if that API fails, the fallback is **5–25 sat/vB** (an overpay when the network is quiet) | WP4 |
 | R15 | No telemetry | ⚠️ Amplitude analytics with an opt-out screen (`libs/metrics`) | WP1 |
-| R16 | All balances in one list | ❌ verified: the assets view (`ui/action/views/network-assets`) only shows the selected network; the sidebar's "All Networks" is just a network-list filter | WP7 |
+| R16 | All balances in one list | ❌ verified: the assets view (`ui/action/views/network-assets`) only shows the selected network; the sidebar's "All Networks" is just a network-list filter | ✅ WP7: Portfolio view, the landing screen |
 
 ---
 
@@ -305,6 +305,17 @@ A home screen listing every non-zero balance across all pinned networks and all 
 - Performance: run fetches in parallel with a concurrency cap (~4), cache results with a short time-to-live, and show per-network loading and error states so one slow RPC doesn't block the list. Fetch only pinned networks.
 - Make it the default landing view, with the existing per-network view still one tap away.
 - Option for the control: a "Portfolio" tab in the sidebar's network tabs, where the removed "New" tab was (All / Pinned / Portfolio).
+
+**Status (2026-11-02): ✅ built.**
+- Data: `libs/portfolio/index.ts`, free of Vue so it's unit-tested (`index.test.ts`: merge order, zero filter, totals, failed and loading networks, concurrency cap, timeout, cache). Per pinned network, `getAccountsByNetworkName` gives the accounts, then `getAllTokenInfo` per account (it carries balance, fiat and icon, which `getAllTokens` drops). At most 4 lookups in flight, each cut off after 30 s so a hung RPC can't hold a slot. Successful lookups are cached 60 s for the popup's lifetime; the refresh button bypasses the cache.
+- Merge: network (pinned order, so nothing jumps while loading) → token (largest fiat first; contract match ignores case, native coins and Substrate assets match by symbol) → account. The account name shows when the network has more than one. A loaded network with nothing to show is left out; zero balances (base units) are hidden unless "Show zero balances" is on (remembered in `localStorage['enkrypt_portfolio_show_zero']`). Tokens without a price show "No price" rather than $0.
+- Errors: a rejected lookup marks the network as failed, with the reason and a Retry; rows from the network's other accounts still show. The total names the networks it leaves out. Failures are never cached.
+- View: `ui/action/views/portfolio` (route `portfolio`). Total at the top, then the network groups with a subtotal and a loading spinner each; rows have the token icon with a network badge, symbol, exact amount and fiat value. Layout is one flexible column, so a narrow (WP5) version needs no structural change.
+- Control: not the tab option above. The All / Pinned tabs filter the sidebar list and are hidden when the sidebar is collapsed, so "Portfolio" is its own entry above the search box (an icon when collapsed), highlighted while the portfolio shows; no network is highlighted then. The network list is 46 px shorter for it.
+- Landing: opening the popup or unlocking goes to the portfolio (`App.vue` `init`); an init from inside a network's views (account added, renamed, imported) stays there.
+- Tapping a row: `App.vue` selects the row's account (`domainState.setSelectedAddress`) and network, and opens `assets/<network>?asset=<key>`; the assets view opens that token's existing detail dialog once, so Send is reused unchanged. The account switch skips `onSelectedAddressChanged`, which would also mark the account approved for the current tab's site.
+- Checked in Firefox (2026-11-02), dark and light, sidebar expanded and collapsed: with the real test wallet (9 default pinned networks, all zero: empty state, then rows with the toggle on), and with faked MEW balances: Ethereum 1.234567890123456789 ETH + 10.717232 USDC, Optimism 0.02 ETH, Polygon failing then retried. Total, subtotals, loading and error states, Retry, row → USDC detail with Send, and back to the portfolio from cache all worked. Not seen: the account label (the test wallet has one account per family; covered by unit tests).
+- Gap: lookups that turn a failure into a balance of 0 still read as zero here, as in the per-network view. Seen live: Blockscout (`assets-handlers/blockscout.ts`, used by Rootstock, Syscoin NEVM and Rollux) returns a native balance of `0x0` on any error. Also BTC single-address lookups (imported keys, not seed accounts) in `api.ts` and `api-esplora.ts` return `'0'` on failure.
 
 ---
 
