@@ -126,6 +126,25 @@ export const planCancel = (options: {
   };
 };
 
+/**
+ * Confirmed coins a replacement may add, or null when they couldn't be loaded
+ * or checked for runes and inscriptions. A stuck send can still be replaced then
+ * with its own coins: only adding another coin needs the check.
+ */
+export const loadSpareCoins = async (
+  tx: HaskoinTxType,
+  getUTXOs: () => Promise<HaskoinUnspentType[]>,
+): Promise<HaskoinUnspentType[] | null> => {
+  const spentHere = new Set(tx.inputs.map(i => `${i.txid}:${i.output}`));
+  return getUTXOs()
+    .then(utxos =>
+      utxos.filter(
+        u => u.block?.height && !spentHere.has(`${u.txid}:${u.index}`),
+      ),
+    )
+    .catch(() => null);
+};
+
 export const planSpeedUp = (options: {
   tx: HaskoinTxType;
   own: Map<string, OwnAddress>;

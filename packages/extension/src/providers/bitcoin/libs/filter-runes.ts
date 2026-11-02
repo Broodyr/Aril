@@ -1,4 +1,3 @@
-import cacheFetch from '@/libs/cache-fetch';
 import { NetworkNames } from '@enkryptcom/types';
 
 // Fork: a coin carrying runes would be spent as plain BTC, and by protocol
@@ -6,12 +5,14 @@ import { NetworkNames } from '@enkryptcom/types';
 // addresses for the ordinals filter, says whether an address holds any runes
 // (a count, nothing more). Only then is Unisat's wallet API asked which coins
 // carry them, so Unisat learns nothing about addresses without runes. Anything
-// unexpected rejects: Send blocks rather than spending blind.
+// unexpected rejects: Send blocks rather than spending blind. Nothing is cached:
+// a stale "no runes" could spend a coin that has just arrived.
 
 const CountEndpoint = 'https://partners.mewapi.io/ordinals/';
 const CoinsEndpoint = 'https://wallet-api.unisat.io/v5/runes/';
-const CACHE_TTL = 60 * 1000;
 const MAX_ITEMS = 100;
+/** Unisat's coin list stops here for one rune, and has no paging. */
+const COIN_LIST_LIMIT = 500;
 
 const supportedNetworks = [NetworkNames.Bitcoin];
 
@@ -26,17 +27,29 @@ interface RuneCoin {
   runes: RuneBalance[];
 }
 
+export interface RuneCoins {
+  /** the outpoints (txid:vout) known to carry runes */
+  outpoints: Set<string>;
+  /** more coins carry runes than the service can list: any coin here might */
+  incomplete: boolean;
+}
+
 const lookupFailed = () => new Error("Unknown error, can't retrieve runes");
+
+// One retry: MEW's proxy answers bursts of requests with a 5xx now and then.
+const getJson = async (url: string) => {
+  const res = await fetch(url).catch(() => null);
+  if (res?.ok) return res.json();
+  await new Promise(resolve => setTimeout(resolve, 500));
+  return (await fetch(url)).json();
+};
 
 const countRunes = async (
   address: string,
   networkName: string,
 ): Promise<number> => {
-  const json = await cacheFetch(
-    {
-      url: `${CountEndpoint}${networkName.toLowerCase()}/runes/list?address=${address}&cursor=0&size=1`,
-    },
-    CACHE_TTL,
+  const json = await getJson(
+    `${CountEndpoint}${networkName.toLowerCase()}/runes/list?address=${address}&cursor=0&size=1`,
   );
   if (json.code !== 0 || !Number.isInteger(json.data?.total))
     throw lookupFailed();
@@ -46,11 +59,8 @@ const countRunes = async (
 const listRunes = async (address: string): Promise<RuneBalance[]> => {
   const runes: RuneBalance[] = [];
   for (;;) {
-    const json = await cacheFetch(
-      {
-        url: `${CoinsEndpoint}list?address=${address}&cursor=${runes.length}&size=${MAX_ITEMS}`,
-      },
-      CACHE_TTL,
+    const json = await getJson(
+      `${CoinsEndpoint}list?address=${address}&cursor=${runes.length}&size=${MAX_ITEMS}`,
     );
     const items = json.data?.list;
     if (json.code !== 0 || !Array.isArray(items)) throw lookupFailed();
@@ -63,17 +73,12 @@ const listRunes = async (address: string): Promise<RuneBalance[]> => {
 const coinsWithRune = async (
   address: string,
   rune: RuneBalance,
-): Promise<RuneCoin[]> => {
-  const json = await cacheFetch(
-    {
-      url: `${CoinsEndpoint}utxos?address=${address}&runeid=${encodeURIComponent(rune.runeid)}`,
-    },
-    CACHE_TTL,
+): Promise<{ coins: RuneCoin[]; complete: boolean }> => {
+  const json = await getJson(
+    `${CoinsEndpoint}utxos?address=${address}&runeid=${encodeURIComponent(rune.runeid)}`,
   );
   if (json.code !== 0 || !Array.isArray(json.data)) throw lookupFailed();
   const coins: RuneCoin[] = json.data;
-  // This list stops at 500 coins and has no paging, so a short list only shows
-  // in the sum. Missing a coin would spend its runes.
   const found = coins.reduce(
     (sum, coin) =>
       coin.runes
@@ -81,26 +86,28 @@ const coinsWithRune = async (
         .reduce((s, r) => s + BigInt(r.amount), sum),
     BigInt(0),
   );
-  if (found !== BigInt(rune.amount)) throw lookupFailed();
-  return coins;
+  if (found === BigInt(rune.amount)) return { coins, complete: true };
+  // A full list that falls short was cut off. Asking again won't help, so that
+  // address is written off rather than blocking the whole account. Any other
+  // mismatch may pass, so it blocks like a failed lookup.
+  if (coins.length >= COIN_LIST_LIMIT) return { coins, complete: false };
+  throw lookupFailed();
 };
 
-/** The outpoints (txid:vout) at this address that carry runes. */
 export const getRuneCoins = async (
   address: string,
   networkName: string,
-): Promise<Set<string>> => {
-  const outpoints = new Set<string>();
-  if (!supportedNetworks.includes(networkName as NetworkNames))
-    return outpoints;
-  if ((await countRunes(address, networkName)) === 0) return outpoints;
+): Promise<RuneCoins> => {
+  const result: RuneCoins = { outpoints: new Set(), incomplete: false };
+  if (!supportedNetworks.includes(networkName as NetworkNames)) return result;
+  if ((await countRunes(address, networkName)) === 0) return result;
   const runes = await listRunes(address);
   // MEW counted runes that Unisat can't show: don't guess which coins are safe.
   if (!runes.length) throw lookupFailed();
   for (const rune of runes) {
-    (await coinsWithRune(address, rune)).forEach(coin =>
-      outpoints.add(`${coin.txid}:${coin.vout}`),
-    );
+    const { coins, complete } = await coinsWithRune(address, rune);
+    coins.forEach(coin => result.outpoints.add(`${coin.txid}:${coin.vout}`));
+    if (!complete) result.incomplete = true;
   }
-  return outpoints;
+  return result;
 };

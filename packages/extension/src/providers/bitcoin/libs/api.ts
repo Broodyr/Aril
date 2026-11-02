@@ -199,12 +199,14 @@ class API implements ProviderAPIInterface {
       utxos: HaskoinUnspentType[],
     ): Promise<WalletCoin[]> => {
       if (!utxos.length) return [];
-      const runeCoins = await getRuneCoins(address, this.networkInfo.name);
+      const runes = await getRuneCoins(address, this.networkInfo.name);
       return utxos.map(u => {
         const outpoint = `${u.txid}:${u.index}`;
+        const known = runes.outpoints.has(outpoint);
         return {
           ...u,
-          carriesRunes: runeCoins.has(outpoint),
+          carriesRunes: known || runes.incomplete,
+          runesUnchecked: !known && runes.incomplete,
           held: held.has(outpoint),
           possibleDust: isPossibleDust(u.value, txCount),
         };

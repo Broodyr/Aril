@@ -4,6 +4,7 @@ import { HaskoinTxType, HaskoinUnspentType } from '../types';
 import {
   currentFeeRate,
   isRefusal,
+  loadSpareCoins,
   OwnAddress,
   planCancel,
   planSpeedUp,
@@ -99,6 +100,43 @@ describe('Speed up: when a transaction can be replaced', () => {
 
   it('accepts a pending RBF send of our own coins', () => {
     expect(speedUpRefusal(txWithChange(), own)).toBeNull();
+  });
+});
+
+describe('Coins a replacement may add', () => {
+  const tx = () => txWithChange();
+  const spent = () => ({
+    ...coin(tx().inputs[0].txid, 5000),
+    index: tx().inputs[0].output!,
+  });
+
+  it('leaves out the coins it already spends', async () => {
+    const spare = coin('spare', 5000);
+    expect(await loadSpareCoins(tx(), async () => [spent(), spare])).toEqual([
+      spare,
+    ]);
+  });
+
+  it('leaves out unconfirmed coins', async () => {
+    const pending = {
+      ...coin('pending', 5000),
+      block: { height: 0, position: 0 },
+    };
+    expect(await loadSpareCoins(tx(), async () => [pending])).toEqual([]);
+  });
+
+  it('a failed lookup means unchecked, not a stopped replacement', async () => {
+    expect(
+      await loadSpareCoins(tx(), async () => {
+        throw new Error('runes lookup failed');
+      }),
+    ).toBeNull();
+  });
+
+  it('with no coins to add, the change still pays', () => {
+    const plan = planOf(planSpeedUp({ ...base, tx: tx(), feeRate: 2 }));
+    expect(plan.addedCoins).toBe(0);
+    expect(plan.change).toBeGreaterThan(DUST);
   });
 });
 

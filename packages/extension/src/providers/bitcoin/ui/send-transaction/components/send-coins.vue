@@ -25,7 +25,12 @@
               {{ toCoin(coin.value) }} <span>{{ symbol }}</span>
             </p>
             <p class="send-coins__coin-place">{{ placeOf(coin) }}</p>
-            <p v-if="coin.carriesRunes" class="send-coins__coin-flag">
+            <p v-if="coin.runesUnchecked" class="send-coins__coin-flag">
+              This address holds too many coins with runes to check them all, so
+              this coin may carry runes too. It is never spent here; a
+              runes-capable wallet can move it.
+            </p>
+            <p v-else-if="coin.carriesRunes" class="send-coins__coin-flag">
               Carries runes, so it is never spent here. Sending it would give
               the runes to the recipient.
             </p>

@@ -41,6 +41,10 @@
           <p v-if="networkRates" class="speed-up__note">
             Network now: {{ networkRates }} sat/vB
           </p>
+          <p v-if="coinsUnchecked" class="speed-up__note">
+            Couldn't check your other coins for runes and inscriptions, so this
+            can't add any of them.
+          </p>
 
           <p v-if="refusal" class="speed-up__error">{{ refusal }}</p>
           <template v-else-if="plan">
@@ -110,6 +114,7 @@ import { forgetHDScan, markHDAddressUsed } from '../libs/hd-account';
 import {
   currentFeeRate,
   isRefusal,
+  loadSpareCoins,
   OwnAddress,
   planCancel,
   planSpeedUp,
@@ -137,6 +142,7 @@ const isSending = ref(false);
 const tx = ref<HaskoinTxType | null>(null);
 const own = ref(new Map<string, OwnAddress>());
 const spareCoins = ref<HaskoinUnspentType[]>([]);
+const coinsUnchecked = ref(false);
 const nextChange = ref<{ address: string; path?: any }>({ address: '' });
 const returnAddress = ref('');
 const rates = ref<Record<GasPriceTypes, number> | null>(null);
@@ -236,13 +242,14 @@ onMounted(async () => {
       loadError.value = staticRefusal;
       return;
     }
-    const utxos = await api.getUTXOs(props.account.address);
-    const spentHere = new Set(
-      found.inputs.map(i => `${i.txid}:${i.output}`),
-    );
-    spareCoins.value = utxos.filter(
-      u => u.block?.height && !spentHere.has(`${u.txid}:${u.index}`),
-    );
+    // A replacement back to yourself only ever spends the original's own coins.
+    if (!paysBackToSelf.value) {
+      const spare = await loadSpareCoins(found, () =>
+        api.getUTXOs(props.account.address),
+      );
+      spareCoins.value = spare ?? [];
+      coinsUnchecked.value = spare === null;
+    }
     nextChange.value = await api.getChangeAddress(props.account.address);
     returnAddress.value = await api.getReceiveAddress(props.account.address);
     rates.value = await props.network.feeHandler().catch(() => null);

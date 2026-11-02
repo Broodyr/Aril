@@ -8,11 +8,15 @@ vi.mock('../libs/filter-ordinals', () => ({
   filterOutOrdinals: async (_a: string, _n: string, utxos: unknown[]) => utxos,
 }));
 const heldCoins = new Set<string>();
+const runesOf = (outpoints: string[], incomplete = false) => ({
+  outpoints: new Set(outpoints),
+  incomplete,
+});
 vi.mock('../libs/coin-holds', () => ({
   getHeldCoins: async () => heldCoins,
 }));
 vi.mock('../libs/filter-runes', () => ({
-  getRuneCoins: vi.fn(async () => new Set()),
+  getRuneCoins: vi.fn(async () => runesOf([])),
 }));
 const RECEIVE = 'bc1qreceive';
 const CHANGE = 'bc1qchange';
@@ -63,7 +67,7 @@ const api = () => new HaskoinAPI(NODE, bitcoinNetworks.bitcoin.networkInfo);
 beforeEach(() => {
   heldCoins.clear();
   vi.mocked(getRuneCoins).mockReset();
-  vi.mocked(getRuneCoins).mockResolvedValue(new Set());
+  vi.mocked(getRuneCoins).mockResolvedValue(runesOf([]));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -90,7 +94,7 @@ describe('Coins a BIP-84 account may spend', () => {
     });
     vi.mocked(getRuneCoins).mockImplementation(
       async address =>
-        new Set([address === RECEIVE ? 'runeOnReceive:0' : 'runeOnChange:0']),
+        runesOf([address === RECEIVE ? 'runeOnReceive:0' : 'runeOnChange:0']),
     );
     expect((await api().getUTXOs(PUBKEY)).map(c => c.txid)).toEqual(['plain']);
     expect(vi.mocked(getRuneCoins).mock.calls.map(c => c[0]).sort()).toEqual([
@@ -112,12 +116,34 @@ describe('Coins a BIP-84 account may spend', () => {
   it('lists rune coins as such', async () => {
     nodeAnswers({ receive: [utxo('rune', CONFIRMED)] });
     vi.mocked(getRuneCoins).mockImplementation(
-      async address => new Set(address === RECEIVE ? ['rune:0'] : []),
+      async address => runesOf(address === RECEIVE ? ['rune:0'] : []),
     );
     expect(await api().getCoins(PUBKEY)).toMatchObject([
       { txid: 'rune', carriesRunes: true, held: false },
     ]);
     expect(await api().getUTXOs(PUBKEY)).toEqual([]);
+  });
+
+  it('an address with too many rune coins to list keeps only its own coins back', async () => {
+    nodeAnswers({
+      receive: [utxo('listed', CONFIRMED), utxo('unlisted', CONFIRMED)],
+      change: [utxo('elsewhere', CONFIRMED)],
+    });
+    vi.mocked(getRuneCoins).mockImplementation(async address =>
+      address === RECEIVE ? runesOf(['listed:0'], true) : runesOf([]),
+    );
+    expect((await api().getUTXOs(PUBKEY)).map(c => c.txid)).toEqual([
+      'elsewhere',
+    ]);
+    const coins = await api().getCoins(PUBKEY);
+    expect(coins.find(c => c.txid === 'unlisted')).toMatchObject({
+      carriesRunes: true,
+      runesUnchecked: true,
+    });
+    expect(coins.find(c => c.txid === 'listed')).toMatchObject({
+      carriesRunes: true,
+      runesUnchecked: false,
+    });
   });
 
   it('flags small coins on a used address as dust, and still spends them', async () => {
