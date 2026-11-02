@@ -34,6 +34,9 @@ export const getAllOrdinals = (
     const items: OridnalType[] = json.data.list as OridnalType[];
     currentItems = currentItems.concat(items);
     if (json.data.total === currentItems.length) return currentItems;
+    // Fork: an empty page would otherwise ask again forever.
+    if (!items.length)
+      throw new Error("Unknown error, can't retrieve ordinals");
     return getAllOrdinals(address, networkName, currentItems);
   });
 };

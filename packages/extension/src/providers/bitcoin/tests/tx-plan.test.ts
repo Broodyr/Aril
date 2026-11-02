@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { planBTCSend, feeForSize, selectCoins } from '../libs/tx-plan';
+import {
+  planBTCSend,
+  feeForSize,
+  selectCoins,
+  isPossibleDust,
+  isSpendable,
+  summarizeHeldBack,
+} from '../libs/tx-plan';
 import { PaymentType } from '../types/bitcoin-network';
+import { WalletCoin } from '../types';
 
 const P2WPKH = PaymentType.P2WPKH;
 const DUST = 546;
@@ -179,5 +187,125 @@ describe('selectCoins', () => {
     const { plan } = select(utxos, 1_234_567);
     expect(plan.insufficient).toBe(false);
     expect(Date.now() - start).toBeLessThan(1_000);
+  });
+});
+
+describe('selection around coins set apart', () => {
+  const coin = (
+    txid: string,
+    value: number,
+    flags: Partial<WalletCoin> = {},
+  ): WalletCoin =>
+    ({
+      txid,
+      index: 0,
+      value,
+      carriesRunes: false,
+      held: false,
+      possibleDust: false,
+      ...flags,
+    }) as WalletCoin;
+  const wallet = [
+    coin('rune', 80_000, { carriesRunes: true }),
+    coin('held', 40_000, { held: true }),
+    coin('dust', 546, { possibleDust: true }),
+    coin('plain', 10_000),
+  ];
+  const spendable = wallet.filter(isSpendable);
+  const select = (amount: number, utxos = spendable) =>
+    selectCoins({
+      utxos,
+      amount,
+      feeRate: 1,
+      paymentType: P2WPKH,
+      dust: DUST,
+    });
+  const ids = (coins: WalletCoin[]) => coins.map(c => c.txid);
+
+  it('only rune and held coins stop being spendable; small ones stay', () => {
+    expect(ids(spendable)).toEqual(['dust', 'plain']);
+    expect(isSpendable(coin('tiny', 330))).toBe(true);
+    expect(isSpendable(coin('tiny', 330, { possibleDust: true }))).toBe(true);
+  });
+
+  it('never picks a rune or held coin, even when they would cover the send', () => {
+    const { coins, plan } = select(9_000);
+    expect(ids(coins)).toEqual(['plain']);
+    expect(plan.insufficient).toBe(false);
+  });
+
+  it('reports not enough rather than reach for a rune or held coin', () => {
+    const { coins, plan } = select(50_000);
+    expect(plan.insufficient).toBe(true);
+    expect(ids(coins)).not.toContain('rune');
+    expect(ids(coins)).not.toContain('held');
+  });
+
+  it("doesn't touch a dust coin when another coin covers the send", () => {
+    expect(ids(select(5_000).coins)).toEqual(['plain']);
+  });
+
+  it('can still spend a dust coin: it warns, it never excludes', () => {
+    // needs both coins: 10,000 alone can't pay 10,200 plus the fee
+    const { coins, plan } = select(10_200);
+    expect(ids(coins)).toEqual(['plain', 'dust']);
+    expect(plan.insufficient).toBe(false);
+  });
+
+  it('Max spends only spendable coins, dust included', () => {
+    const inputTotal = spendable.reduce((sum, c) => sum + c.value, 0);
+    const plan = planBTCSend({
+      inputCount: spendable.length,
+      inputTotal,
+      amount: 0,
+      isMax: true,
+      feeRate: 1,
+      paymentType: P2WPKH,
+      dust: DUST,
+    });
+    const fee = feeForSize(2, 1, 1, P2WPKH);
+    expect(inputTotal).toBe(10_546);
+    expect(plan).toEqual({
+      amount: 10_546 - fee,
+      fee,
+      change: 0,
+      insufficient: false,
+    });
+  });
+
+  it('adds up what the balance counts but a send cannot use', () => {
+    // 130,546 in coins plus 5,000 inscribed or unconfirmed, so not listed
+    expect(summarizeHeldBack(wallet, 135_546)).toEqual({
+      runes: 80_000,
+      held: 40_000,
+      other: 5_000,
+      total: 125_000,
+    });
+  });
+
+  it('nothing held back when every coin is spendable', () => {
+    expect(summarizeHeldBack(spendable, 10_546).total).toBe(0);
+  });
+
+  it('counts a held rune coin as runes: lifting the hold would not free it', () => {
+    const both = coin('both', 700, { carriesRunes: true, held: true });
+    expect(summarizeHeldBack([both], 700)).toEqual({
+      runes: 700,
+      held: 0,
+      other: 0,
+      total: 700,
+    });
+  });
+
+  it('a balance older than the coins never makes a negative figure', () => {
+    expect(summarizeHeldBack(spendable, 100).other).toBe(0);
+  });
+});
+
+describe('isPossibleDust', () => {
+  it('needs a small coin on an address with other history', () => {
+    expect(isPossibleDust(1000, 2)).toBe(true);
+    expect(isPossibleDust(1001, 2)).toBe(false);
+    expect(isPossibleDust(546, 1)).toBe(false);
   });
 });

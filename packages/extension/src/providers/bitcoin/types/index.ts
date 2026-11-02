@@ -48,6 +48,15 @@ export interface HaskoinUnspentType {
   /** public key of that address */
   publicKey?: string;
 }
+/** A coin of the account, and what the wallet knows about spending it. */
+export interface WalletCoin extends HaskoinUnspentType {
+  /** never spent: its runes would go to the recipient */
+  carriesRunes: boolean;
+  /** the user chose not to spend it */
+  held: boolean;
+  /** small, and arrived on an address already in use; a warning, not a block */
+  possibleDust: boolean;
+}
 export interface SSUnspentType {
   txid: string;
   vout: number;

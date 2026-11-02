@@ -98,6 +98,16 @@
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
       />
+      <p v-if="coinsNote && !isAlertShown" class="send-transaction__note">
+        {{ coinsNote }}
+      </p>
+      <p v-if="dustInSend" class="send-transaction__warning">
+        This send spends
+        {{ dustInSend === 1 ? 'a small coin' : `${dustInSend} small coins` }}
+        on an address you had already used. It may be dust sent to track you:
+        spending it with other coins can publicly link your addresses. You can
+        hold it back under Coins.
+      </p>
       <send-fee-select
         :in-swap="false"
         :selected="selectedFee"
@@ -110,24 +120,21 @@
         v-model="isOpenSelectFee"
         :fees="gasCostValues"
         :selected="selectedFee"
-        :eta="feeETAs ? feeETAs[selectedFee] : undefined"
+        :eta="feeEta"
+        :custom-fee="parsedCustomRate !== null ? displayedFee : undefined"
         :is-header="true"
         @gas-type-changed="selectFee"
       >
         <send-fee-rate
           v-model="customFeeRate"
+          :active="parsedCustomRate !== null"
           :preset-rate="feeRates ? feeRates[selectedFee] : null"
           @apply="isOpenSelectFee = false"
         />
       </transaction-fee-view>
 
       <send-alert
-        v-show="
-          !!loadError ||
-          isInsufficient ||
-          (Number(sendAmount) < (props.network as BitcoinNetwork).dust &&
-            Number(sendAmount) > 0)
-        "
+        v-show="isAlertShown"
         :native-symbol="network.name"
         :price="selectedAsset.price || '0'"
         :is-balance-zero="UTXOBalance.isZero()"
@@ -139,6 +146,14 @@
         :dust="(props.network as BitcoinNetwork).dust.toString()"
         :not-enough="isInsufficient"
         :error="loadError || heldBackNote"
+      />
+
+      <send-coins
+        v-if="isBitcoin && changeTarget"
+        :coins="accountCoins"
+        :decimals="network.decimals"
+        :symbol="network.currencyName"
+        @update:held="setHeld"
       />
 
       <div class="send-transaction__buttons">
@@ -198,15 +213,19 @@ import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { isAddress } from '../../libs/utils';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import {
+  isSpendable,
   planBTCSend,
   selectCoins,
+  summarizeHeldBack,
   BTCSendPlan,
   CoinSelection,
 } from '../../libs/tx-plan';
 import { BTCFeeETAs } from '../../libs/btc-fee-handler';
+import { setCoinHeld } from '../../libs/coin-holds';
 import SendFeeRate from './components/send-fee-rate.vue';
+import SendCoins from './components/send-coins.vue';
 import { BTCAddressPath, NetworkNames } from '@enkryptcom/types';
-import { HaskoinUnspentType } from '../../types';
+import { WalletCoin } from '../../types';
 import { VerifyTransactionParams } from '../types';
 import { getTxInfo as getBTCTxInfo } from '@/providers/bitcoin/libs/utils';
 import { NFTItem, NFTItemWithCollectionName, NFTType } from '@/types/nft';
@@ -244,7 +263,9 @@ const isSendToken = ref<boolean>(JSON.parse(route.params.isToken as string));
 const accountAssets = ref<BTCToken[]>([]);
 const selectedAsset = ref<BTCToken>(loadingAsset);
 const amount = ref<string>('');
-const accountUTXOs = ref<HaskoinUnspentType[]>([]);
+// Fork: everything the account holds; only the spendable ones reach a send.
+const accountCoins = ref<WalletCoin[]>([]);
+const accountUTXOs = computed(() => accountCoins.value.filter(isSpendable));
 const isOpenSelectNft = ref(false);
 const isOpenSelectToken = ref(false);
 
@@ -313,17 +334,49 @@ const loadError = computed(() => {
 const heldBackNote = computed(() => {
   if (!isInsufficient.value || !selectedAsset.value.balance) return '';
   return UTXOBalance.value.lt(toBN(selectedAsset.value.balance))
-    ? 'Not enough to spend yet: part of your balance is still unconfirmed or holds inscriptions.'
+    ? 'Not enough to spend: part of your balance is still unconfirmed, holds inscriptions or runes, or is on hold.'
     : '';
 });
 
-const feeETAs = computed(() =>
+const isBitcoin = computed(() =>
   [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
     props.network.name as NetworkNames,
-  )
-    ? BTCFeeETAs
-    : null,
+  ),
 );
+
+const feeETAs = computed(() => (isBitcoin.value ? BTCFeeETAs : null));
+
+const toCoinAmount = (sats: number) =>
+  formatFloatingPointValue(fromBase(sats.toString(), props.network.decimals))
+    .value;
+
+// Fork: Max never silently sends less than the balance, so say what stays behind.
+const coinsNote = computed(() => {
+  if (!isBitcoin.value || utxoError.value || !changeTarget.value) return '';
+  const { runes, held, other, total } = summarizeHeldBack(
+    accountCoins.value,
+    Number(selectedAsset.value.balance ?? 0),
+  );
+  if (!total) return '';
+  const parts = [
+    runes ? `${toCoinAmount(runes)} with runes` : '',
+    held ? `${toCoinAmount(held)} on hold` : '',
+    other ? `${toCoinAmount(other)} inscribed or unconfirmed` : '',
+  ].filter(Boolean);
+  const lead = isMaxSelected.value ? 'Max leaves out' : 'Not available to send:';
+  return `${lead} ${toCoinAmount(total)} ${props.network.currencyName} (${parts.join(', ')}).`;
+});
+
+const setHeld = async ({ txid, index }: WalletCoin, held: boolean) => {
+  await setCoinHeld(
+    (props.network as BitcoinNetwork).networkInfo.name,
+    `${txid}:${index}`,
+    held,
+  );
+  accountCoins.value = accountCoins.value.map(c =>
+    c.txid === txid && c.index === index ? { ...c, held } : c,
+  );
+};
 
 const feeEta = computed(() =>
   parsedCustomRate.value !== null
@@ -341,7 +394,7 @@ const UTXOBalance = computed(() => {
 const selectionFor = (
   feeRate: number,
   isMax = isMaxSelected.value,
-): CoinSelection<HaskoinUnspentType> => {
+): CoinSelection<WalletCoin> => {
   const network = props.network as BitcoinNetwork;
   const paymentType = network.networkInfo.paymentType;
   const dust = Number(toBase(network.dust.toString(), network.decimals));
@@ -403,16 +456,20 @@ const gasCostValues = computed<GasFeeType>(() => {
   };
 });
 
-const currentSelection = computed<CoinSelection<HaskoinUnspentType> | null>(
-  () =>
-    effectiveFeeRate.value === null
-      ? null
-      : selectionFor(effectiveFeeRate.value),
+const currentSelection = computed<CoinSelection<WalletCoin> | null>(() =>
+  effectiveFeeRate.value === null ? null : selectionFor(effectiveFeeRate.value),
 );
 
 const currentPlan = computed<BTCSendPlan | null>(
   () => currentSelection.value?.plan ?? null,
 );
+
+const dustInSend = computed(() => {
+  const selection = currentSelection.value;
+  if (!isBitcoin.value || !selection || selection.plan.insufficient) return 0;
+  if (!isMaxSelected.value && !isNumericPositive(sendAmount.value)) return 0;
+  return selection.coins.filter(c => c.possibleDust).length;
+});
 
 const displayedFee = computed<GasFeeInfo>(() =>
   currentPlan.value
@@ -429,6 +486,14 @@ const isInsufficient = computed(() => {
     isNumericPositive(sendAmount.value)
   );
 });
+
+const isAlertShown = computed(
+  () =>
+    !!loadError.value ||
+    isInsufficient.value ||
+    (Number(sendAmount.value) < (props.network as BitcoinNetwork).dust &&
+      Number(sendAmount.value) > 0),
+);
 
 const shortfall = computed(() => {
   if (!currentPlan.value || !isInsufficient.value) return toBN(0);
@@ -451,18 +516,18 @@ const updateUTXOs = async () => {
   const api = (await props.network.api()) as BitcoinAPI;
   changeTarget.value = null;
   return Promise.all([
-    api.getUTXOs(addressFrom.value),
+    api.getCoins(addressFrom.value),
     api.getChangeAddress(addressFrom.value),
   ])
-    .then(([utxos, change]) => {
-      accountUTXOs.value = utxos;
+    .then(([coins, change]) => {
+      accountCoins.value = coins;
       changeTarget.value = change;
       utxoError.value = '';
     })
     .catch(() => {
-      accountUTXOs.value = [];
+      accountCoins.value = [];
       utxoError.value =
-        "Couldn't load your coins from the network. Close and reopen Send to try again.";
+        "Couldn't load your coins or check them for inscriptions and runes. Close and reopen Send to try again.";
     });
 };
 
@@ -800,6 +865,21 @@ const toggleSelector = (isTokenSend: boolean) => {
   &::-webkit-scrollbar-thumb {
     background: @black01;
     border-radius: 4px;
+  }
+
+  &__note,
+  &__warning {
+    font-size: 12px;
+    line-height: 16px;
+    margin: 0 28px 6px 28px;
+  }
+
+  &__note {
+    color: @secondaryLabel;
+  }
+
+  &__warning {
+    color: @warningText;
   }
 
   &__buttons {

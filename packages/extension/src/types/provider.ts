@@ -59,6 +59,7 @@ export enum InternalStorageNamespace {
   menuState = 'MenuState',
   bannersState = 'BannersState',
   bitcoinHDState = 'BitcoinHDState',
+  bitcoinCoinHolds = 'BitcoinCoinHolds',
 }
 export enum EnkryptProviderEventMethods {
   persistentEvents = 'PersistentEvents',

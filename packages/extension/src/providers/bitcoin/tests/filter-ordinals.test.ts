@@ -33,6 +33,13 @@ describe('filterOutOrdinals', () => {
     ).rejects.toThrow("can't retrieve ordinals");
   });
 
+  it('rejects on an empty page instead of asking forever', async () => {
+    cacheFetch.mockResolvedValue({ code: 0, data: { total: 5, list: [] } });
+    await expect(
+      filterOutOrdinals('bc1q', NetworkNames.Bitcoin, [utxo('aa', 0, 546)]),
+    ).rejects.toThrow("can't retrieve ordinals");
+  });
+
   it('skips the lookup on networks without ordinals', async () => {
     const utxos = [utxo('aa', 0, 546)];
     expect(

@@ -6,10 +6,14 @@ import {
   HaskoinBalanceType,
   HaskoinTxType,
   HaskoinUnspentType,
+  WalletCoin,
 } from '../types';
 import { toBN } from 'web3-utils';
 import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
+import { getHeldCoins } from './coin-holds';
 import { filterOutOrdinals } from './filter-ordinals';
+import { getRuneCoins } from './filter-runes';
+import { isPossibleDust, isSpendable } from './tx-plan';
 import {
   AddressStats,
   getHDAccount,
@@ -181,24 +185,47 @@ class API implements ProviderAPIInterface {
   // Fork: a BIP-84 account's coins are spread over its receive and change
   // addresses; each coin carries the address path it is signed with.
   async getUTXOs(pubkey: string): Promise<HaskoinUnspentType[]> {
+    return (await this.getCoins(pubkey)).filter(isSpendable);
+  }
+
+  /** The account's coins, including the ones getUTXOs leaves out because they
+   * carry runes or are on hold. Rejects when a rune lookup fails. */
+  async getCoins(pubkey: string): Promise<WalletCoin[]> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
-    if (!hdAccount)
-      return this.getAddressUTXOs(
-        pubkey.length < 64 ? pubkey : this.getAddress(pubkey),
-      );
+    const held = await getHeldCoins(this.networkInfo.name);
+    const toCoins = async (
+      address: string,
+      txCount: number,
+      utxos: HaskoinUnspentType[],
+    ): Promise<WalletCoin[]> => {
+      if (!utxos.length) return [];
+      const runeCoins = await getRuneCoins(address, this.networkInfo.name);
+      return utxos.map(u => {
+        const outpoint = `${u.txid}:${u.index}`;
+        return {
+          ...u,
+          carriesRunes: runeCoins.has(outpoint),
+          held: held.has(outpoint),
+          possibleDust: isPossibleDust(u.value, txCount),
+        };
+      });
+    };
+    if (!hdAccount) {
+      const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
+      // no scan says how used this address is, so it never reads as dust
+      return toCoins(address, 0, await this.getAddressUTXOs(address));
+    }
     const scan = await this.getHDScan(hdAccount);
     const funded = scan.addresses.filter(a => a.balance > 0);
-    const perAddress = await inParallel(funded, a =>
-      this.getAddressUTXOs(a.address).then(utxos =>
-        utxos.map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey })),
-      ),
-    );
-    // Fork: an unconfirmed incoming coin isn't spent: its sender can still
-    // replace it. Your own unconfirmed change is fine.
-    return perAddress
-      .flat()
-      .filter(u => u.block?.height || u.hdPath?.change === 1)
-      .sort((a, b) => a.value - b.value);
+    const perAddress = await inParallel(funded, async a => {
+      const utxos = (await this.getAddressUTXOs(a.address))
+        .map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey }))
+        // Fork: an unconfirmed incoming coin isn't spent: its sender can still
+        // replace it. Your own unconfirmed change is fine.
+        .filter(u => u.block?.height || u.hdPath?.change === 1);
+      return toCoins(a.address, a.txCount, utxos);
+    });
+    return perAddress.flat().sort((a, b) => a.value - b.value);
   }
 
   /** The account's used addresses, from cache or a fresh gap-limit scan. */

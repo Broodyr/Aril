@@ -24,14 +24,11 @@
         <div class="transaction-fee__info">
           <div class="transaction-fee__info-amount">
             <p class="transaction-fee__info-amount-fiat">
-              {{ $filters.parseCurrency(fees[selected].fiatValue) }}
+              {{ $filters.parseCurrency(shownFee.fiatValue) }}
             </p>
             <p class="transaction-fee__info-amount-crypto">
-              {{
-                $filters.formatFloatingPointValue(fees[selected].nativeValue)
-                  .value
-              }}
-              <span>{{ fees[selected].nativeSymbol }}</span>
+              {{ $filters.formatFloatingPointValue(shownFee.nativeValue).value }}
+              <span>{{ shownFee.nativeSymbol }}</span>
             </p>
           </div>
 
@@ -49,6 +46,7 @@
           :key="type"
           :all-fees="fees"
           :selected="selected"
+          :custom-fee="customFee"
           :type="type"
           v-bind="$attrs"
           @gasTypeChanged="$emit('gasTypeChanged', type)"
@@ -60,12 +58,12 @@
 </template>
 
 <script setup lang="ts">
-import { PropType } from 'vue';
+import { PropType, computed } from 'vue';
 import TransactionFeeItem from './components/transaction-fee-item.vue';
 import TimeIcon from '@action/icons/fee/time-icon.vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import AppDialog from '@action/components/app-dialog/index.vue';
-import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
+import { GasFeeInfo, GasFeeType, GasPriceTypes } from '@/providers/common/types';
 import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
 const emit = defineEmits<{
   (e: 'closePopup'): void;
@@ -110,8 +108,15 @@ const props = defineProps({
     type: String,
     default: undefined,
   },
+  /** the fee of a custom rate in use: no tier is selected while this is set */
+  customFee: {
+    type: Object as PropType<GasFeeInfo>,
+    default: undefined,
+  },
 });
 const model = defineModel<boolean>();
+
+const shownFee = computed(() => props.customFee ?? props.fees[props.selected]);
 
 const closepopup = () => {
   emit('closePopup');

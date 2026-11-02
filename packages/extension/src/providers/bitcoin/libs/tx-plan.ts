@@ -1,5 +1,42 @@
 import { calculateSizeBasedOnType } from '../ui/libs/tx-size';
 import { PaymentType } from '../types/bitcoin-network';
+import { WalletCoin } from '../types';
+
+/** Sparrow's default: coins up to this size on a used address may be dust. */
+export const POSSIBLE_DUST_SATS = 1000;
+
+/** txCount counts this coin's own transaction, so above 1 means other history. */
+export const isPossibleDust = (value: number, addressTxCount: number): boolean =>
+  value <= POSSIBLE_DUST_SATS && addressTxCount > 1;
+
+export const isSpendable = (coin: WalletCoin): boolean =>
+  !coin.carriesRunes && !coin.held;
+
+export interface HeldBack {
+  /** sats in coins that carry runes */
+  runes: number;
+  /** sats in coins the user put on hold */
+  held: number;
+  /** the rest of the balance: inscribed or unconfirmed incoming coins */
+  other: number;
+  total: number;
+}
+
+/** What the balance counts but a send can't use. A coin that both carries runes
+ * and is on hold counts as runes: lifting the hold wouldn't free it. */
+export const summarizeHeldBack = (
+  coins: WalletCoin[],
+  balance: number,
+): HeldBack => {
+  const sum = (list: WalletCoin[]) => list.reduce((s, c) => s + c.value, 0);
+  const runes = sum(coins.filter(c => c.carriesRunes));
+  const held = sum(coins.filter(c => c.held && !c.carriesRunes));
+  const other = Math.max(
+    balance - sum(coins.filter(isSpendable)) - runes - held,
+    0,
+  );
+  return { runes, held, other, total: runes + held + other };
+};
 
 // Fork: sizes a send exactly. Upstream always priced a change output, so Max
 // overpaid by one output, and any remainder became change, even below the

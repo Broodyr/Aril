@@ -1,5 +1,5 @@
 <template>
-  <div class="send-fee-rate">
+  <div class="send-fee-rate" :class="{ active }">
     <label class="send-fee-rate__label" for="send-fee-rate-input">
       Custom fee rate
     </label>
@@ -28,6 +28,8 @@ import { computed } from 'vue';
 defineProps<{
   /** rate of the selected preset, shown as the placeholder */
   presetRate: number | null;
+  /** a valid custom rate is in use, so this row is the selected fee */
+  active?: boolean;
 }>();
 const emit = defineEmits<{ (e: 'apply'): void }>();
 const model = defineModel<string>({ default: '' });
@@ -53,6 +55,10 @@ const apply = () => {
   padding: 12px 12px 12px 16px;
   border: 1px solid @gray02;
   border-radius: 12px;
+
+  &.active {
+    border-color: @primary;
+  }
 
   &__label {
     flex: 1;

@@ -2,7 +2,7 @@
   <a class="transaction-fee-item" @click="select">
     <div
       class="transaction-fee-item__block"
-      :class="{ active: selected == type }"
+      :class="{ active: !customFee && selected == type }"
     >
       <economy-icon v-show="type == GasPriceTypes.ECONOMY" />
       <recomended-icon v-show="type == GasPriceTypes.REGULAR" />
@@ -31,7 +31,7 @@ import EconomyIcon from '@action/icons/fee/economy-icon.vue';
 import RecomendedIcon from '@action/icons/fee/recomended-icon.vue';
 import HigherIcon from '@action/icons/fee/higher-icon.vue';
 import HighestIcon from '@action/icons/fee/highest-icon.vue';
-import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
+import { GasFeeInfo, GasFeeType, GasPriceTypes } from '@/providers/common/types';
 import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
 import BigNumber from 'bignumber.js';
 
@@ -51,10 +51,14 @@ const props = defineProps({
     type: String as PropType<GasPriceTypes>,
     default: GasPriceTypes.ECONOMY,
   },
+  customFee: {
+    type: Object as PropType<GasFeeInfo>,
+    default: undefined,
+  },
 });
 const diff = computed(() => {
-  if (props.allFees[props.selected]) {
-    const selectedVal = props.allFees[props.selected];
+  const selectedVal = props.customFee ?? props.allFees[props.selected];
+  if (selectedVal) {
     const curVal = props.allFees[props.type];
     return new BigNumber(curVal.fiatValue)
       .minus(selectedVal.fiatValue)
