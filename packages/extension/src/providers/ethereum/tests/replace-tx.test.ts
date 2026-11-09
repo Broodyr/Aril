@@ -107,7 +107,10 @@ describe('planReplacement', () => {
       value: ETH / 10n,
       data: '0x',
       gasLimit: 21000n,
-      fees: { maxFeePerGas: 22n * GWEI, maxPriorityFeePerGas: 11n * GWEI / 10n },
+      fees: {
+        maxFeePerGas: 22n * GWEI,
+        maxPriorityFeePerGas: (11n * GWEI) / 10n,
+      },
       valueReduction: 0n,
     });
     expect(r.plan.maxNetworkFee).toBe(21000n * 22n * GWEI);
@@ -180,11 +183,14 @@ describe('planReplacement', () => {
     });
   });
 
-  it('gives a Cancel at least 21000 gas, more if estimated', () => {
-    const low = plan({ isCancel: true, cancelGasLimit: 0n });
+  it("gives a Cancel the estimated gas, or 21000 when there's no estimate", () => {
+    const none = plan({ isCancel: true, cancelGasLimit: 0n });
+    const low = plan({ isCancel: true, cancelGasLimit: 12000n });
     const high = plan({ isCancel: true, cancelGasLimit: 30000n });
-    if (isRefusal(low) || isRefusal(high)) throw new Error('refused');
-    expect(low.plan.gasLimit).toBe(21000n);
+    if (isRefusal(none) || isRefusal(low) || isRefusal(high))
+      throw new Error('refused');
+    expect(none.plan.gasLimit).toBe(21000n);
+    expect(low.plan.gasLimit).toBe(12000n);
     expect(high.plan.gasLimit).toBe(30000n);
   });
 
@@ -257,8 +263,13 @@ describe('originalFromRpc', () => {
       accessList: [],
     });
     expect(
-      originalFromRpc({ nonce: '0x1', to: null, value: '0x0', gas: '0x5208', gasPrice: '7' })
-        ?.fees,
+      originalFromRpc({
+        nonce: '0x1',
+        to: null,
+        value: '0x0',
+        gas: '0x5208',
+        gasPrice: '7',
+      })?.fees,
     ).toEqual({ gasPrice: 7n });
   });
 

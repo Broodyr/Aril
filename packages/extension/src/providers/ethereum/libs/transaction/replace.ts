@@ -15,8 +15,7 @@ import { bytesToHex, hexToBytes } from '@ethereumjs/util';
 import { AccessList } from './types';
 
 export type FeeFields =
-  | { gasPrice: bigint }
-  | { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
+  { gasPrice: bigint } | { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint };
 
 export interface OriginalTx {
   nonce: bigint;
@@ -43,14 +42,18 @@ export interface ReplacementPlan {
 }
 
 export type PlanResult =
-  | { plan: ReplacementPlan; needsConsent?: boolean }
-  | { refused: string };
+  { plan: ReplacementPlan; needsConsent?: boolean } | { refused: string };
 
 export const isRefusal = (r: PlanResult): r is { refused: string } =>
   'refused' in r;
 
-/** Plain sends (no data) need 21000 gas; Cancel never asks for less. */
-export const CANCEL_MIN_GAS = 21000n;
+/**
+ * Cancel's gas limit: the node's estimate for sending yourself nothing, or
+ * 21000 (a plain send before any repricing) when there is none. Sepolia
+ * already charges 12000, so a floor would only reserve more than needed.
+ */
+export const cancelGas = (estimate: bigint): bigint =>
+  estimate > 0n ? estimate : 21000n;
 
 /**
  * geth (and the clients that copy it) only take a replacement that raises
@@ -67,7 +70,10 @@ export const maxPricePerGas = (fees: FeeFields): bigint =>
  * but never under the 10% minimum over the original's. Keeps the original's
  * kind of fee, so the two always compare the way the node compares them.
  */
-export const replacementFees = (old: FeeFields, market: FeeFields): FeeFields => {
+export const replacementFees = (
+  old: FeeFields,
+  market: FeeFields,
+): FeeFields => {
   const max = (a: bigint, b: bigint) => (a > b ? a : b);
   if ('gasPrice' in old)
     return {
@@ -106,10 +112,7 @@ export const planReplacement = (input: {
         to: input.from,
         value: 0n,
         data: '0x',
-        gasLimit:
-          input.cancelGasLimit > CANCEL_MIN_GAS
-            ? input.cancelGasLimit
-            : CANCEL_MIN_GAS,
+        gasLimit: cancelGas(input.cancelGasLimit),
         accessList: [],
       }
     : {

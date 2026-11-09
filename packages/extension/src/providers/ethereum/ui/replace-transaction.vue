@@ -72,11 +72,7 @@
             :no-background="true"
             :disabled="isSending"
           />
-          <base-button
-            :title="sendTitle"
-            :click="send"
-            :disabled="!canSend"
-          />
+          <base-button :title="sendTitle" :click="send" :disabled="!canSend" />
         </div>
       </div>
     </div>
@@ -99,6 +95,7 @@ import Transaction from '../libs/transaction';
 import broadcastTx from '../libs/tx-broadcaster';
 import {
   buildReplacement,
+  cancelGas,
   FeeFields,
   isRefusal,
   maxPricePerGas,
@@ -163,11 +160,7 @@ const currentMaxFee = computed(() =>
     : 0n,
 );
 const gasLimitFor = () =>
-  props.isCancel
-    ? cancelGasLimit.value > 21000n
-      ? cancelGasLimit.value
-      : 21000n
-    : original.value!.gasLimit;
+  props.isCancel ? cancelGas(cancelGasLimit.value) : original.value!.gasLimit;
 const tierMaxFee = (tier: GasPriceTypes) =>
   gasLimitFor() *
     maxPricePerGas(replacementFees(original.value!.fees, tiers.value![tier])) +
@@ -242,15 +235,9 @@ onMounted(async () => {
       web3,
     );
     if (props.isCancel)
-      cancelGasLimit.value = BigInt(
-        await pricing.estimateGas().catch(() => 21000),
-      );
+      cancelGasLimit.value = BigInt(await pricing.estimateGas().catch(() => 0));
     pricing.tx.gasLimit = hex(
-      props.isCancel
-        ? cancelGasLimit.value > 21000n
-          ? cancelGasLimit.value
-          : 21000n
-        : found.gasLimit,
+      props.isCancel ? cancelGas(cancelGasLimit.value) : found.gasLimit,
     );
     const [tierFees, bal] = await Promise.all([
       pricing.getTierFees(),
@@ -320,7 +307,11 @@ const send = async () => {
   isSending.value = true;
   sendError.value = '';
   try {
-    const unsigned = buildReplacement(plan.value, original.value.nonce, chainId);
+    const unsigned = buildReplacement(
+      plan.value,
+      original.value.nonce,
+      chainId,
+    );
     const signed = await TransactionSigner({
       account: props.account,
       network: props.network,

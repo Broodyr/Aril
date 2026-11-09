@@ -16,6 +16,13 @@
         />
 
         <network-activity-action v-bind="$attrs" />
+        <p
+          v-if="activities.length && activityError"
+          class="network-activity__partial"
+        >
+          Couldn't load the full history ({{ activityError }}). Showing what
+          this wallet sent.
+        </p>
         <div v-if="activities.length">
           <network-activity-transaction
             v-for="(item, index) in activities"
@@ -345,39 +352,46 @@ const setActivities = () => {
       .getAllActivity(activityAddress.value)
       .then(all => {
         if (listLoad !== latestListLoad) return;
-        activities.value = all;
-        isNoActivity.value = all.length === 0;
-        activities.value.forEach(act => {
-          // Fork: a replaced BTC send is gone from the node, so asking every 5 s
-          // only starves other requests. If it confirmed after all, the
-          // periodic activity refresh updates it.
-          const isGoneBTC =
-            act.status === ActivityStatus.dropped &&
-            props.network.provider === ProviderName.bitcoin;
-          if (
-            (act.status === ActivityStatus.pending ||
-              act.status === ActivityStatus.dropped) &&
-            act.type === ActivityType.transaction &&
-            !isGoneBTC
-          ) {
-            checkActivity(act);
-          }
-          if (
-            (act.status === ActivityStatus.pending ||
-              act.status === ActivityStatus.dropped) &&
-            act.type === ActivityType.swap
-          ) {
-            checkSwap(act);
-          }
-        });
+        showActivities(all);
       })
       .catch(e => {
         if (listLoad !== latestListLoad) return;
         // Fork: a failed lookup used to leave the loader spinning.
         console.error(e);
         activityError.value = e?.message ?? String(e);
+        // Fork: still show what this wallet sent, so a stuck send can be
+        // replaced; the list says it's incomplete.
+        if (e?.stored?.length) showActivities(e.stored);
       });
   else activities.value = [];
+};
+
+const showActivities = (all: Activity[]) => {
+  activities.value = all;
+  isNoActivity.value = all.length === 0;
+  activities.value.forEach(act => {
+    // Fork: a replaced BTC send is gone from the node, so asking every 5 s
+    // only starves other requests. If it confirmed after all, the
+    // periodic activity refresh updates it.
+    const isGoneBTC =
+      act.status === ActivityStatus.dropped &&
+      props.network.provider === ProviderName.bitcoin;
+    if (
+      (act.status === ActivityStatus.pending ||
+        act.status === ActivityStatus.dropped) &&
+      act.type === ActivityType.transaction &&
+      !isGoneBTC
+    ) {
+      checkActivity(act);
+    }
+    if (
+      (act.status === ActivityStatus.pending ||
+        act.status === ActivityStatus.dropped) &&
+      act.type === ActivityType.swap
+    ) {
+      checkSwap(act);
+    }
+  });
 };
 
 const emit = defineEmits<{ (e: 'update:balances'): void }>();
@@ -402,6 +416,13 @@ onUnmounted(() => {
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
 @import '@action/styles/custom-scroll.less';
+
+.network-activity__partial {
+  margin: 0 12px 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: @secondaryLabel;
+}
 
 @keyframes fadeInUp {
   from {

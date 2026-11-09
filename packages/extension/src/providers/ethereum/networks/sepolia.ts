@@ -1,7 +1,7 @@
 import icon from './icons/eth.webp';
 import { NetworkNames } from '@enkryptcom/types';
 import { EvmNetwork, EvmNetworkOptions } from '../types/evm-network';
-import { RivetActivity } from '../libs/activity-handlers';
+import { EtherscanActivity } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 
 const goerliOptions: EvmNetworkOptions = {
@@ -16,7 +16,8 @@ const goerliOptions: EvmNetworkOptions = {
   currencyNameLong: 'Sepolia',
   node: 'wss://nodes.mewapi.io/ws/sepolia',
   icon,
-  activityHandler: wrapActivityHandler(RivetActivity),
+  // Fork: Rivet's flume API no longer answers; Blockscout serves Sepolia.
+  activityHandler: wrapActivityHandler(EtherscanActivity),
 };
 
 const goerli = new EvmNetwork(goerliOptions);
