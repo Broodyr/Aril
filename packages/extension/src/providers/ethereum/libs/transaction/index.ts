@@ -32,6 +32,7 @@ import {
   SCROLL_SIGNATURE_FILLER,
 } from './op-data';
 import { bufferToHex } from '@enkryptcom/utils';
+import type { FeeFields } from './replace';
 
 /** Represents an EVM transaction */
 class Transaction {
@@ -318,6 +319,38 @@ class Transaction {
   async getMessageToSign(options: TransactionOptions): Promise<Uint8Array> {
     const tx = await this.getFinalizedTransaction(options);
     return tx.getHashedMessageToSign();
+  }
+
+  /**
+   * Fork: each tier's price per gas, for Speed up and Cancel. Set `gasLimit`
+   * and `nonce` on the transaction first, or this estimates and looks them up.
+   */
+  async getTierFees(): Promise<Record<GasPriceTypes, FeeFields>> {
+    const { gasPrice, baseFeePerGas, formattedFeeHistory } =
+      await this.finalizeTransaction({ gasPriceType: GasPriceTypes.ECONOMY });
+    const big = (bn: BNType) => BigInt(bn.toString());
+    const tierFees = (type: GasPriceTypes): FeeFields => {
+      if (gasPrice) return { gasPrice: big(getGasBasedOnType(gasPrice, type)) };
+      const { maxFeePerGas, maxPriorityFeePerGas } = this.getFeeMarketGasInfo(
+        baseFeePerGas!,
+        formattedFeeHistory!,
+        type,
+      );
+      return {
+        maxFeePerGas: big(maxFeePerGas),
+        maxPriorityFeePerGas: big(
+          maxPriorityFeePerGas.gt(maxFeePerGas)
+            ? maxFeePerGas
+            : maxPriorityFeePerGas,
+        ),
+      };
+    };
+    return {
+      [GasPriceTypes.ECONOMY]: tierFees(GasPriceTypes.ECONOMY),
+      [GasPriceTypes.REGULAR]: tierFees(GasPriceTypes.REGULAR),
+      [GasPriceTypes.FAST]: tierFees(GasPriceTypes.FAST),
+      [GasPriceTypes.FASTEST]: tierFees(GasPriceTypes.FASTEST),
+    };
   }
 
   async getGasCosts(): Promise<GasCosts> {

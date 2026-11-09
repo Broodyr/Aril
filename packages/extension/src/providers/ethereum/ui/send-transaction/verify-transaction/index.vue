@@ -197,6 +197,8 @@ const sendAction = async () => {
       ),
     })
     .then(async finalizedTx => {
+      // Fork: kept with the activity so Speed up and Cancel can rebuild it.
+      let signedHex = '';
       const onHash = (hash: string) => {
         trackSendEvents(SendEventType.SendComplete, {
           network: network.value.name,
@@ -208,6 +210,7 @@ const sendAction = async () => {
               ...{
                 transactionHash: hash,
                 nonce: bigIntToHex(finalizedTx.nonce),
+                signedTx: signedHex,
               },
             },
           ],
@@ -234,7 +237,8 @@ const sendAction = async () => {
         payload: finalizedTx,
       })
         .then(signedTx => {
-          broadcastTx(bufferToHex(signedTx.serialize()), network.value.name)
+          signedHex = bufferToHex(signedTx.serialize());
+          broadcastTx(signedHex, network.value.name)
             .then(onHash)
             .catch(() => {
               web3

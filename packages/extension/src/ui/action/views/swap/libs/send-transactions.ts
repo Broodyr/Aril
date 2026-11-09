@@ -537,6 +537,8 @@ export const executeSwap = async (
                             ...{
                               transactionHash: hash,
                               nonce: bigIntToHex(finalizedTx.nonce),
+                              // Fork: so Speed up and Cancel can rebuild it.
+                              signedTx: bufferToHex(signedTx.serialize()),
                             },
                           },
                         ],

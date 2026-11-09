@@ -150,11 +150,30 @@ const checkActivity = (activity: Activity): void => {
   // Fork: the network of now, not the one this view was first created with: a
   // BTC hash went to an EVM node after switching networks or a reload here.
   const networkApi = props.network.api();
+  // Fork: an EVM send with no receipt whose nonce a mined transaction already
+  // used was replaced (Speed up, Cancel, or another wallet); without this it
+  // read "Sending" until it expired. Seen twice in a row, so a node that is
+  // only slow to show this send's own receipt doesn't mark it.
+  let nonceUsedSeen = 0;
   const timer = setInterval(() => {
     networkApi.then(api => {
       api
         .getTransactionStatus(activity.transactionHash, activity.from)
-        .then(info => {
+        .then(async info => {
+          if (
+            !info &&
+            props.network.provider === ProviderName.ethereum &&
+            activity.nonce
+          ) {
+            const used = await (api as EvmAPI)
+              .isNonceUsed(activity.from, activity.nonce)
+              .catch(() => false);
+            nonceUsedSeen = used ? nonceUsedSeen + 1 : 0;
+            if (nonceUsedSeen >= 2) {
+              markReplaced(activity, timer);
+              return;
+            }
+          }
           handleActivityUpdate(activity, info, timer);
         });
     });
@@ -176,6 +195,14 @@ const updateActivitySync = (activity: Activity) => {
     .finally(() => {
       isActivityUpdating = false;
     });
+};
+
+const markReplaced = (activity: Activity, timer: any) => {
+  if (isActivityUpdating) return;
+  activity.status = ActivityStatus.dropped;
+  activity.replaced = true;
+  updateActivitySync(activity).then(() => updateVisibleActivity(activity));
+  clearInterval(timer);
 };
 
 const handleActivityUpdate = (activity: Activity, info: any, timer: any) => {

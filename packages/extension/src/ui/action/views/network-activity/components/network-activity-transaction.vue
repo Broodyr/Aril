@@ -86,8 +86,17 @@
       </button>
       <button @click="replaceMode = 'speedUp'">Speed up</button>
     </div>
+    <replace-evm-transaction
+      v-if="replaceMode && isEvm"
+      :activity="activity"
+      :network="network as EvmNetwork"
+      :account="account!"
+      :is-cancel="replaceMode === 'cancel'"
+      @close="replaceMode = null"
+      @replaced="$emit('replaced')"
+    />
     <speed-up-transaction
-      v-if="replaceMode"
+      v-else-if="replaceMode"
       :activity="activity"
       :network="network as BitcoinNetwork"
       :account="account!"
@@ -149,6 +158,9 @@ import moment from 'moment';
 import TransactionTimer from './transaction-timer.vue';
 import SpeedUpTransaction from '@/providers/bitcoin/ui/speed-up-transaction.vue';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
+import ReplaceEvmTransaction from '@/providers/ethereum/ui/replace-transaction.vue';
+import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
+import { ProviderName } from '@/types/provider';
 import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
 import {
   Activity,
@@ -179,16 +191,28 @@ defineEmits<{ (e: 'replaced'): void }>();
 
 const replaceMode = ref<'speedUp' | 'cancel' | null>(null);
 // Fork: BIP-84 BTC accounts; a hardware account couldn't sign other addresses.
-const canSpeedUp = computed(
-  () =>
+const isEvm = computed(() => props.network.provider === ProviderName.ethereum);
+const canSpeedUp = computed(() => {
+  if (props.activity.status !== ActivityStatus.pending || !props.account)
+    return false;
+  // Fork: EVM sends from this account, replaced by nonce; a send to yourself
+  // is marked incoming, so go by the sender.
+  if (isEvm.value)
+    return (
+      !!props.activity.nonce &&
+      !props.account.isHardware &&
+      props.activity.from.toLowerCase() ===
+        props.account.address.toLowerCase()
+    );
+  return (
     [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
       props.network.name as NetworkNames,
     ) &&
-    props.activity.status === ActivityStatus.pending &&
     !props.activity.isIncoming &&
-    !!props.account?.extendedPublicKey &&
-    !props.account.isHardware,
-);
+    !!props.account.extendedPublicKey &&
+    !props.account.isHardware
+  );
+});
 
 const status = ref('~');
 const date = ref('~');

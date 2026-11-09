@@ -51,6 +51,18 @@ class API implements ProviderAPIInterface {
       return null;
     }
   }
+  /**
+   * Fork: whether a mined transaction of this account already used `nonce`.
+   * With no receipt for a send of that nonce, another transaction took it.
+   */
+  async isNonceUsed(from: string, nonce: string): Promise<boolean> {
+    // web3 rejects Rootstock's checksummed addresses, as in finalizeTransaction
+    const mined = await this.web3.getTransactionCount(
+      from.toLowerCase(),
+      'latest',
+    );
+    return BigInt(mined) > BigInt(nonce);
+  }
   getBalance(address: string): Promise<string> {
     return this.web3.getBalance(address);
   }

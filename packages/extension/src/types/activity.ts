@@ -127,6 +127,8 @@ interface Activity {
   isSelfTransfer?: boolean;
   /** Fork: the replacement made by Cancel */
   isCancel?: boolean;
+  /** Fork: EVM sends from this wallet, the signed transaction as broadcast (hex) */
+  signedTx?: string;
   token: BaseTokenOptions;
   status: ActivityStatus;
   type: ActivityType;
