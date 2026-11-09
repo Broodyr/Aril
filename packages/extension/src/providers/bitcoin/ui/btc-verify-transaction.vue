@@ -78,6 +78,13 @@
           <alert-icon />
           <p>You don't have enough balance for this transaction</p>
         </div>
+        <div
+          v-if="hasUnsafeSighash"
+          class="provider-verify-transaction__error"
+        >
+          <alert-icon />
+          <p>{{ UNSAFE_SIGHASH_MESSAGE }}</p>
+        </div>
       </div>
       <div class="provider-verify-transaction__message">
         <JsonTreeView
@@ -108,7 +115,9 @@
       <base-button
         title="Sign"
         :click="approve"
-        :disabled="isProcessing || !hasEnoughBalance || isPreLoading"
+        :disabled="
+          isProcessing || !hasEnoughBalance || isPreLoading || hasUnsafeSighash
+        "
       />
     </template>
   </common-popup>
@@ -133,12 +142,16 @@ import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { PSBTSigner } from './libs/signer';
+import {
+  unsafeSighashInputs,
+  UNSAFE_SIGHASH_MESSAGE,
+} from '../libs/psbt-sighash';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { GasPriceTypes } from '@/providers/common/types';
 import { SignPSBTOptions } from '../types';
 import { computed } from 'vue';
 import { toBN } from 'web3-utils';
-import { Psbt } from 'bitcoinjs-lib';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
 import BigNumber from 'bignumber.js';
 import { JsonTreeView } from '@/libs/json-tree-view';
 import { trackSendEvents } from '@/libs/metrics';
@@ -269,6 +282,14 @@ const psbtJSON = computed(() => {
   });
   return JSON.stringify(val);
 });
+// Fork: the input's sighash type used to be signed as the site set it, and
+// was never shown.
+const hasUnsafeSighash = computed(
+  () =>
+    !!PSBT.value &&
+    unsafeSighashInputs(PSBT.value, hexToBuffer(account.value.address))
+      .length > 0,
+);
 const hasEnoughBalance = computed(() => {
   if (!PSBT.value) return false;
   return toBN(TokenBalance.value).gte(toBN(getTotalIn.value));
@@ -293,6 +314,7 @@ const setBaseCosts = () => {
 };
 
 const approve = async () => {
+  if (hasUnsafeSighash.value) return;
   isProcessing.value = true;
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value.name,
@@ -306,9 +328,7 @@ const approve = async () => {
         await PSBT.value!.signInputAsync(
           i,
           signer,
-          PSBT.value!.data.inputs[i].sighashType
-            ? [PSBT.value!.data.inputs[i].sighashType!]
-            : undefined,
+          [Transaction.SIGHASH_ALL],
         );
         if (psbtOptions.value.autoFinalized) PSBT.value!.finalizeInput(i);
       }
