@@ -32,7 +32,7 @@
               :class="{ selected: tier === selectedTier }"
               @click="selectedTier = tier"
             >
-              {{ tierNames[tier] }}
+              {{ FeeDescriptions[tier].title }}
               <span>{{ toCoin(tierMaxFee(tier)) }}</span>
             </button>
           </div>
@@ -92,6 +92,7 @@ import { GasPriceTypes } from '@/providers/common/types';
 import { EvmNetwork } from '../types/evm-network';
 import type EvmAPI from '../libs/api';
 import Transaction from '../libs/transaction';
+import { FeeDescriptions } from '../libs/transaction/gas-utils';
 import broadcastTx from '../libs/tx-broadcaster';
 import {
   buildReplacement,
@@ -124,12 +125,6 @@ const tierOrder = [
   GasPriceTypes.FAST,
   GasPriceTypes.FASTEST,
 ];
-const tierNames: Record<GasPriceTypes, string> = {
-  [GasPriceTypes.ECONOMY]: 'Economy',
-  [GasPriceTypes.REGULAR]: 'Regular',
-  [GasPriceTypes.FAST]: 'Fast',
-  [GasPriceTypes.FASTEST]: 'Fastest',
-};
 
 const isLoading = ref(true);
 const loadError = ref('');

@@ -243,6 +243,7 @@ import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { TransactionSigner } from './libs/signer';
+import { isSelfSend } from '../libs/activity-handlers/is-self-send';
 import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import { generateAddress, bigIntToBytes } from '@ethereumjs/util';
 import ActivityState from '@/libs/activity-state';
@@ -431,7 +432,13 @@ const approve = async () => {
                     bigIntToBytes(tx.nonce),
                   ),
                 ),
-            isIncoming: tx.getSenderAddress().toString() === tx.to?.toString(),
+            // Fork: a send to yourself reads "Moving to yourself".
+            isIncoming: false,
+            isSelfTransfer: isSelfSend(
+              account.value.address,
+              tx.to?.toString(),
+              account.value.address,
+            ),
             network: network.value.name,
             status: ActivityStatus.pending,
             timestamp: new Date().getTime(),

@@ -5,6 +5,17 @@ import { Activity, ActivityStatus } from '@/types/activity';
 const STORAGE_KEY = 'activity';
 const MAX_PENDING_TIME = 12 * 60 * 60 * 1000; // 12 hours
 
+/**
+ * Whether a stored entry survives a save. A pending entry is dropped after 12
+ * hours, except (fork) an EVM send this wallet signed: the activity screen
+ * resolves it by its receipt or its nonce, and one still stuck after 12 hours
+ * is the one that most needs Speed up or Cancel.
+ */
+export const isKept = (a: Activity, now: number): boolean =>
+  a.status !== ActivityStatus.pending ||
+  a.timestamp > now - MAX_PENDING_TIME ||
+  (!!a.signedTx && !!a.nonce);
+
 class ActivityState {
   #storage: BrowserStorage;
   constructor() {
@@ -53,11 +64,7 @@ class ActivityState {
       return b.timestamp - a.timestamp;
     });
     const currentTime = new Date().getTime();
-    combined = combined.filter(
-      a =>
-        a.status !== ActivityStatus.pending ||
-        a.timestamp > currentTime - MAX_PENDING_TIME,
-    );
+    combined = combined.filter(a => isKept(a, currentTime));
     await this.setActivitiesById(
       combined.slice(0, 50),
       this.getActivityId(options),

@@ -1,3 +1,4 @@
+import { isSelfSend } from '../../is-self-send';
 import cacheFetch from '@/libs/cache-fetch';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import {
@@ -61,6 +62,7 @@ export default async (
           ? activity.contractAddress
           : txData.tokenTo!,
         isIncoming: activity.from !== address,
+        isSelfTransfer: isSelfSend(activity.from, activity.to, address),
         network: network.name,
         rawInfo: activity,
         status: activity.status

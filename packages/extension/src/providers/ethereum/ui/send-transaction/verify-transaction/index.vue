@@ -103,6 +103,7 @@ import ActivityState from '@/libs/activity-state';
 import { EnkryptAccount } from '@enkryptcom/types';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import broadcastTx from '@/providers/ethereum/libs/tx-broadcaster';
+import { isSelfSend } from '@/providers/ethereum/libs/activity-handlers/is-self-send';
 import { BaseNetwork } from '@/types/base-network';
 import { bigIntToHex } from '@ethereumjs/util';
 import { toBN } from 'web3-utils';
@@ -171,7 +172,13 @@ const sendAction = async () => {
   const txActivity: Activity = {
     from: txData.fromAddress,
     to: txData.toAddress,
-    isIncoming: txData.fromAddress === txData.toAddress,
+    // Fork: a send to yourself reads "Moving to yourself", not "Receiving".
+    isIncoming: false,
+    isSelfTransfer: isSelfSend(
+      txData.fromAddress,
+      txData.toAddress,
+      txData.fromAddress,
+    ),
     network: network.value.name,
     status: ActivityStatus.pending,
     timestamp: new Date().getTime(),

@@ -1,3 +1,4 @@
+import { isSelfSend } from '../../is-self-send';
 import { numberToHex } from 'web3-utils';
 import {
   Activity,
@@ -78,6 +79,7 @@ export default async (
       from: activity.from,
       to: activity.contractAddress ? activity.contractAddress : activity.to!,
       isIncoming: activity.from !== address,
+      isSelfTransfer: isSelfSend(activity.from, activity.to, address),
       network: network.name,
       rawInfo: activity,
       status: ActivityStatus.success,

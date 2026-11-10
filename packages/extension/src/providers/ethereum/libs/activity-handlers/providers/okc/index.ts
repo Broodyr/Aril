@@ -1,3 +1,4 @@
+import { isSelfSend } from '../../is-self-send';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { numberToHex } from 'web3-utils';
 import {
@@ -88,6 +89,7 @@ export default async (
           ? activity.contractAddress
           : txData.tokenTo!,
         isIncoming: activity.from !== address,
+        isSelfTransfer: isSelfSend(activity.from, activity.to, address),
         network: network.name,
         rawInfo: activity,
         status: ActivityStatus.success,
