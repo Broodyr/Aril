@@ -261,7 +261,12 @@ export const movementOf = (
 export const toActivity = (
   tx: ParsedTx,
   owner: string,
-  network: { name: NetworkNames; icon: string; currencyName: string; currencyNameLong: string },
+  network: {
+    name: NetworkNames;
+    icon: string;
+    currencyName: string;
+    currencyNameLong: string;
+  },
   labels: Record<string, TokenLabel>,
   ownerTokenAccounts: Set<string> = new Set(),
 ): Activity | null => {
@@ -360,31 +365,40 @@ const getLabels = async (
     .getMarketInfoByContracts(mints, CoingeckoPlatform.Solana)
     .catch(() => ({}) as Record<string, null>);
   const api = (await network.api()) as SolAPI;
-  await Promise.all(
-    mints.map(async mint => {
-      // A failed lookup leaves the mint unlabelled, never the history empty.
-      const onChain = await api.getTokenInfo(mint).catch(() => null);
-      const known = onChain && onChain.symbol !== 'UNKNWN' ? onChain : null;
-      const cg = priced[mint];
-      if (cg) {
-        // As in the asset list: a priced token's name comes from CoinGecko by
-        // contract, so a look-alike can't borrow it.
-        labels[mint] = {
-          name: cg.name,
-          symbol: withRealCasing(cg.symbol, known?.symbol),
-          icon: cg.image,
-          price: (cg.current_price ?? 0).toString(),
-        };
-      } else if (known) {
-        labels[mint] = {
-          name: known.name,
-          symbol: known.symbol,
-          icon: known.icon ?? network.icon,
-          price: '0',
-        };
-      }
-    }),
-  );
+  // One request for every mint's metadata. A failed lookup leaves the mints
+  // unlabelled, never the history empty.
+  const onChain = await api
+    .getTokenInfoBatch(mints)
+    .catch(() => ({}) as Record<string, null>);
+  mints.forEach(mint => {
+    const info = onChain[mint];
+    // An unpriced token calling itself SOL would read as SOL received; it's
+    // labelled by its address instead, like a token without metadata.
+    const known =
+      info?.symbol &&
+      (priced[mint] ||
+        info.symbol.toLowerCase() !== network.currencyName.toLowerCase())
+        ? info
+        : null;
+    const cg = priced[mint];
+    if (cg) {
+      // As in the asset list: a priced token's name comes from CoinGecko by
+      // contract, so a look-alike can't borrow it.
+      labels[mint] = {
+        name: cg.name,
+        symbol: withRealCasing(cg.symbol, known?.symbol),
+        icon: cg.image,
+        price: (cg.current_price ?? 0).toString(),
+      };
+    } else if (known) {
+      labels[mint] = {
+        name: known.name,
+        symbol: known.symbol,
+        icon: known.icon ?? network.icon,
+        price: '0',
+      };
+    }
+  });
   return labels;
 };
 

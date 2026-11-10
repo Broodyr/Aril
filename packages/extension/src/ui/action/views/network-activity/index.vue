@@ -30,6 +30,7 @@
             :activity="item"
             :network="network"
             :account="accountInfo.selectedAccount ?? undefined"
+            :look-alike="isLookAlikeRow(item)"
             @replaced="onReplaced"
           />
         </div>
@@ -94,6 +95,8 @@ import Swap, {
 import EvmAPI from '@/providers/ethereum/libs/api';
 import type Web3Eth from 'web3-eth';
 import { OperationStatus } from '@massalabs/massa-web3';
+import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
+import { lookAlikes } from '@/libs/look-alike';
 
 const props = defineProps({
   network: {
@@ -141,6 +144,49 @@ const activityCheckTimers: ReturnType<typeof setInterval>[] = [];
 const activityAddress = computed(() =>
   props.network.displayAddress(props.accountInfo.selectedAccount!.address),
 );
+
+// Fork: flag rows whose other party looks like an address you've sent to (or
+// one of your own) without being it: address poisoning. Nothing is hidden.
+const recentlySent = ref<string[]>([]);
+const loadRecentlySent = () => {
+  const name = props.network.name;
+  new RecentlySentAddressesState()
+    .getRecentlySentAddresses(name)
+    .then(list => {
+      if (props.network.name === name) recentlySent.value = list ?? [];
+    })
+    .catch(() => (recentlySent.value = []));
+};
+const counterparty = (a: Activity) =>
+  a.type === ActivityType.transaction && !a.isSelfTransfer
+    ? props.network.displayAddress(a.isIncoming ? a.from : a.to)
+    : '';
+const lookAlikeSet = computed(() => {
+  const mine = props.network.displayAddress(selectedAddress.value || '');
+  const list = activities.value as Activity[];
+  const known = [
+    ...recentlySent.value,
+    ...props.accountInfo.activeAccounts.map(acc =>
+      props.network.displayAddress(acc.address),
+    ),
+    // Sends this account signed; a scammer can't make one of those.
+    ...list
+      .filter(
+        a =>
+          a.type === ActivityType.transaction &&
+          !a.isIncoming &&
+          !a.isSelfTransfer &&
+          a.status === ActivityStatus.success &&
+          props.network.displayAddress(a.from) === mine,
+      )
+      .map(a => props.network.displayAddress(a.to)),
+  ];
+  return lookAlikes(list.map(counterparty), known);
+});
+const isLookAlikeRow = (a: Activity) => {
+  const c = counterparty(a);
+  return !!c && lookAlikeSet.value.has(c);
+};
 
 const updateVisibleActivity = (activity: Activity): void => {
   activities.value.forEach((act, idx) => {
@@ -347,6 +393,7 @@ const setActivities = () => {
   activities.value = [];
   isNoActivity.value = false;
   activityError.value = '';
+  loadRecentlySent();
   if (props.accountInfo.selectedAccount)
     props.network
       .getAllActivity(activityAddress.value)

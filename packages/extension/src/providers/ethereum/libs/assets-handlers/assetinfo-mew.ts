@@ -22,6 +22,8 @@ import getTomoBalances from './tomochain';
 import getSolBalances from './solanachain';
 import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
 import { getTokenSymbols, withRealCasing } from '@/libs/token-symbols-state';
+import type SolAPI from '@/providers/solana/libs/api';
+import { ERC20TokenInfo } from '../../types';
 
 const API_ENPOINT = 'https://tokenbalance.mewapi.io/';
 const API_ENPOINT2 = 'https://partners.mewapi.io/balances/';
@@ -298,33 +300,48 @@ export default (
     };
 
     // Fork: CoinGecko's symbols are all lower-case; take the casing from each
-    // contract's own symbol() (stETH, cbBTC). A failed lookup never fails the
-    // balances, the symbol is just upper-cased as before.
-    const onChainSymbols =
-      networkName !== NetworkNames.Solana && network.api
-        ? await network
-            .api()
-            .then(api =>
-              getTokenSymbols(
-                network.name,
-                Object.keys(marketInfo).filter(
-                  a =>
-                    a !== NATIVE_TOKEN_ADDRESS && marketInfo[a] && tokenInfo[a],
-                ),
-                contract =>
+    // contract's own symbol() (stETH, cbBTC), or for Solana from the mint's
+    // metadata, all mints in one request. A failed lookup never fails the
+    // balances, the symbol is just upper-cased as before. Solana mints are
+    // case-sensitive, so they're kept as they are.
+    const isSolana = networkName === NetworkNames.Solana;
+    const symbolKey = (address: string) =>
+      isSolana ? address : address.toLowerCase();
+    const pricedContracts = Object.keys(marketInfo).filter(
+      a => a !== NATIVE_TOKEN_ADDRESS && marketInfo[a] && tokenInfo[a],
+    );
+    const onChainSymbols: Record<string, string> = network.api
+      ? await network
+          .api()
+          .then(api =>
+            isSolana
+              ? getTokenSymbols(
+                  network.name,
+                  pricedContracts,
+                  async () => undefined,
+                  {
+                    caseSensitive: true,
+                    lookupMany: mints =>
+                      (api as SolAPI)
+                        .getTokenInfoBatch(mints)
+                        .then(found =>
+                          Object.fromEntries(
+                            mints.map(m => [m, found[m]?.symbol || undefined]),
+                          ),
+                        ),
+                  },
+                )
+              : getTokenSymbols(network.name, pricedContracts, contract =>
                   (api as API)
                     .getTokenInfo(contract)
                     .then(t => (t.symbol === 'UNKNWN' ? undefined : t.symbol)),
-              ),
-            )
-            .catch(() => ({}) as Record<string, string>)
-        : {};
+                ),
+          )
+          .catch(() => ({}) as Record<string, string>)
+      : {};
     const displaySymbol = (address: string, market: CoinGeckoTokenMarket) => {
       if (address === NATIVE_TOKEN_ADDRESS) return network.currencyName;
-      return withRealCasing(
-        market.symbol,
-        onChainSymbols[address.toLowerCase()],
-      );
+      return withRealCasing(market.symbol, onChainSymbols[symbolKey(address)]);
     };
 
     const unknownTokens: string[] = [];
@@ -369,34 +386,54 @@ export default (
     assets.unshift(nativeAsset as AssetsType);
     if (unknownTokens.length && network.api) {
       const api = (await network.api()) as API;
-      const promises = unknownTokens.map(t => api.getTokenInfo(t));
-      await Promise.all(promises).then(tokenMeta => {
-        tokenMeta.forEach((tInfo, idx) => {
-          if (tInfo.symbol === 'UNKNWN') return;
-          const userBalance = fromBase(
-            balances[unknownTokens[idx]].balance,
-            tInfo.decimals,
-          );
-          const asset: AssetsType = {
-            balance: toBN(balances[unknownTokens[idx]].balance).toString(),
-            balancef: formatFloatingPointValue(userBalance).value,
-            balanceUSD: 0,
-            balanceUSDf: '0',
-            icon:
-              tokenInfo[unknownTokens[idx]]?.logoURI ||
-              tInfo.icon ||
-              network.icon,
-            name: tInfo.name,
-            symbol: tInfo.symbol,
-            value: '0',
-            valuef: '0',
-            contract: unknownTokens[idx],
-            decimals: tInfo.decimals,
-            sparkline: '',
-            priceChangePercentage: 0,
-          };
-          assets.push(asset);
-        });
+      // Fork: Solana asks for all unpriced mints in one request; a mint with
+      // no metadata is still listed, by its address, rather than dropped.
+      const tokenMeta: (ERC20TokenInfo | null)[] = isSolana
+        ? await (api as unknown as SolAPI)
+            .getTokenInfoBatch(unknownTokens)
+            .then(found =>
+              unknownTokens.map(m => {
+                const info = found[m];
+                if (!info) return null;
+                // A token calling itself SOL (spam) is shown by its address.
+                const borrowsNative =
+                  info.symbol.toLowerCase() ===
+                  network.currencyName.toLowerCase();
+                if (info.symbol && !borrowsNative) return info;
+                return {
+                  ...info,
+                  name: 'Unknown token',
+                  symbol: `${m.slice(0, 4)}…${m.slice(-4)}`,
+                };
+              }),
+            )
+            .catch(() => [])
+        : await Promise.all(unknownTokens.map(t => api.getTokenInfo(t)));
+      tokenMeta.forEach((tInfo, idx) => {
+        if (!tInfo || tInfo.symbol === 'UNKNWN') return;
+        const userBalance = fromBase(
+          balances[unknownTokens[idx]].balance,
+          tInfo.decimals,
+        );
+        const asset: AssetsType = {
+          balance: toBN(balances[unknownTokens[idx]].balance).toString(),
+          balancef: formatFloatingPointValue(userBalance).value,
+          balanceUSD: 0,
+          balanceUSDf: '0',
+          icon:
+            tokenInfo[unknownTokens[idx]]?.logoURI ||
+            tInfo.icon ||
+            network.icon,
+          name: tInfo.name,
+          symbol: tInfo.symbol,
+          value: '0',
+          valuef: '0',
+          contract: unknownTokens[idx],
+          decimals: tInfo.decimals,
+          sparkline: '',
+          priceChangePercentage: 0,
+        };
+        assets.push(asset);
       });
     }
     return assets;

@@ -111,6 +111,49 @@ describe('token symbols state', () => {
   });
 });
 
+describe('token symbols state for Solana', () => {
+  beforeEach(() => stored.clear());
+  const SOL = NetworkNames.Solana;
+  const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+  const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
+  const opts = (many: (m: string[]) => Promise<Record<string, string>>) => ({
+    caseSensitive: true,
+    lookupMany: vi.fn(many),
+  });
+
+  it('keeps mints as they are and asks for all of them at once', async () => {
+    const lookup = vi.fn(async () => undefined);
+    const o = opts(async () => ({ [USDC]: 'USDC', [JUP]: 'JUP' }));
+    expect(await getTokenSymbols(SOL, [USDC, JUP], lookup, o)).toEqual({
+      [USDC]: 'USDC',
+      [JUP]: 'JUP',
+    });
+    expect(o.lookupMany.mock.calls).toEqual([[[USDC, JUP]]]);
+    expect(lookup).not.toHaveBeenCalled();
+    expect(stored.get(SOL)).toEqual({ [USDC]: 'USDC', [JUP]: 'JUP' });
+  });
+
+  it('asks again only for what it has not stored', async () => {
+    await getTokenSymbols(
+      SOL,
+      [USDC],
+      vi.fn(),
+      opts(async () => ({ [USDC]: 'USDC' })),
+    );
+    const o = opts(async () => ({ [JUP]: 'JUP' }));
+    await getTokenSymbols(SOL, [USDC, JUP], vi.fn(), o);
+    expect(o.lookupMany.mock.calls).toEqual([[[JUP]]]);
+  });
+
+  it('a failed batch leaves every mint out, to try next time', async () => {
+    const o = opts(async () => {
+      throw new Error('rate limited');
+    });
+    expect(await getTokenSymbols(SOL, [USDC, JUP], vi.fn(), o)).toEqual({});
+    expect(stored.get(SOL)).toBeUndefined();
+  });
+});
+
 describe('withRealCasing', () => {
   it('takes the on-chain casing', () => {
     expect(withRealCasing('steth', 'stETH')).toBe('stETH');

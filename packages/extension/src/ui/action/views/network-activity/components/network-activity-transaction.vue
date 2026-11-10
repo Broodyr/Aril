@@ -59,6 +59,13 @@
               {{ activity.chainId }}</span
             >
           </p>
+          <p
+            v-if="lookAlike"
+            class="network-activity__transaction-info-lookalike"
+            title="Scammers send from an address that starts and ends like one you use, hoping you copy it from here. Copy addresses from your contacts or the recipient instead."
+          >
+            Looks like an address you've used. Don't copy it.
+          </p>
         </div>
       </div>
 
@@ -78,10 +85,7 @@
       </div>
     </a>
     <div v-if="canSpeedUp" class="network-activity__speed-up">
-      <button
-        v-if="!activity.isSelfTransfer"
-        @click="replaceMode = 'cancel'"
-      >
+      <button v-if="!activity.isSelfTransfer" @click="replaceMode = 'cancel'">
         Cancel
       </button>
       <button @click="replaceMode = 'speedUp'">Speed up</button>
@@ -186,6 +190,11 @@ const props = defineProps({
     type: Object as PropType<EnkryptAccount>,
     default: undefined,
   },
+  // Fork: the other party looks like an address you've used (address poisoning).
+  lookAlike: {
+    type: Boolean,
+    default: false,
+  },
 });
 defineEmits<{ (e: 'replaced'): void }>();
 
@@ -201,8 +210,7 @@ const canSpeedUp = computed(() => {
     return (
       !!props.activity.nonce &&
       !props.account.isHardware &&
-      props.activity.from.toLowerCase() ===
-        props.account.address.toLowerCase()
+      props.activity.from.toLowerCase() === props.account.address.toLowerCase()
     );
   return (
     [NetworkNames.Bitcoin, NetworkNames.BitcoinTest].includes(
@@ -473,6 +481,13 @@ onMounted(() => {
           }
           .dropped {
             color: @tertiaryLabel;
+            font-weight: 500;
+          }
+
+          &.network-activity__transaction-info-lookalike {
+            display: block;
+            margin-top: 2px;
+            color: #d97706;
             font-weight: 500;
           }
         }

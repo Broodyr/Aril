@@ -66,23 +66,11 @@ class API implements ProviderAPIInterface {
   }
 
   getTokenInfo = async (contractAddress: string): Promise<SPLTokenInfo> => {
-    const tokenResponse: {
-      result?: {
-        token_info: {
-          symbol: string;
-          decimals: number;
-        };
-        content: {
-          files: { uri: string }[];
-          metadata: {
-            name: string;
-            symbol: string;
-          };
-        };
-      };
-    } = await cacheFetch(
+    const tokenResponse: { result?: DasAsset } = await cacheFetch(
       {
         url: this.node,
+        // Fork: the node answers 415 without it, so every lookup failed.
+        headers: { 'Content-Type': 'application/json' },
         post: {
           jsonrpc: '2.0',
           id: 1,
@@ -98,19 +86,7 @@ class API implements ProviderAPIInterface {
     // of a thousand (upstream guessed 9).
     let decimals = 0;
     if (tokenResponse.result) {
-      return {
-        name: tokenResponse.result.content.metadata.name
-          ? tokenResponse.result.content.metadata.name
-          : tokenResponse.result.content.metadata.symbol,
-        symbol: tokenResponse.result.content.metadata.symbol,
-        decimals: tokenResponse.result.token_info.decimals,
-        icon:
-          tokenResponse.result.content.files &&
-          tokenResponse.result.content.files.length > 0 &&
-          tokenResponse.result.content.files[0].uri
-            ? `https://img.mewapi.io/?image=${tokenResponse.result.content.files[0].uri}`
-            : undefined,
-      };
+      return assetToInfo(tokenResponse.result);
     } else {
       await this.web3
         .getParsedAccountInfo(new PublicKey(contractAddress))
@@ -128,5 +104,72 @@ class API implements ProviderAPIInterface {
       icon: undefined,
     };
   };
+
+  /**
+   * Fork: names of many tokens in one DAS getAssetBatch request, where
+   * getTokenInfo asks once per token. A mint the node doesn't know maps to
+   * null; one without metadata has an empty symbol. Throws when the node doesn't answer, so callers can fall back.
+   */
+  getTokenInfoBatch = async (
+    mints: string[],
+  ): Promise<Record<string, SPLTokenInfo | null>> => {
+    const ids = Array.from(new Set(mints)).sort();
+    const out: Record<string, SPLTokenInfo | null> = {};
+    for (let i = 0; i < ids.length; i += DAS_BATCH) {
+      const chunk = ids.slice(i, i + DAS_BATCH);
+      const res: {
+        result?: (DasAsset | null)[];
+        error?: { message?: string };
+      } = await cacheFetch(
+        {
+          url: this.node,
+          // Fork: the node answers 415 without it, so every lookup failed.
+          headers: { 'Content-Type': 'application/json' },
+          post: {
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'getAssetBatch',
+            params: { ids: chunk },
+          },
+        },
+        6 * 60 * 60 * 1000,
+      );
+      if (!Array.isArray(res?.result))
+        throw new Error(res?.error?.message ?? 'No token names from the node');
+      chunk.forEach((id, idx) => {
+        const asset = res.result![idx];
+        out[id] = asset ? assetToInfo(asset) : null;
+      });
+    }
+    return out;
+  };
 }
+
+// DAS allows up to 1000 ids per getAssetBatch.
+const DAS_BATCH = 1000;
+
+interface DasAsset {
+  token_info?: {
+    symbol?: string;
+    decimals?: number;
+  };
+  content?: {
+    files?: { uri?: string }[];
+    metadata?: {
+      name?: string;
+      symbol?: string;
+    };
+  };
+}
+
+const assetToInfo = (asset: DasAsset): SPLTokenInfo => {
+  const metadata = asset.content?.metadata ?? {};
+  const file = asset.content?.files?.[0]?.uri;
+  return {
+    name: metadata.name ? metadata.name : (metadata.symbol ?? ''),
+    symbol: metadata.symbol ?? '',
+    decimals: asset.token_info?.decimals ?? 0,
+    icon: file ? `https://img.mewapi.io/?image=${file}` : undefined,
+  };
+};
 export default API;
