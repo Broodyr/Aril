@@ -3,6 +3,7 @@ import { SolanaNetwork, SolanaNetworkOptions } from '../types/sol-network';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import assetsInfoHandler from '@/providers/ethereum/libs/assets-handlers/assetinfo-mew';
 import heliusNFTHandler from '@/libs/nft-handlers/helius-solana';
+import solanaActivity from '../libs/activity-handler';
 import icon from './icons/sol.webp';
 
 const solanaOptions: SolanaNetworkOptions = {
@@ -18,7 +19,7 @@ const solanaOptions: SolanaNetworkOptions = {
   decimals: 9,
   node: 'https://nodes.mewapi.io/rpc/sol',
   coingeckoID: 'solana',
-  activityHandler: wrapActivityHandler(() => Promise.resolve([])),
+  activityHandler: wrapActivityHandler(solanaActivity),
   basePath: "m/44'/501'",
   assetsInfoHandler,
   NFTHandler: heliusNFTHandler,
