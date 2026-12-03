@@ -6,8 +6,10 @@ import { WalletCoin } from '../types';
 export const POSSIBLE_DUST_SATS = 1000;
 
 /** txCount counts this coin's own transaction, so above 1 means other history. */
-export const isPossibleDust = (value: number, addressTxCount: number): boolean =>
-  value <= POSSIBLE_DUST_SATS && addressTxCount > 1;
+export const isPossibleDust = (
+  value: number,
+  addressTxCount: number,
+): boolean => value <= POSSIBLE_DUST_SATS && addressTxCount > 1;
 
 export const isSpendable = (coin: WalletCoin): boolean =>
   !coin.carriesRunes && !coin.held;
@@ -133,9 +135,10 @@ export const selectCoins = <T extends { value: number }>(options: {
   dust: number;
   /** inputs spent alongside the selection that fund neither the amount nor the fee (an ordinal) */
   fixedInputs?: number;
+  /** coins with the same key are spent together or not at all (see groupCoins) */
+  groupKey?: (coin: T) => string;
 }): CoinSelection<T> => {
   const { amount, feeRate, paymentType, dust, fixedInputs = 0 } = options;
-  const sorted = [...options.utxos].sort((a, b) => b.value - a.value);
   const planWith = (coins: T[]) =>
     planBTCSend({
       inputCount: coins.length + fixedInputs,
@@ -146,17 +149,19 @@ export const selectCoins = <T extends { value: number }>(options: {
       paymentType,
       dust,
     });
+  const largestFirst = (coins: T[]) =>
+    [...coins].sort((a, b) => b.value - a.value);
 
   // Coins worth less than the fee to spend them only make a changeless match worse.
-  const inputVBytes =
-    calculateSizeBasedOnType(2, 1, paymentType) -
-    calculateSizeBasedOnType(1, 1, paymentType);
-  const inputFee = inputVBytes * feeRate;
-  const candidates = sorted.filter(c => c.value > inputFee);
+  const inputFee = inputVBytes(paymentType) * feeRate;
+  const units = groupCoins(options.utxos, options.groupKey, inputFee);
+  const candidates = units.filter(u => u.value > u.coins.length * inputFee);
   const remainingEffective: number[] = new Array(candidates.length + 1).fill(0);
   for (let i = candidates.length - 1; i >= 0; i--)
     remainingEffective[i] =
-      remainingEffective[i + 1] + candidates[i].value - inputFee;
+      remainingEffective[i + 1] +
+      candidates[i].value -
+      candidates[i].coins.length * inputFee;
   // fee of a tx with no selected coins; each coin adds about inputFee
   const baseFee = feeForSize(fixedInputs, 1, feeRate, paymentType);
 
@@ -164,9 +169,14 @@ export const selectCoins = <T extends { value: number }>(options: {
   let best = null as { picked: number[]; waste: number } | null;
   let tries = 0;
   const picked: number[] = [];
-  const search = (i: number, total: number, effective: number) => {
+  const search = (
+    i: number,
+    total: number,
+    effective: number,
+    coinCount: number,
+  ) => {
     if (++tries > BNB_MAX_TRIES) return;
-    const inputs = picked.length + fixedInputs;
+    const inputs = coinCount + fixedInputs;
     const low = amount + feeForSize(inputs, 1, feeRate, paymentType);
     const high = amount + feeForSize(inputs, 2, feeRate, paymentType) + dust;
     if (picked.length > 0 && total >= low && total < high) {
@@ -180,27 +190,65 @@ export const selectCoins = <T extends { value: number }>(options: {
     if (i === candidates.length) return;
     // 2 sats of slack for per-size rounding in feeForSize
     if (effective + remainingEffective[i] < amount + baseFee - 2) return;
+    const unit = candidates[i];
     picked.push(i);
     search(
       i + 1,
-      total + candidates[i].value,
-      effective + candidates[i].value - inputFee,
+      total + unit.value,
+      effective + unit.value - unit.coins.length * inputFee,
+      coinCount + unit.coins.length,
     );
     picked.pop();
-    search(i + 1, total, effective);
+    search(i + 1, total, effective, coinCount);
   };
-  search(0, 0, 0);
+  search(0, 0, 0, 0);
 
   if (best) {
-    const coins = best.picked.map(i => candidates[i]);
+    const coins = largestFirst(best.picked.flatMap(i => candidates[i].coins));
     return { coins, plan: planWith(coins) };
   }
 
   const coins: T[] = [];
-  for (const coin of sorted) {
-    coins.push(coin);
+  for (const unit of units) {
+    coins.push(...unit.coins);
     const plan = planWith(coins);
-    if (!plan.insufficient) return { coins, plan };
+    if (!plan.insufficient) return { coins: largestFirst(coins), plan };
   }
-  return { coins: sorted, plan: planWith(sorted) };
+  const all = largestFirst(units.flatMap(u => u.coins));
+  return { coins: all, plan: planWith(all) };
+};
+
+/** vbytes one more P2WPKH (or the network's) input adds */
+export const inputVBytes = (paymentType: PaymentType): number =>
+  calculateSizeBasedOnType(2, 1, paymentType) -
+  calculateSizeBasedOnType(1, 1, paymentType);
+
+/**
+ * Fork: coins spent together, largest total first. With a key (the coin's
+ * address), every coin of an address goes into one unit: spending one coin
+ * publishes the address's public key, and a coin left behind would then sit
+ * behind it (Bitcoin Core's avoid_partial_spends). It also links nothing new,
+ * since the address already links them. A coin worth less than its own input
+ * fee stays out of a unit that has others: spending it costs more than it holds.
+ * Without a key every coin is its own unit.
+ */
+export const groupCoins = <T extends { value: number }>(
+  coins: T[],
+  key: ((coin: T) => string) | undefined,
+  inputFee: number,
+): { coins: T[]; value: number }[] => {
+  const groups = new Map<string, T[]>();
+  coins.forEach((coin, i) => {
+    const k = key ? key(coin) : String(i);
+    groups.set(k, [...(groups.get(k) ?? []), coin]);
+  });
+  return [...groups.values()]
+    .map(group => {
+      const worth = group.filter(c => c.value > inputFee);
+      const kept = (worth.length ? worth : group).sort(
+        (a, b) => b.value - a.value,
+      );
+      return { coins: kept, value: kept.reduce((s, c) => s + c.value, 0) };
+    })
+    .sort((a, b) => b.value - a.value);
 };

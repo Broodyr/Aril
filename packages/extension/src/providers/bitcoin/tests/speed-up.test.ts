@@ -53,8 +53,12 @@ const maxTx = (): HaskoinTxType =>
     fee: 110,
     outputs: [{ address: THEM, pkscript: SCRIPT, value: 99_890 }],
   });
-const coin = (txid: string, value: number): HaskoinUnspentType => ({
-  address: MINE_1,
+const coin = (
+  txid: string,
+  value: number,
+  address = MINE_1,
+): HaskoinUnspentType => ({
+  address,
   block: { height: 10, position: 0 },
   txid,
   index: 0,
@@ -237,7 +241,7 @@ describe('Speed up: who pays', () => {
         ...base,
         tx: maxTx(),
         feeRate: 10,
-        spareCoins: [coin('small', 1000), coin('big', 50_000)],
+        spareCoins: [coin('small', 1000, 'tb1qother'), coin('big', 50_000)],
       }),
     );
     expect(plan.addedCoins).toBe(1);
@@ -250,11 +254,32 @@ describe('Speed up: who pays', () => {
     expect(conserved(plan)).toBe(plan.fee);
   });
 
+  it('adds every coin of an address together', () => {
+    const plan = planOf(
+      planSpeedUp({
+        ...base,
+        tx: maxTx(),
+        feeRate: 10,
+        spareCoins: [
+          coin('alone', 40_000, 'tb1qother'),
+          coin('sibling', 2_000),
+          coin('big', 50_000),
+          coin('dust', 300), // costs more than it holds: stays
+        ],
+      }),
+    );
+    expect(plan.inputs.slice(1).map(i => i.hash)).toEqual(['big', 'sibling']);
+    expect(plan.addedCoins).toBe(2);
+    expect(conserved(plan)).toBe(plan.fee);
+  });
+
   it('asks before the recipient gets less', () => {
     const result = planSpeedUp({ ...base, tx: maxTx(), feeRate: 10 });
     if (isRefusal(result)) throw new Error(result.refused);
     expect(result.needsConsent).toBe(true);
-    expect(result.plan.recipientReduction).toBe(99_890 - (100_000 - result.plan.fee));
+    expect(result.plan.recipientReduction).toBe(
+      99_890 - (100_000 - result.plan.fee),
+    );
   });
 
   it('reduces the recipient once the user agreed', () => {

@@ -179,6 +179,76 @@ describe('selectCoins', () => {
     expect(withOrdinal.plan.fee - plain.plan.fee).toBe(680);
   });
 
+  describe('every coin of an address together', () => {
+    const at = (address: string, ...values: number[]) =>
+      values.map((value, i) => ({ value, address, id: `${address}${i}` }));
+    const selectGrouped = (
+      utxos: { value: number; address: string }[],
+      amount: number,
+      feeRate = 10,
+    ) =>
+      selectCoins({
+        utxos,
+        amount,
+        feeRate,
+        paymentType: P2WPKH,
+        dust: DUST,
+        groupKey: c => c.address,
+      });
+
+    it('takes the other coins of an address it spends from', () => {
+      const utxos = [...at('a', 200_000, 30_000), ...at('b', 120_000)];
+      expect(select(utxos, 100_000).coins.map(c => c.value)).toEqual([200_000]);
+      const { coins: picked, plan } = selectGrouped(utxos, 100_000);
+      expect(picked.map(c => c.id)).toEqual(['a0', 'a1']);
+      expect(plan.insufficient).toBe(false);
+    });
+
+    it('can prefer another address when that needs no change', () => {
+      const amount = 50_000;
+      const exact = amount + feeForSize(2, 1, 10, P2WPKH);
+      const utxos = [
+        ...at('a', 400_000, 5_000),
+        ...at('b', exact - 20_000, 20_000),
+      ];
+      const { coins: picked, plan } = selectGrouped(utxos, amount);
+      expect(picked.map(c => c.id)).toEqual(['b0', 'b1']);
+      expect(plan.change).toBe(0);
+    });
+
+    it('leaves a coin out that costs more than it holds', () => {
+      const { coins: picked } = selectGrouped(at('a', 200_000, 500), 100_000);
+      expect(picked.map(c => c.value)).toEqual([200_000]);
+    });
+
+    it('agrees with planBTCSend and never splits an address', () => {
+      const utxos = [
+        ...at('a', 1_234, 56_789),
+        ...at('b', 98_765),
+        ...at('c', 43_210, 77_777, 5_555),
+      ];
+      for (const amount of [1_000, 50_000, 120_000, 200_000]) {
+        const { coins: picked, plan } = selectGrouped(utxos, amount, 7.5);
+        expect(plan).toEqual(
+          planBTCSend({
+            inputCount: picked.length,
+            inputTotal: picked.reduce((s, c) => s + c.value, 0),
+            amount,
+            isMax: false,
+            feeRate: 7.5,
+            paymentType: P2WPKH,
+            dust: DUST,
+          }),
+        );
+        expect(plan.insufficient).toBe(false);
+        for (const address of new Set(picked.map(c => c.address)))
+          expect(picked.filter(c => c.address === address)).toHaveLength(
+            utxos.filter(c => c.address === address).length,
+          );
+      }
+    });
+  });
+
   it('stays fast on a large wallet', () => {
     const utxos = coins(
       ...Array.from({ length: 200 }, (_, i) => 1_000 + i * 997),

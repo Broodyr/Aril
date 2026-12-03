@@ -2,6 +2,7 @@ import { BTCAddressPath } from '@enkryptcom/types';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
 import { PaymentType } from '../types/bitcoin-network';
 import { calculateSizeBasedOnType } from '../ui/libs/tx-size';
+import { groupCoins, inputVBytes } from './tx-plan';
 
 // Fork: replace a stuck send with the same coins at a higher fee (BIP-125). The
 // recipient's amount only changes when nothing else can pay, and only after the
@@ -176,14 +177,16 @@ export const planSpeedUp = (options: {
   const recipients = outputs.filter((_, i) => i !== changeIndex);
   const recipientTotal = recipients.reduce((sum, o) => sum + o.value, 0);
   const inputTotal = tx.inputs.reduce((sum, i) => sum + i.value, 0);
-  const requiredFee = (vsize: number) =>
-    replacementFee(tx.fee, vsize, feeRate);
+  const requiredFee = (vsize: number) => replacementFee(tx.fee, vsize, feeRate);
   const scripts = recipients.map(o => o.scriptBytes);
 
   // 1. The original change pays.
   if (changeIndex >= 0) {
     const fee = requiredFee(
-      vsizeOf(tx.inputs.length, outputs.map(o => o.scriptBytes)),
+      vsizeOf(
+        tx.inputs.length,
+        outputs.map(o => o.scriptBytes),
+      ),
     );
     const change = inputTotal - recipientTotal - fee;
     if (change >= dust)
@@ -220,23 +223,30 @@ export const planSpeedUp = (options: {
       },
     };
 
-  // 3. More confirmed coins pay, largest first.
+  // 3. More confirmed coins pay, largest first, every coin of an address
+  // together (see groupCoins).
   const changeAddress =
     changeIndex >= 0 ? outputs[changeIndex].address : nextChange.address;
   const newChangePath = changeIndex >= 0 ? undefined : nextChange.path;
-  const spare = [...options.spareCoins].sort((a, b) => b.value - a.value);
+  const signable = options.spareCoins.filter(c => c.hdPath && c.publicKey);
+  const groups = groupCoins(
+    signable,
+    c => c.address,
+    inputVBytes(PaymentType.P2WPKH) * feeRate,
+  );
   const inputs = [...originalInputs];
   let total = inputTotal;
-  for (const coin of spare) {
-    if (!coin.hdPath || !coin.publicKey) continue;
-    inputs.push({
-      hash: coin.txid,
-      index: coin.index,
-      witnessUtxo: { script: coin.pkscript, value: coin.value },
-      hdPath: coin.hdPath,
-      publicKey: coin.publicKey,
-    });
-    total += coin.value;
+  for (const group of groups) {
+    for (const coin of group.coins) {
+      inputs.push({
+        hash: coin.txid,
+        index: coin.index,
+        witnessUtxo: { script: coin.pkscript, value: coin.value },
+        hdPath: coin.hdPath!,
+        publicKey: coin.publicKey!,
+      });
+      total += coin.value;
+    }
     const addedCoins = inputs.length - originalInputs.length;
     const fee = requiredFee(
       vsizeOf(inputs.length, [...scripts, P2WPKH_SCRIPT_BYTES]),

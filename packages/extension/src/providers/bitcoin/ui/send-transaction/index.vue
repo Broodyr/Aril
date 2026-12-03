@@ -462,6 +462,10 @@ const selectionFor = (
     paymentType,
     dust,
     fixedInputs: isSendToken.value ? 0 : 1,
+    // Fork: spend every coin of an address together, so none is left behind
+    // the public key this send publishes. A single-address account gets its
+    // change back on that address anyway, so it gains nothing from it.
+    groupKey: changeTarget.value?.path ? c => c.address : undefined,
   });
 };
 
