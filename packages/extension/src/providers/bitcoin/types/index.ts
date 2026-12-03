@@ -58,6 +58,8 @@ export interface WalletCoin extends HaskoinUnspentType {
   held: boolean;
   /** small, and arrived on an address already in use; a warning, not a block */
   possibleDust: boolean;
+  /** its address has spent before, so its public key is on the chain */
+  keyPublic: boolean;
 }
 export interface SSUnspentType {
   txid: string;

@@ -134,6 +134,62 @@ describe('Litecoin/Dogecoin API', () => {
     expect(confirmed.outputs[1].address).toBeUndefined();
   });
 
+  describe('whether an address has spent (its key is on the chain)', () => {
+    const incoming = (txid: string) => ({
+      ...tx(txid, 5),
+      vin: [{ ...tx(txid, 5).vin[0], addresses: ['ltc1qsender'] }],
+    });
+    const history = `account/${ADDRESS}/txs?pageSize=40`;
+    const exposure = (pages: Record<string, unknown>) => {
+      fakeNode({
+        [`account/${ADDRESS}/txs?pageSize=1`]: { txs: [incoming('a')] },
+        [`account/${ADDRESS}`]: account('700'),
+        ...pages,
+      });
+      return api().getExposedFunds(ADDRESS);
+    };
+    const full = (prefix: string) =>
+      Array.from({ length: 40 }, (_, i) => incoming(`${prefix}${i}`));
+
+    it('finds a spend in its history', async () => {
+      expect(
+        await exposure({ [history]: { txs: [incoming('a'), tx('out', 6)] } }),
+      ).toEqual({
+        sats: 700,
+        addresses: 1,
+        unchecked: 0,
+        hasFreshAddresses: false,
+      });
+    });
+
+    it('follows the cursor to the end of the history', async () => {
+      expect(
+        await exposure({
+          [history]: { txs: full('p1-'), cursor: 'c 1' },
+          [`${history}&cursor=c%201`]: { txs: [tx('out', 6)] },
+        }),
+      ).toMatchObject({ sats: 700, addresses: 1 });
+      expect(
+        await exposure({
+          [history]: { txs: full('p1-'), cursor: 'c 1' },
+          [`${history}&cursor=c%201`]: { txs: [incoming('last')] },
+        }),
+      ).toMatchObject({ sats: 0, addresses: 0, unchecked: 0 });
+    });
+
+    it("says it can't tell rather than guess", async () => {
+      // a full page with no way to the next one
+      expect(await exposure({ [history]: { txs: full('p1-') } })).toMatchObject(
+        {
+          sats: 0,
+          unchecked: 1,
+        },
+      );
+      // a failed history lookup
+      expect(await exposure({})).toMatchObject({ sats: 0, unchecked: 1 });
+    });
+  });
+
   it('leaves out a failed address, but rejects when all fail', async () => {
     fakeNode({ [`account/${ADDRESS}/txs?pageSize=40`]: { txs: [tx('a', 5)] } });
     expect(await api().getTransactions([ADDRESS, 'ltc1qbad'])).toHaveLength(1);

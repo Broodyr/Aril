@@ -21,6 +21,11 @@
             v-if="isSolanaStakingBanner && selectedNetworkName == 'SOLANA'"
             @close="closeSolanaStakingBanner"
           />
+          <network-assets-btc-exposed-banner
+            v-if="isBitcoinNetwork && selectedAddress"
+            :network="network"
+            :address="selectedAddress"
+          />
 
           <network-activity-action v-bind="$attrs" />
           <network-assets-header v-if="!isLoading && assets.length > 0" />
@@ -104,6 +109,7 @@ import CustomMassaToken from './components/custom-massa-token.vue';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { ProviderName } from '@/types/provider';
 import NetworkAssetsSolanaStakingBanner from './components/network-assets-solana-staking-banner.vue';
+import NetworkAssetsBtcExposedBanner from './components/network-assets-btc-exposed-banner.vue';
 import BannersState from '@/libs/banners-state';
 
 const showDeposit = ref(false);
@@ -178,6 +184,9 @@ const isEvmNetwork = computed(
 );
 const isMassaNetwork = computed(
   () => props.network.provider === ProviderName.massa,
+);
+const isBitcoinNetwork = computed(
+  () => props.network.provider === ProviderName.bitcoin,
 );
 
 watch([selectedAddress, selectedNetworkName, selectedSubnetwork], updateAssets);

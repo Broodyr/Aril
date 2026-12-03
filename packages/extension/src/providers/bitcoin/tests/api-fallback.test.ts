@@ -17,8 +17,18 @@ const BLOCKSTREAM = 'https://blockstream.info/api/';
 const ADDRESS = 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu';
 const OUTAGE = { message: 'Service Unavailable' };
 const ESPLORA_STATS = {
-  chain_stats: { funded_txo_sum: 900, spent_txo_sum: 0, tx_count: 2 },
-  mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0, tx_count: 0 },
+  chain_stats: {
+    funded_txo_sum: 900,
+    spent_txo_sum: 0,
+    spent_txo_count: 0,
+    tx_count: 2,
+  },
+  mempool_stats: {
+    funded_txo_sum: 0,
+    spent_txo_sum: 0,
+    spent_txo_count: 0,
+    tx_count: 0,
+  },
 };
 const HASKOIN_BALANCE = {
   address: ADDRESS,
@@ -53,10 +63,26 @@ describe('Mainnet BTC API with a fallback node', () => {
     expect(calls).toEqual([]);
   });
 
+  it("reads a spend from MEW's received total, pending coins included", async () => {
+    const spentOf = async (balance: object) => {
+      fakeNodes([{ ...HASKOIN_BALANCE, ...balance }], {});
+      return (await api().getAddressStats([ADDRESS]))[0].spent;
+    };
+    // never spent: everything received is still there, pending or not
+    expect(await spentOf({ received: 700 })).toBe(false);
+    expect(await spentOf({ unconfirmed: 300, received: 1000 })).toBe(false);
+    // spent before
+    expect(await spentOf({ received: 1500 })).toBe(true);
+    // a pending spend of the whole balance
+    expect(await spentOf({ unconfirmed: -700, received: 700 })).toBe(true);
+    // an answer without the total can't tell
+    expect(await spentOf({})).toBeUndefined();
+  });
+
   it('asks the fallback when MEW has an outage', async () => {
     fakeNodes(OUTAGE, { [`address/${ADDRESS}`]: ESPLORA_STATS });
     expect(await api().getAddressStats([ADDRESS])).toEqual([
-      { address: ADDRESS, txCount: 2, balance: 900 },
+      { address: ADDRESS, txCount: 2, balance: 900, spent: false },
     ]);
   });
 

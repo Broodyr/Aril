@@ -23,6 +23,7 @@ interface EsploraAddress {
 interface EsploraAddressStats {
   funded_txo_sum: number;
   spent_txo_sum: number;
+  spent_txo_count: number;
   tx_count: number;
 }
 interface EsploraStatus {
@@ -230,6 +231,7 @@ class EsploraAPI extends HaskoinAPI {
           chain.spent_txo_sum +
           mempool.funded_txo_sum -
           mempool.spent_txo_sum,
+        spent: chain.spent_txo_count + mempool.spent_txo_count > 0,
       };
     });
   }

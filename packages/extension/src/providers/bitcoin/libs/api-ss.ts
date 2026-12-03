@@ -7,7 +7,12 @@ import {
 } from '../types';
 import cacheFetch from '@/libs/cache-fetch';
 import { filterOutOrdinals } from './filter-ordinals';
-import { HaskoinAPI, fetchWithRetry, inParallel, mergeTransactions } from './api';
+import {
+  HaskoinAPI,
+  fetchWithRetry,
+  inParallel,
+  mergeTransactions,
+} from './api';
 import { AddressStats, getHDAccount } from './hd-account';
 
 // Fork: Litecoin and Dogecoin through MEW's ShapeShift Unchained node, shaped
@@ -17,6 +22,8 @@ import { AddressStats, getHDAccount } from './hd-account';
 // (upstream added a missing `unconfirmedBalance`, which threw and read as 0).
 
 const TX_PAGE_SIZE = 40;
+// history pages read to find out whether an address has spent
+const SPENT_CHECK_PAGES = 5;
 
 const toHaskoinTx = (tx: SSTxType): HaskoinTxType => {
   const now = Math.floor(Date.now() / 1000);
@@ -161,6 +168,31 @@ class API extends HaskoinAPI {
         balance: Number(await this.getAddressBalance(address)),
       };
     });
+  }
+
+  // The balance answer doesn't say whether an address has spent, so read its
+  // history for a transaction that spends from it. Only funded addresses get
+  // here. A full page without a cursor can't be followed: "can't tell".
+  protected async addressHasSpent(
+    address: string,
+  ): Promise<boolean | undefined> {
+    let cursor = '';
+    for (let page = 0; page < SPENT_CHECK_PAGES; page++) {
+      const { txs, cursor: next } = await this.get<{
+        txs: SSTxType[];
+        cursor?: string;
+      }>(
+        `account/${address}/txs?pageSize=${TX_PAGE_SIZE}` +
+          (cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''),
+      );
+      if (!Array.isArray(txs)) return undefined;
+      if (txs.some(tx => tx.vin.some(i => i.addresses?.includes(address))))
+        return true;
+      if (txs.length < TX_PAGE_SIZE) return false;
+      if (!next) return undefined;
+      cursor = next;
+    }
+    return undefined;
   }
 
   /** The newest page per address. A failed address is left out; when all of

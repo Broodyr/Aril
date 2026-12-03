@@ -28,9 +28,21 @@ const fakeNode = (routes: Record<string, unknown>) => {
 const SPENT = {
   funded_txo_sum: 5000,
   spent_txo_sum: 2000,
+  spent_txo_count: 1,
   tx_count: 3,
 };
-const PENDING = { funded_txo_sum: 700, spent_txo_sum: 100, tx_count: 1 };
+const PENDING = {
+  funded_txo_sum: 700,
+  spent_txo_sum: 100,
+  spent_txo_count: 1,
+  tx_count: 1,
+};
+const NOTHING = {
+  funded_txo_sum: 0,
+  spent_txo_sum: 0,
+  spent_txo_count: 0,
+  tx_count: 0,
+};
 
 const output = (value: number, address?: string) => ({
   scriptpubkey: `00${value}`,
@@ -56,8 +68,21 @@ describe('Esplora API', () => {
       [`address/${ADDRESS}`]: { chain_stats: SPENT, mempool_stats: PENDING },
     });
     expect(await api().getAddressStats([ADDRESS])).toEqual([
-      { address: ADDRESS, txCount: 4, balance: 3600 },
+      { address: ADDRESS, txCount: 4, balance: 3600, spent: true },
     ]);
+  });
+
+  it('knows a confirmed or a pending spend put the key on the chain', async () => {
+    const received = { ...SPENT, spent_txo_sum: 0, spent_txo_count: 0 };
+    const stats = async (chain: object, mempool: object) => {
+      fakeNode({
+        [`address/${ADDRESS}`]: { chain_stats: chain, mempool_stats: mempool },
+      });
+      return (await api().getAddressStats([ADDRESS]))[0].spent;
+    };
+    expect(await stats(received, NOTHING)).toBe(false);
+    expect(await stats(SPENT, NOTHING)).toBe(true);
+    expect(await stats(received, PENDING)).toBe(true);
   });
 
   it('gives a single address its balance, and rejects when it cannot', async () => {
@@ -85,7 +110,7 @@ describe('Esplora API', () => {
           );
     });
     expect(await api().getAddressStats([ADDRESS])).toEqual([
-      { address: ADDRESS, txCount: 4, balance: 3600 },
+      { address: ADDRESS, txCount: 4, balance: 3600, spent: true },
     ]);
     expect(calls).toBe(2);
   });

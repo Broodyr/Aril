@@ -30,6 +30,7 @@ vi.mock('../libs/hd-account', () => ({
         publicKey: '0xaa',
         balance: 1,
         txCount: 3,
+        spent: true,
       },
       {
         address: CHANGE,
@@ -37,6 +38,15 @@ vi.mock('../libs/hd-account', () => ({
         publicKey: '0xbb',
         balance: 1,
         txCount: 1,
+        spent: false,
+      },
+      {
+        address: 'bc1qunused',
+        path: { change: 0, index: 1 },
+        publicKey: '0xcc',
+        balance: 0,
+        txCount: 0,
+        spent: false,
       },
     ],
   }),
@@ -55,12 +65,14 @@ const utxo = (txid: string, block: object, value = 1000) => ({
 const CONFIRMED = { height: 5, position: 0 };
 
 const nodeAnswers = (coins: { receive?: object[]; change?: object[] }) =>
-  vi.stubGlobal('fetch', async (url: string) =>
-    new Response(
-      JSON.stringify(
-        url.includes(RECEIVE) ? (coins.receive ?? []) : (coins.change ?? []),
+  vi.stubGlobal(
+    'fetch',
+    async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.includes(RECEIVE) ? (coins.receive ?? []) : (coins.change ?? []),
+        ),
       ),
-    ),
   );
 const api = () => new HaskoinAPI(NODE, bitcoinNetworks.bitcoin.networkInfo);
 
@@ -92,15 +104,16 @@ describe('Coins a BIP-84 account may spend', () => {
       receive: [utxo('runeOnReceive', CONFIRMED), utxo('plain', CONFIRMED)],
       change: [utxo('runeOnChange', CONFIRMED)],
     });
-    vi.mocked(getRuneCoins).mockImplementation(
-      async address =>
-        runesOf([address === RECEIVE ? 'runeOnReceive:0' : 'runeOnChange:0']),
+    vi.mocked(getRuneCoins).mockImplementation(async address =>
+      runesOf([address === RECEIVE ? 'runeOnReceive:0' : 'runeOnChange:0']),
     );
     expect((await api().getUTXOs(PUBKEY)).map(c => c.txid)).toEqual(['plain']);
-    expect(vi.mocked(getRuneCoins).mock.calls.map(c => c[0]).sort()).toEqual([
-      CHANGE,
-      RECEIVE,
-    ]);
+    expect(
+      vi
+        .mocked(getRuneCoins)
+        .mock.calls.map(c => c[0])
+        .sort(),
+    ).toEqual([CHANGE, RECEIVE]);
   });
 
   it('leaves held coins out, but still lists them', async () => {
@@ -115,8 +128,8 @@ describe('Coins a BIP-84 account may spend', () => {
 
   it('lists rune coins as such', async () => {
     nodeAnswers({ receive: [utxo('rune', CONFIRMED)] });
-    vi.mocked(getRuneCoins).mockImplementation(
-      async address => runesOf(address === RECEIVE ? ['rune:0'] : []),
+    vi.mocked(getRuneCoins).mockImplementation(async address =>
+      runesOf(address === RECEIVE ? ['rune:0'] : []),
     );
     expect(await api().getCoins(PUBKEY)).toMatchObject([
       { txid: 'rune', carriesRunes: true, held: false },
@@ -164,6 +177,33 @@ describe('Coins a BIP-84 account may spend', () => {
     expect((await api().getUTXOs(PUBKEY)).map(c => c.txid)).toContain(
       'smallOnUsed',
     );
+  });
+
+  it('marks coins on an address that has spent as having a public key', async () => {
+    nodeAnswers({
+      receive: [utxo('onSpent', CONFIRMED)],
+      change: [utxo('onFresh', CONFIRMED)],
+    });
+    const coins = await api().getCoins(PUBKEY);
+    expect(Object.fromEntries(coins.map(c => [c.txid, c.keyPublic]))).toEqual({
+      onSpent: true,
+      onFresh: false,
+    });
+  });
+
+  it('totals the funds on such addresses from the balance scan alone', async () => {
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      calls.push(url);
+      return new Response('[]');
+    });
+    expect(await api().getExposedFunds(PUBKEY)).toEqual({
+      sats: 1,
+      addresses: 1,
+      unchecked: 0,
+      hasFreshAddresses: true,
+    });
+    expect(calls).toEqual([]);
   });
 
   it('fails when a rune lookup fails, so Send blocks', async () => {

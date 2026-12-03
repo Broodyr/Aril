@@ -72,6 +72,18 @@ export const mergeTransactions = (
   });
 };
 
+/** Coins on addresses whose public key is on the chain (see AddressStats.spent). */
+export interface ExposedFunds {
+  /** sats on such addresses, confirmed and pending */
+  sats: number;
+  /** how many such addresses hold coins */
+  addresses: number;
+  /** funded addresses the node couldn't say anything about */
+  unchecked: number;
+  /** the account has fresh addresses to move them to (a BIP-84 account) */
+  hasFreshAddresses: boolean;
+}
+
 /** Bitcoin API wrapper */
 class API implements ProviderAPIInterface {
   node: string;
@@ -194,6 +206,7 @@ class API implements ProviderAPIInterface {
     const toCoins = async (
       address: string,
       txCount: number,
+      keyPublic: boolean,
       utxos: HaskoinUnspentType[],
     ): Promise<WalletCoin[]> => {
       if (!utxos.length) return [];
@@ -207,25 +220,79 @@ class API implements ProviderAPIInterface {
           runesUnchecked: !known && runes.incomplete,
           held: held.has(outpoint),
           possibleDust: isPossibleDust(u.value, txCount),
+          keyPublic,
         };
       });
     };
     if (!hdAccount) {
       const address = pubkey.length < 64 ? pubkey : this.getAddress(pubkey);
+      const [utxos, [stats]] = await Promise.all([
+        this.getAddressUTXOs(address),
+        this.getAddressStats([address]),
+      ]);
       // no scan says how used this address is, so it never reads as dust
-      return toCoins(address, 0, await this.getAddressUTXOs(address));
+      return toCoins(address, 0, !!(await this.spentOf(stats)), utxos);
     }
     const scan = await this.getHDScan(hdAccount);
     const funded = scan.addresses.filter(a => a.balance > 0);
     const perAddress = await inParallel(funded, async a => {
+      const keyPublic = !!(await this.spentOf(a));
       const utxos = (await this.getAddressUTXOs(a.address))
         .map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey }))
         // Fork: an unconfirmed incoming coin isn't spent: its sender can still
         // replace it. Your own unconfirmed change is fine.
         .filter(u => u.block?.height || u.hdPath?.change === 1);
-      return toCoins(a.address, a.txCount, utxos);
+      return toCoins(a.address, a.txCount, keyPublic, utxos);
     });
     return perAddress.flat().sort((a, b) => a.value - b.value);
+  }
+
+  /**
+   * Whether an address has spent a coin, for nodes whose balance answer
+   * doesn't say (AddressStats.spent undefined). Undefined: can't tell.
+   */
+  protected async addressHasSpent(
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    _address: string,
+  ): Promise<boolean | undefined> {
+    return undefined;
+  }
+
+  private async spentOf(stats: AddressStats): Promise<boolean | undefined> {
+    if (stats.spent !== undefined) return stats.spent;
+    return this.addressHasSpent(stats.address).catch(() => undefined);
+  }
+
+  /**
+   * Fork: coins whose address has already spent, so its public key is on the
+   * chain. Hidden behind the address hash, a key resists a future break of
+   * elliptic-curve signatures (quantum or otherwise); once published, only
+   * moving the coins to an unused address restores that. Uses the balance
+   * scan, so it costs no extra requests on Bitcoin. Rejects like getBalance.
+   */
+  async getExposedFunds(pubkey: string): Promise<ExposedFunds> {
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    const stats = hdAccount
+      ? (await this.getHDScan(hdAccount)).addresses
+      : await this.getAddressStats([
+          pubkey.length < 64 ? pubkey : this.getAddress(pubkey),
+        ]);
+    const funded = stats.filter(a => a.balance > 0);
+    const spent = await inParallel(funded, a => this.spentOf(a));
+    const result: ExposedFunds = {
+      sats: 0,
+      addresses: 0,
+      unchecked: 0,
+      hasFreshAddresses: !!hdAccount,
+    };
+    funded.forEach((a, i) => {
+      if (spent[i] === undefined) result.unchecked++;
+      else if (spent[i]) {
+        result.sats += a.balance;
+        result.addresses++;
+      }
+    });
+    return result;
   }
 
   /** The account's used addresses, from cache or a fresh gap-limit scan. */
@@ -262,10 +329,14 @@ class API implements ProviderAPIInterface {
     const toStats = (b: HaskoinBalanceType): AddressStats => {
       if (typeof b?.address !== 'string' || typeof b.txs !== 'number')
         throw new Error('Unexpected balance response');
+      const balance = b.confirmed + b.unconfirmed;
       return {
         address: b.address,
         txCount: b.txs,
-        balance: b.confirmed + b.unconfirmed,
+        balance,
+        // received counts pending coins too, so anything short of it was spent
+        spent:
+          typeof b.received === 'number' ? b.received > balance : undefined,
       };
     };
     if (!noBatchNodes.has(this.node)) {

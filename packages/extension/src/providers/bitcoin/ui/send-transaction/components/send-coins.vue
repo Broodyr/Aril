@@ -38,6 +38,10 @@
               Possible dust: a small coin on an address you had already used.
               Spending it with other coins can publicly link those addresses.
             </p>
+            <p v-if="coin.keyPublic" class="send-coins__coin-flag">
+              Its address has spent before, so its public key is on the chain.
+              Move it to a fresh address to hide the key again.
+            </p>
           </div>
           <label v-if="!coin.carriesRunes" class="send-coins__coin-hold">
             <span>Don't spend</span>
@@ -98,7 +102,9 @@ const counts = computed(() => {
   const dust = props.coins.filter(
     c => c.possibleDust && !c.carriesRunes && !c.held,
   ).length;
+  const exposed = props.coins.filter(c => c.keyPublic).length;
   const parts = [`${props.coins.length - runes - held} spendable`];
+  if (exposed) parts.push(`${exposed} with public key`);
   if (dust) parts.push(`${dust} possible dust`);
   if (held) parts.push(`${held} on hold`);
   if (runes) parts.push(`${runes} with runes`);

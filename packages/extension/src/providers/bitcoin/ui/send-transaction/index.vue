@@ -98,6 +98,9 @@
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
       />
+      <p v-if="moveNote" class="send-transaction__warning">
+        {{ moveNote }}
+      </p>
       <p v-if="coinsNote && !isAlertShown" class="send-transaction__note">
         {{ coinsNote }}
       </p>
@@ -265,7 +268,14 @@ const selectedAsset = ref<BTCToken>(loadingAsset);
 const amount = ref<string>('');
 // Fork: everything the account holds; only the spendable ones reach a send.
 const accountCoins = ref<WalletCoin[]>([]);
-const accountUTXOs = computed(() => accountCoins.value.filter(isSpendable));
+// Fork: opened from the assets view's warning, this send moves only the coins
+// whose address has spent before (public key on the chain) to a fresh address.
+const isMovingExposed = route.query.move === 'exposed';
+const accountUTXOs = computed(() =>
+  accountCoins.value.filter(
+    c => isSpendable(c) && (!isMovingExposed || c.keyPublic),
+  ),
+);
 const isOpenSelectNft = ref(false);
 const isOpenSelectToken = ref(false);
 
@@ -274,8 +284,11 @@ const sendAmount = computed(() => {
   return '0';
 });
 
-const isMaxSelected = ref<boolean>(false);
-const selectedFee = ref<GasPriceTypes>(GasPriceTypes.REGULAR);
+const isMaxSelected = ref<boolean>(isMovingExposed);
+// moving exposed coins: the sooner it confirms, the shorter the race
+const selectedFee = ref<GasPriceTypes>(
+  isMovingExposed ? GasPriceTypes.FASTEST : GasPriceTypes.REGULAR,
+);
 const feeRates = ref<Record<GasPriceTypes, number> | null>(null);
 const feeError = ref('');
 const utxoError = ref('');
@@ -332,6 +345,7 @@ const loadError = computed(() => {
 
 // Fork: the balance counts coins that aren't spent yet, so say why they're short.
 const heldBackNote = computed(() => {
+  if (isMovingExposed) return ''; // moveNote says what is and isn't moved
   if (!isInsufficient.value || !selectedAsset.value.balance) return '';
   return UTXOBalance.value.lt(toBN(selectedAsset.value.balance))
     ? 'Not enough to spend: part of your balance is still unconfirmed, holds inscriptions or runes, or is on hold.'
@@ -350,8 +364,27 @@ const toCoinAmount = (sats: number) =>
   formatFloatingPointValue(fromBase(sats.toString(), props.network.decimals))
     .value;
 
+const moveNote = computed(() => {
+  if (!isMovingExposed || utxoError.value || !changeTarget.value) return '';
+  const moving = accountUTXOs.value.length;
+  const stuck = accountCoins.value.filter(
+    c => c.keyPublic && !isSpendable(c),
+  ).length;
+  const stuckNote = stuck
+    ? ` ${stuck === 1 ? 'A coin' : `${stuck} coins`} with runes or on hold on those addresses ${stuck === 1 ? 'stays' : 'stay'} where ${stuck === 1 ? 'it is' : 'they are'}.`
+    : '';
+  if (!moving)
+    return `No spendable coins sit on an address that has spent before.${stuckNote}`;
+  const what = moving === 1 ? 'the coin' : `the ${moving} coins`;
+  const where = changeTarget.value.path
+    ? 'to a fresh address of this account'
+    : 'to the recipient you choose (this account has only one address, so pick a Bitcoin account made by this wallet)';
+  return `Moving ${what} whose address already spent (its public key is on the chain) ${where}. Your other coins stay where they are.${stuckNote}`;
+});
+
 // Fork: Max never silently sends less than the balance, so say what stays behind.
 const coinsNote = computed(() => {
+  if (isMovingExposed) return '';
   if (!isBitcoin.value || utxoError.value || !changeTarget.value) return '';
   const { runes, held, other, total } = summarizeHeldBack(
     accountCoins.value,
@@ -363,7 +396,9 @@ const coinsNote = computed(() => {
     held ? `${toCoinAmount(held)} on hold` : '',
     other ? `${toCoinAmount(other)} inscribed or unconfirmed` : '',
   ].filter(Boolean);
-  const lead = isMaxSelected.value ? 'Max leaves out' : 'Not available to send:';
+  const lead = isMaxSelected.value
+    ? 'Max leaves out'
+    : 'Not available to send:';
   return `${lead} ${toCoinAmount(total)} ${props.network.currencyName} (${parts.join(', ')}).`;
 });
 
@@ -519,7 +554,11 @@ const updateUTXOs = async () => {
     api.getCoins(addressFrom.value),
     api.getChangeAddress(addressFrom.value),
   ])
-    .then(([coins, change]) => {
+    .then(async ([coins, change]) => {
+      if (isMovingExposed && change.path)
+        addressTo.value = props.network.displayAddress(
+          await api.getReceiveAddress(addressFrom.value),
+        );
       accountCoins.value = coins;
       changeTarget.value = change;
       utxoError.value = '';

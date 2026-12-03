@@ -94,6 +94,28 @@ describe('BIP-84 account scan', () => {
     expect(scan.addresses.reduce((s, a) => s + a.balance, 0)).toBe(6000);
   });
 
+  it("keeps each address's answer on whether it spent", async () => {
+    const spentAddress = addressAt(0, 0);
+    const { scan } = await scanHDAccount({
+      extendedPublicKey: xpub,
+      networkInfo,
+      fetchStats: async addresses =>
+        addresses.map(address => ({
+          address,
+          txCount:
+            address === spentAddress || address === addressAt(0, 1) ? 2 : 0,
+          balance: 1000,
+          spent: address === spentAddress,
+        })),
+    });
+    expect(
+      scan.addresses.slice(0, 2).map(a => [a.path.index, a.spent]),
+    ).toEqual([
+      [0, true],
+      [1, false],
+    ]);
+  });
+
   it('misses coins beyond the gap, like every BIP-84 wallet', async () => {
     const { fetchStats } = fakeIndexer([
       [0, 0],

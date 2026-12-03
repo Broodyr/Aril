@@ -22,6 +22,12 @@ export interface AddressStats {
   txCount: number;
   /** confirmed + unconfirmed, in sats */
   balance: number;
+  /**
+   * The address has spent a coin (confirmed or pending), so its public key is
+   * on the chain and its other coins no longer sit behind the address hash.
+   * Undefined when the node's answer doesn't say.
+   */
+  spent?: boolean;
 }
 
 export interface HDAddress extends AddressStats {
@@ -99,6 +105,7 @@ export const scanHDAccount = async (options: {
         if (!found) throw new Error(`No data for ${entry.address}`);
         entry.txCount = found.txCount;
         entry.balance = found.balance;
+        entry.spent = found.spent;
         chain.push(entry);
         if (entry.txCount > 0)
           lastUsed[change] = Math.max(lastUsed[change], entry.path.index);
