@@ -42,6 +42,10 @@ export interface HDAccountScan {
   nextReceive: HDAddress;
   /** first unused change address */
   nextChange: HDAddress;
+  /** the unused change addresses after the last used one, in order (up to
+   * the gap limit): a transaction with several outputs to yourself (WP11)
+   * gives each its own, and restore still finds them all */
+  unusedChange: HDAddress[];
 }
 
 export type StatsFetcher = (addresses: string[]) => Promise<AddressStats[]>;
@@ -126,6 +130,7 @@ export const scanHDAccount = async (options: {
       ],
       nextReceive,
       nextChange,
+      unusedChange: change.slice(lastUsed[1] + 1),
     },
     lastUsed,
   };

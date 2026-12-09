@@ -10,7 +10,8 @@ import {
 } from '../types';
 import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
 import { getHeldCoins } from './coin-holds';
-import { filterOutOrdinals } from './filter-ordinals';
+import { markInscriptions } from './filter-ordinals';
+import { getLocalAssetCoins } from './asset-coins';
 import { getRuneCoins } from './filter-runes';
 import { isPossibleDust, isSpendable } from './tx-plan';
 import {
@@ -202,7 +203,10 @@ class API implements ProviderAPIInterface {
    * carry runes or are on hold. Rejects when a rune lookup fails. */
   async getCoins(pubkey: string): Promise<WalletCoin[]> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
-    const held = await getHeldCoins(this.networkInfo.name);
+    const [held, localAssets] = await Promise.all([
+      getHeldCoins(this.networkInfo.name),
+      getLocalAssetCoins(this.networkInfo.name),
+    ]);
     const toCoins = async (
       address: string,
       txCount: number,
@@ -221,6 +225,7 @@ class API implements ProviderAPIInterface {
           held: held.has(outpoint),
           possibleDust: isPossibleDust(u.value, txCount),
           keyPublic,
+          localAsset: localAssets.has(outpoint),
         };
       });
     };
@@ -323,6 +328,18 @@ class API implements ProviderAPIInterface {
     return { address: nextChange.address, path: nextChange.path };
   }
 
+  /** Fork (WP11): the unused change addresses of a BIP-84 account, in order,
+   * for a transaction with several outputs to yourself. Empty for a
+   * single-address account, which has none to give. */
+  async getUnusedChangeAddresses(
+    pubkey: string,
+  ): Promise<{ address: string; path: BTCAddressPath }[]> {
+    const hdAccount = await getHDAccount(pubkey, this.networkInfo);
+    if (!hdAccount) return [];
+    const { unusedChange } = await this.getHDScan(hdAccount);
+    return unusedChange.map(a => ({ address: a.address, path: a.path }));
+  }
+
   /** Transaction counts and balances, many addresses per request when the
    * node allows it. Rejects on any failed lookup. */
   async getAddressStats(addresses: string[]): Promise<AddressStats[]> {
@@ -412,7 +429,7 @@ class API implements ProviderAPIInterface {
     if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
     const utxos = await res.json();
     if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
-    const futxos = await filterOutOrdinals(
+    const futxos = await markInscriptions(
       address,
       this.networkInfo.name,
       utxos as HaskoinUnspentType[],

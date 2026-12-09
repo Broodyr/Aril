@@ -33,6 +33,14 @@ export interface VerifyTransactionParams {
   TxInfo: string;
   /** BIP-84 accounts: the change address used, marked used after broadcast */
   changePath?: BTCAddressPath;
+  /** Fork (WP11): a split, every output of which is this account's own; the
+   * asset outputs are recorded as locked after broadcast */
+  splitOutputs?: {
+    address: string;
+    value: number;
+    asset: boolean;
+    carries: string[];
+  }[];
 }
 
 export interface SignerTransactionOptions {

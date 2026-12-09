@@ -8,7 +8,7 @@ vi.mock('../libs/hd-account', () => ({
   getHDAccountScan: async () => null,
 }));
 vi.mock('../libs/filter-ordinals', () => ({
-  filterOutOrdinals: async (_a: string, _n: string, utxos: unknown[]) => utxos,
+  markInscriptions: async (_a: string, _n: string, utxos: unknown[]) => utxos,
 }));
 
 const { networkInfo } = bitcoinNetworks.bitcoin;

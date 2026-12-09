@@ -344,9 +344,9 @@ describe('selection around coins set apart', () => {
   });
 
   it('adds up what the balance counts but a send cannot use', () => {
-    // 130,546 in coins plus 5,000 inscribed or unconfirmed, so not listed
+    // 130,546 in coins plus 5,000 unconfirmed, so not listed
     expect(summarizeHeldBack(wallet, 135_546)).toEqual({
-      runes: 80_000,
+      assets: 80_000,
       held: 40_000,
       other: 5_000,
       total: 125_000,
@@ -357,10 +357,10 @@ describe('selection around coins set apart', () => {
     expect(summarizeHeldBack(spendable, 10_546).total).toBe(0);
   });
 
-  it('counts a held rune coin as runes: lifting the hold would not free it', () => {
+  it('counts a held rune coin as an asset: lifting the hold would not free it', () => {
     const both = coin('both', 700, { carriesRunes: true, held: true });
     expect(summarizeHeldBack([both], 700)).toEqual({
-      runes: 700,
+      assets: 700,
       held: 0,
       other: 0,
       total: 700,

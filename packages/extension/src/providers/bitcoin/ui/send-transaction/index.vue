@@ -37,6 +37,7 @@
       />
 
       <send-address-input
+        v-show="!isSplitMove"
         ref="addressInputTo"
         :value="addressTo"
         :network="network as BitcoinNetwork"
@@ -90,7 +91,7 @@
       />
 
       <send-input-amount
-        v-if="isSendToken"
+        v-if="isSendToken && !isSplitMove"
         :amount="amount"
         :show-max="showMax"
         :fiat-value="selectedAsset.price"
@@ -156,7 +157,10 @@
         :coins="accountCoins"
         :decimals="network.decimals"
         :symbol="network.currencyName"
+        :freeable="freeable"
+        :unfreeable="unfreeable"
         @update:held="setHeld"
+        @free="freeCoin"
       />
 
       <div class="send-transaction__buttons">
@@ -216,6 +220,7 @@ import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { isAddress } from '../../libs/utils';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import {
+  isAssetCoin,
   isSpendable,
   planBTCSend,
   selectCoins,
@@ -225,6 +230,7 @@ import {
 } from '../../libs/tx-plan';
 import { BTCFeeETAs } from '../../libs/btc-fee-handler';
 import { setCoinHeld } from '../../libs/coin-holds';
+import { buildAssetSplit, SplitError, SplitPlan } from '../../libs/asset-split';
 import SendFeeRate from './components/send-fee-rate.vue';
 import SendCoins from './components/send-coins.vue';
 import { BTCAddressPath, NetworkNames } from '@enkryptcom/types';
@@ -365,13 +371,28 @@ const toCoinAmount = (sats: number) =>
     .value;
 
 const moveNote = computed(() => {
+  const note = moveNoteBody.value;
+  if (!note || !exposedPending.value) return note;
+  return `${note} ${toCoinAmount(exposedPending.value)} ${props.network.currencyName} is still arriving at those addresses and can't move until it confirms: come back to this warning then.`;
+});
+
+const moveNoteBody = computed(() => {
   if (!isMovingExposed || utxoError.value || !changeTarget.value) return '';
+  const split = exposedSplit.value;
+  if (exposedAssetCoins.value.length) {
+    if (split === 'too-many-outputs')
+      return 'These coins carry more inscriptions than this account has unused addresses to give them. Free them one at a time under Coins.';
+    if (!isPlan(split))
+      return 'Not enough plain BTC to pay the fee for moving the coins with inscriptions or runes. Try a lower fee, or receive a little BTC first.';
+    const assets = split.outputs.filter(o => o.asset).length;
+    return `Moving every coin on addresses that already spent (their public keys are on the chain), including ${exposedAssetCoins.value.length === 1 ? 'a coin' : `${exposedAssetCoins.value.length} coins`} with inscriptions or runes. Each asset keeps a small output of its own (${assets === 1 ? 'one' : assets}, ${toCoinAmount(split.kept)} ${props.network.currencyName}), and ${toCoinAmount(split.freed)} ${props.network.currencyName} becomes plain. Everything goes to fresh addresses of this account; the next screen lists each output. Coins on hold stay.`;
+  }
   const moving = accountUTXOs.value.length;
   const stuck = accountCoins.value.filter(
     c => c.keyPublic && !isSpendable(c),
   ).length;
   const stuckNote = stuck
-    ? ` ${stuck === 1 ? 'A coin' : `${stuck} coins`} with runes or on hold on those addresses ${stuck === 1 ? 'stays' : 'stay'} where ${stuck === 1 ? 'it is' : 'they are'}.`
+    ? ` ${stuck === 1 ? 'A coin' : `${stuck} coins`} on hold on those addresses ${stuck === 1 ? 'stays' : 'stay'} where ${stuck === 1 ? 'it is' : 'they are'}.`
     : '';
   if (!moving)
     return `No spendable coins sit on an address that has spent before.${stuckNote}`;
@@ -386,15 +407,15 @@ const moveNote = computed(() => {
 const coinsNote = computed(() => {
   if (isMovingExposed) return '';
   if (!isBitcoin.value || utxoError.value || !changeTarget.value) return '';
-  const { runes, held, other, total } = summarizeHeldBack(
+  const { assets, held, other, total } = summarizeHeldBack(
     accountCoins.value,
     Number(selectedAsset.value.balance ?? 0),
   );
   if (!total) return '';
   const parts = [
-    runes ? `${toCoinAmount(runes)} with runes` : '',
+    assets ? `${toCoinAmount(assets)} with inscriptions or runes` : '',
     held ? `${toCoinAmount(held)} on hold` : '',
-    other ? `${toCoinAmount(other)} inscribed or unconfirmed` : '',
+    other ? `${toCoinAmount(other)} unconfirmed` : '',
   ].filter(Boolean);
   const lead = isMaxSelected.value
     ? 'Max leaves out'
@@ -510,11 +531,77 @@ const dustInSend = computed(() => {
   return selection.coins.filter(c => c.possibleDust).length;
 });
 
-const displayedFee = computed<GasFeeInfo>(() =>
-  currentPlan.value
-    ? toFeeInfo(currentPlan.value.fee)
-    : defaultGasCostVals[selectedFee.value],
+// Fork (WP11): a locked coin (inscriptions, runes) split so its BTC comes free
+// and the asset keeps an output of its own, all to this account's own unused
+// change addresses. See libs/asset-split.ts.
+const splitFor = (
+  locked: WalletCoin[],
+  plainAddresses?: string[],
+): SplitPlan<WalletCoin> | SplitError | null => {
+  if (effectiveFeeRate.value === null || !unusedChange.value.length)
+    return null;
+  return buildAssetSplit({
+    locked,
+    coins: accountCoins.value,
+    feeRate: effectiveFeeRate.value,
+    paymentType: (props.network as BitcoinNetwork).networkInfo.paymentType,
+    maxOutputs: unusedChange.value.length,
+    plainAddresses,
+  });
+};
+const isPlan = (
+  plan: SplitPlan<WalletCoin> | SplitError | null,
+): plan is SplitPlan<WalletCoin> => !!plan && typeof plan === 'object';
+
+/** For the Coins panel, by outpoint: the sats each locked coin would free, or
+ * why it can't be freed. Absent while the fee or the addresses still load. */
+const freeability = computed(() => {
+  const freeable: Record<string, number> = {};
+  const unfreeable: Record<string, string> = {};
+  if (!isBitcoin.value) return { freeable, unfreeable };
+  accountCoins.value.filter(isAssetCoin).forEach(coin => {
+    const key = `${coin.txid}:${coin.index}`;
+    const plan = splitFor([coin]);
+    if (isPlan(plan) && plan.freed > 0) freeable[key] = plan.freed;
+    else if (isPlan(plan))
+      unfreeable[key] =
+        'Nothing to free: at this fee the whole coin is what the asset keeps.';
+    else if (plan === 'insufficient')
+      unfreeable[key] =
+        "Can't be freed yet: the split's fee is more than this coin and your plain coins can pay.";
+    else if (plan === 'too-many-outputs')
+      unfreeable[key] =
+        'Carries more assets than one split can keep apart. To move them, restore the seed in Xverse or UniSat.';
+  });
+  return { freeable, unfreeable };
+});
+const freeable = computed(() => freeability.value.freeable);
+const unfreeable = computed(() => freeability.value.unfreeable);
+
+// Move exposed coins: locked coins behind a published key move too, split.
+const exposedAssetCoins = computed(() =>
+  isMovingExposed
+    ? accountCoins.value.filter(c => c.keyPublic && isAssetCoin(c))
+    : [],
 );
+// The split decides every output itself: no recipient or amount to enter.
+const isSplitMove = computed(() => exposedAssetCoins.value.length > 0);
+const exposedSplit = computed(() =>
+  exposedAssetCoins.value.length
+    ? splitFor(exposedAssetCoins.value, [
+        ...new Set(
+          accountCoins.value.filter(c => c.keyPublic).map(c => c.address),
+        ),
+      ])
+    : null,
+);
+
+const displayedFee = computed<GasFeeInfo>(() => {
+  if (isPlan(exposedSplit.value)) return toFeeInfo(exposedSplit.value.fee);
+  return currentPlan.value
+    ? toFeeInfo(currentPlan.value.fee)
+    : defaultGasCostVals[selectedFee.value];
+});
 
 const isInsufficient = computed(() => {
   // Fork: coins still loading (changeTarget is set with them) isn't "not enough".
@@ -550,6 +637,10 @@ const setBaseCosts = () => {
 const changeTarget = ref<{ address: string; path?: BTCAddressPath } | null>(
   null,
 );
+// Fork (WP11): a split pays several of them, one per output.
+const unusedChange = ref<{ address: string; path: BTCAddressPath }[]>([]);
+// Move mode: sats on exposed addresses that aren't coins yet (still arriving).
+const exposedPending = ref(0);
 
 const updateUTXOs = async () => {
   const api = (await props.network.api()) as BitcoinAPI;
@@ -557,8 +648,19 @@ const updateUTXOs = async () => {
   return Promise.all([
     api.getCoins(addressFrom.value),
     api.getChangeAddress(addressFrom.value),
+    api.getUnusedChangeAddresses(addressFrom.value),
   ])
-    .then(async ([coins, change]) => {
+    .then(async ([coins, change, unused]) => {
+      unusedChange.value = unused;
+      if (isMovingExposed) {
+        const exposed = await api
+          .getExposedFunds(addressFrom.value)
+          .catch(() => null);
+        const listed = coins
+          .filter(c => c.keyPublic)
+          .reduce((sum, c) => sum + c.value, 0);
+        exposedPending.value = exposed ? Math.max(exposed.sats - listed, 0) : 0;
+      }
       if (isMovingExposed && change.path)
         addressTo.value = props.network.displayAddress(
           await api.getReceiveAddress(addressFrom.value),
@@ -603,6 +705,7 @@ const selectToken = (token: BTCToken) => {
 };
 
 const sendButtonTitle = computed(() => {
+  if (isSplitMove.value) return 'Review the move';
   let title = 'Send';
   if (Number(sendAmount.value) > 0)
     title =
@@ -614,6 +717,8 @@ const sendButtonTitle = computed(() => {
 });
 
 const isInputsValid = computed<boolean>(() => {
+  if (exposedAssetCoins.value.length)
+    return isPlan(exposedSplit.value) && !utxoError.value;
   if (
     !isAddress(addressTo.value, (props.network as BitcoinNetwork).networkInfo)
   )
@@ -743,7 +848,64 @@ const selectNFT = (item: NFTItemWithCollectionName) => {
 
 const recentlySentAddresses = new RecentlySentAddressesState();
 
+const goToSplit = async (plan: SplitPlan<WalletCoin>) => {
+  const keyring = new PublicKeyRing();
+  const fromAccountInfo = await keyring.getAccount(addressFrom.value);
+  const txInfo = getBTCTxInfo(plan.inputs);
+  const targets = unusedChange.value.slice(0, plan.outputs.length);
+  const splitOutputs = plan.outputs.map((o, i) => ({
+    address: targets[i].address,
+    value: o.value,
+    asset: o.asset,
+    carries: o.carries,
+  }));
+  splitOutputs.forEach(o =>
+    txInfo.outputs.push({ address: o.address, value: o.value }),
+  );
+  const plainTo = splitOutputs.filter(o => !o.asset).pop() ?? splitOutputs[0];
+  const txVerifyInfo: VerifyTransactionParams = {
+    TxInfo: JSON.stringify(txInfo),
+    isNFT: false,
+    toToken: {
+      amount: plan.freed.toString(),
+      decimals: selectedAsset.value.decimals!,
+      icon: selectedAsset.value.icon as string,
+      symbol: selectedAsset.value.symbol,
+      valueUSD: new BigNumber(selectedAsset.value.price || '0')
+        .times(fromBase(plan.freed.toString(), props.network.decimals))
+        .toString(),
+      name: selectedAsset.value.name,
+      price: selectedAsset.value.price || '0',
+    },
+    fromAddress: fromAccountInfo.address,
+    fromAddressName: fromAccountInfo.name,
+    gasFee: toFeeInfo(plan.fee),
+    gasPriceType: selectedFee.value,
+    toAddress: plainTo.address,
+    changePath: targets[targets.length - 1].path,
+    splitOutputs,
+  };
+  router.push({
+    name: RouterNames.verify.name,
+    query: {
+      id: selected,
+      txData: Buffer.from(JSON.stringify(txVerifyInfo), 'utf8').toString(
+        'base64',
+      ),
+    },
+  });
+};
+
+const freeCoin = (coin: WalletCoin) => {
+  const plan = splitFor([coin]);
+  if (isPlan(plan)) goToSplit(plan);
+};
+
 const sendAction = async () => {
+  if (exposedAssetCoins.value.length) {
+    if (isPlan(exposedSplit.value)) goToSplit(exposedSplit.value);
+    return;
+  }
   await recentlySentAddresses.addRecentlySentAddress(
     props.network,
     addressTo.value,

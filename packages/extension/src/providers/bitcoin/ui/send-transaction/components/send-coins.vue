@@ -15,6 +15,12 @@
           A coin set to "Don't spend" stays out of every send, including Max,
           until you turn this back off. The setting stays on this device.
         </p>
+        <p v-if="assetCount" class="send-coins__intro">
+          Coins with inscriptions or runes are never spent as plain BTC, which
+          would give the asset away. "Free the BTC" splits one: the asset keeps
+          a small output, the rest becomes spendable, and every output goes to a
+          fresh address of this account.
+        </p>
         <div
           v-for="coin in sortedCoins"
           :key="`${coin.txid}:${coin.index}`"
@@ -25,16 +31,31 @@
               {{ toCoin(coin.value) }} <span>{{ symbol }}</span>
             </p>
             <p class="send-coins__coin-place">{{ placeOf(coin) }}</p>
+            <p v-if="coin.inscriptions?.length" class="send-coins__coin-flag">
+              Carries
+              {{
+                coin.inscriptions
+                  .map(i => `inscription #${i.number}`)
+                  .join(', ')
+              }}.
+            </p>
             <p v-if="coin.runesUnchecked" class="send-coins__coin-flag">
               This address holds too many coins with runes to check them all, so
-              this coin may carry runes too. It is never spent here; a
-              runes-capable wallet can move it.
+              this coin may carry runes too.
             </p>
             <p v-else-if="coin.carriesRunes" class="send-coins__coin-flag">
-              Carries runes, so it is never spent here. Sending it would give
-              the runes to the recipient.
+              Carries runes.
             </p>
-            <p v-else-if="coin.possibleDust" class="send-coins__coin-flag">
+            <p
+              v-else-if="coin.localAsset && !coin.inscriptions?.length"
+              class="send-coins__coin-flag"
+            >
+              Holds an inscription or runes that this wallet split off.
+            </p>
+            <p
+              v-else-if="coin.possibleDust && !isAssetCoin(coin)"
+              class="send-coins__coin-flag"
+            >
               Possible dust: a small coin on an address you had already used.
               Spending it with other coins can publicly link those addresses.
             </p>
@@ -42,8 +63,17 @@
               Its address has spent before, so its public key is on the chain.
               Move it to a fresh address to hide the key again.
             </p>
+            <p v-if="unfreeable[outpoint(coin)]" class="send-coins__coin-flag">
+              {{ unfreeable[outpoint(coin)] }}
+            </p>
           </div>
-          <label v-if="!coin.carriesRunes" class="send-coins__coin-hold">
+          <base-button
+            v-if="freeable[outpoint(coin)]"
+            class="send-coins__coin-free"
+            :title="`Free ${toCoin(freeable[outpoint(coin)])} ${symbol}`"
+            :click="() => emit('free', coin)"
+          />
+          <label v-else-if="!isAssetCoin(coin)" class="send-coins__coin-hold">
             <span>Don't spend</span>
             <base-switch
               :is-checked="coin.held"
@@ -62,6 +92,8 @@ import { computed, ref } from 'vue';
 import { fromBase } from '@enkryptcom/utils';
 import AppDialog from '@action/components/app-dialog/index.vue';
 import BaseSwitch from '@action/components/switch/index.vue';
+import BaseButton from '@action/components/base-button/index.vue';
+import { isAssetCoin } from '../../../libs/tx-plan';
 import SwitchArrow from '@action/icons/header/switch_arrow.vue';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { WalletCoin } from '../../../types';
@@ -70,10 +102,18 @@ const props = defineProps<{
   coins: WalletCoin[];
   decimals: number;
   symbol: string;
+  /** sats a split would free, by outpoint; absent when it can't */
+  freeable: Record<string, number>;
+  /** why a locked coin can't be freed, by outpoint */
+  unfreeable: Record<string, string>;
 }>();
 const emit = defineEmits<{
   (e: 'update:held', coin: WalletCoin, held: boolean): void;
+  (e: 'free', coin: WalletCoin): void;
 }>();
+
+const outpoint = (coin: WalletCoin) => `${coin.txid}:${coin.index}`;
+const assetCount = computed(() => props.coins.filter(isAssetCoin).length);
 
 const isOpen = ref(false);
 
@@ -88,26 +128,26 @@ const placeOf = (coin: WalletCoin) => {
 };
 
 // What needs a decision first, then largest first.
+const needsDecision = (c: WalletCoin) =>
+  Number(!!props.freeable[outpoint(c)] || (c.possibleDust && !isAssetCoin(c)));
 const sortedCoins = computed(() =>
   [...props.coins].sort(
-    (a, b) =>
-      Number(b.possibleDust && !b.carriesRunes) -
-        Number(a.possibleDust && !a.carriesRunes) || b.value - a.value,
+    (a, b) => needsDecision(b) - needsDecision(a) || b.value - a.value,
   ),
 );
 
 const counts = computed(() => {
-  const runes = props.coins.filter(c => c.carriesRunes).length;
-  const held = props.coins.filter(c => c.held && !c.carriesRunes).length;
+  const assets = assetCount.value;
+  const held = props.coins.filter(c => c.held && !isAssetCoin(c)).length;
   const dust = props.coins.filter(
-    c => c.possibleDust && !c.carriesRunes && !c.held,
+    c => c.possibleDust && !isAssetCoin(c) && !c.held,
   ).length;
   const exposed = props.coins.filter(c => c.keyPublic).length;
-  const parts = [`${props.coins.length - runes - held} spendable`];
+  const parts = [`${props.coins.length - assets - held} spendable`];
   if (exposed) parts.push(`${exposed} with public key`);
   if (dust) parts.push(`${dust} possible dust`);
   if (held) parts.push(`${held} on hold`);
-  if (runes) parts.push(`${runes} with runes`);
+  if (assets) parts.push(`${assets} with inscriptions or runes`);
   return parts.join(' · ');
 });
 </script>
@@ -230,6 +270,16 @@ const counts = computed(() => {
       line-height: 14px;
       color: @secondaryLabel;
       cursor: pointer;
+    }
+
+    // base-button's label is absolutely positioned: give it a width
+    &-free {
+      flex-shrink: 0;
+      width: 156px;
+      height: 32px;
+      line-height: 32px;
+      font-size: 12px;
+      white-space: nowrap;
     }
   }
 }

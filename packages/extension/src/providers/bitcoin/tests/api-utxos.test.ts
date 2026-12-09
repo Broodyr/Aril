@@ -5,7 +5,7 @@ import { getRuneCoins } from '../libs/filter-runes';
 import bitcoinNetworks from '../networks';
 
 vi.mock('../libs/filter-ordinals', () => ({
-  filterOutOrdinals: async (_a: string, _n: string, utxos: unknown[]) => utxos,
+  markInscriptions: async (_a: string, _n: string, utxos: unknown[]) => utxos,
 }));
 const heldCoins = new Set<string>();
 const runesOf = (outpoints: string[], incomplete = false) => ({
@@ -14,6 +14,9 @@ const runesOf = (outpoints: string[], incomplete = false) => ({
 });
 vi.mock('../libs/coin-holds', () => ({
   getHeldCoins: async () => heldCoins,
+}));
+vi.mock('../libs/asset-coins', () => ({
+  getLocalAssetCoins: async () => new Set<string>(),
 }));
 vi.mock('../libs/filter-runes', () => ({
   getRuneCoins: vi.fn(async () => runesOf([])),

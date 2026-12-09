@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import SSApi from '../libs/api-ss';
 import SSFeeHandler from '../libs/ss-fee-handler';
-import { filterOutOrdinals } from '../libs/filter-ordinals';
+import { markInscriptions } from '../libs/filter-ordinals';
 import bitcoinNetworks from '../networks';
 import { GasPriceTypes } from '@/providers/common/types';
 
@@ -20,7 +20,7 @@ vi.mock('@/libs/cache-fetch', () => ({
   },
 }));
 vi.mock('../libs/filter-ordinals', () => ({
-  filterOutOrdinals: vi.fn(async (_a, _n, utxos) => utxos),
+  markInscriptions: vi.fn(async (_a, _n, utxos) => utxos),
 }));
 
 const api = () => new SSApi(NODE, bitcoinNetworks.litecoin.networkInfo);
@@ -216,7 +216,7 @@ describe('Litecoin/Dogecoin API', () => {
       raw: 'aabbcc',
       block: { height: 7 },
     });
-    expect(filterOutOrdinals).toHaveBeenCalled();
+    expect(markInscriptions).toHaveBeenCalled();
   });
 
   it('rejects a failed coin lookup instead of an empty wallet', async () => {

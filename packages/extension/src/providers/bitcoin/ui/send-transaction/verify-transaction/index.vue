@@ -27,10 +27,32 @@
             :network="network"
           />
           <verify-transaction-account
+            v-if="!txData.splitOutputs"
             :address="txData.toAddress"
             :network="network"
           />
-          <verify-transaction-amount v-if="!isNft" :token="txData.toToken" />
+          <div v-if="txData.splitOutputs" class="verify-transaction__split">
+            <p class="verify-transaction__split-title">
+              Every output is a fresh address of this account
+            </p>
+            <div
+              v-for="(o, i) in txData.splitOutputs"
+              :key="i"
+              class="verify-transaction__split-row"
+            >
+              <p>
+                {{ toCoin(o.value) }} {{ network.currencyName }}
+                <span>{{
+                  o.asset ? `keeps ${o.carries.join(', ')}` : 'plain BTC'
+                }}</span>
+              </p>
+              <p class="verify-transaction__split-address">{{ o.address }}</p>
+            </div>
+          </div>
+          <verify-transaction-amount
+            v-if="!isNft && !txData.splitOutputs"
+            :token="txData.toToken"
+          />
           <verify-transaction-nft v-if="isNft" :item="txData.NFTData!" />
           <verify-transaction-fee :fee="txData.gasFee" />
           {{ errorMsg }}
@@ -97,6 +119,12 @@ import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import { markHDAddressUsed } from '@/providers/bitcoin/libs/hd-account';
+import {
+  addAssetSplitTx,
+  addLocalAssetCoins,
+} from '@/providers/bitcoin/libs/asset-coins';
+import { fromBase } from '@enkryptcom/utils';
+import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RateState from '@/libs/rate-state';
@@ -132,6 +160,10 @@ onBeforeMount(async () => {
   account.value = await KeyRing.getAccount(txData.fromAddress);
   isWindowPopup.value = account.value.isHardware;
 });
+const toCoin = (sats: number) =>
+  formatFloatingPointValue(fromBase(String(sats), network.value.decimals))
+    .value;
+
 const close = () => {
   if (getCurrentContext() === 'popup') {
     router.go(-1);
@@ -179,6 +211,18 @@ const sendAction = async () => {
           trackSendEvents(SendEventType.SendComplete, {
             network: network.value.name,
           });
+          // Fork (WP11): lock the asset outputs before any indexer sees them.
+          if (txData.splitOutputs) {
+            const txid = signedTx.getId();
+            const name = network.value.networkInfo.name;
+            addLocalAssetCoins(
+              name,
+              txData.splitOutputs
+                .map((o, i) => (o.asset ? `${txid}:${i}` : ''))
+                .filter(Boolean),
+            );
+            addAssetSplitTx(network.value.name, txid);
+          }
           if (txData.changePath && account.value?.extendedPublicKey)
             markHDAddressUsed(
               account.value,
@@ -256,6 +300,37 @@ const isHasScroll = () => {
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
 @import '@action/styles/custom-scroll.less';
+
+.verify-transaction__split {
+  padding: 8px 16px;
+  &-title {
+    font-size: 12px;
+    line-height: 16px;
+    color: @secondaryLabel;
+    margin: 0 0 4px 0;
+  }
+  &-row {
+    padding: 6px 0;
+    border-top: 1px solid @gray02;
+    p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 20px;
+      color: @primaryLabel;
+    }
+    span {
+      font-size: 12px;
+      color: @secondaryLabel;
+      margin-left: 4px;
+    }
+  }
+  &-address {
+    font-size: 12px !important;
+    line-height: 16px !important;
+    color: @secondaryLabel !important;
+    word-break: break-all;
+  }
+}
 
 .container {
   width: 100%;

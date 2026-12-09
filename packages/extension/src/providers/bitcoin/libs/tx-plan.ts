@@ -11,33 +11,38 @@ export const isPossibleDust = (
   addressTxCount: number,
 ): boolean => value <= POSSIBLE_DUST_SATS && addressTxCount > 1;
 
+/** Carries an inscription or runes (or might): never spent as plain BTC. WP11
+ * can split it so the BTC comes free and the asset keeps an output. */
+export const isAssetCoin = (coin: WalletCoin): boolean =>
+  coin.carriesRunes || coin.localAsset || !!coin.inscriptions?.length;
+
 export const isSpendable = (coin: WalletCoin): boolean =>
-  !coin.carriesRunes && !coin.held;
+  !isAssetCoin(coin) && !coin.held;
 
 export interface HeldBack {
-  /** sats in coins that carry runes */
-  runes: number;
+  /** sats in coins that carry runes or inscriptions */
+  assets: number;
   /** sats in coins the user put on hold */
   held: number;
-  /** the rest of the balance: inscribed or unconfirmed incoming coins */
+  /** the rest of the balance: unconfirmed incoming coins */
   other: number;
   total: number;
 }
 
-/** What the balance counts but a send can't use. A coin that both carries runes
- * and is on hold counts as runes: lifting the hold wouldn't free it. */
+/** What the balance counts but a send can't use. A coin that both carries an
+ * asset and is on hold counts as an asset: lifting the hold wouldn't free it. */
 export const summarizeHeldBack = (
   coins: WalletCoin[],
   balance: number,
 ): HeldBack => {
   const sum = (list: WalletCoin[]) => list.reduce((s, c) => s + c.value, 0);
-  const runes = sum(coins.filter(c => c.carriesRunes));
-  const held = sum(coins.filter(c => c.held && !c.carriesRunes));
+  const assets = sum(coins.filter(isAssetCoin));
+  const held = sum(coins.filter(c => c.held && !isAssetCoin(c)));
   const other = Math.max(
-    balance - sum(coins.filter(isSpendable)) - runes - held,
+    balance - sum(coins.filter(isSpendable)) - assets - held,
     0,
   );
-  return { runes, held, other, total: runes + held + other };
+  return { assets, held, other, total: assets + held + other };
 };
 
 // Fork: sizes a send exactly. Upstream always priced a change output, so Max

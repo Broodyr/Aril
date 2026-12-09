@@ -1,7 +1,7 @@
 import { address as bitcoinAddress } from 'bitcoinjs-lib';
 import { BTCRawInfo } from '@/types/activity';
 import { AddressStats, getHDAccount } from './hd-account';
-import { filterOutOrdinals } from './filter-ordinals';
+import { markInscriptions } from './filter-ordinals';
 import { HaskoinAPI, fetchWithRetry, mergeTransactions } from './api';
 import {
   BitcoinNetworkInfo,
@@ -263,7 +263,7 @@ class EsploraAPI extends HaskoinAPI {
       pkscript,
       value: utxo.value,
     }));
-    const unfiltered = await filterOutOrdinals(
+    const unfiltered = await markInscriptions(
       address,
       this.networkInfo.name,
       coins,

@@ -89,11 +89,7 @@
             :no-background="true"
             :disabled="isSending"
           />
-          <base-button
-            :title="sendTitle"
-            :click="send"
-            :disabled="!canSend"
-          />
+          <base-button :title="sendTitle" :click="send" :disabled="!canSend" />
         </div>
       </div>
     </div>
@@ -111,6 +107,7 @@ import { Activity, ActivityStatus } from '@/types/activity';
 import { GasPriceTypes } from '@/providers/common/types';
 import type BitcoinAPI from '../libs/api';
 import { forgetHDScan, markHDAddressUsed } from '../libs/hd-account';
+import { isAssetSplitTx } from '../libs/asset-coins';
 import {
   currentFeeRate,
   isRefusal,
@@ -240,6 +237,13 @@ onMounted(async () => {
     const staticRefusal = speedUpRefusal(found, own.value);
     if (staticRefusal) {
       loadError.value = staticRefusal;
+      return;
+    }
+    // Fork (WP11): the fee would come from the end of the transaction, which
+    // in a split can hold an inscription.
+    if (await isAssetSplitTx(props.network.name, found.txid)) {
+      loadError.value =
+        "This transaction keeps inscriptions or runes in outputs of their own. Replacing it here could hand one to the miners as fee, so it can't be sped up or cancelled. It pays only your own addresses: wait for it to confirm.";
       return;
     }
     // A replacement back to yourself only ever spends the original's own coins.

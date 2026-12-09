@@ -47,6 +47,15 @@ export interface HaskoinUnspentType {
   hdPath?: BTCAddressPath;
   /** public key of that address */
   publicKey?: string;
+  /** Fork: inscriptions the ordinals index puts on this coin (Bitcoin only) */
+  inscriptions?: InscriptionRef[];
+}
+/** Fork: one inscription on a coin. */
+export interface InscriptionRef {
+  id: string;
+  number: string;
+  /** which sat of the coin carries it, counted from 0; null when unknown */
+  offset: number | null;
 }
 /** A coin of the account, and what the wallet knows about spending it. */
 export interface WalletCoin extends HaskoinUnspentType {
@@ -60,6 +69,9 @@ export interface WalletCoin extends HaskoinUnspentType {
   possibleDust: boolean;
   /** its address has spent before, so its public key is on the chain */
   keyPublic: boolean;
+  /** an asset output this wallet made (WP11), locked even before the
+   * indexers see it */
+  localAsset: boolean;
 }
 export interface SSUnspentType {
   txid: string;

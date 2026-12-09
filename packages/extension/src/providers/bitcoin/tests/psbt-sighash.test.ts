@@ -49,7 +49,10 @@ describe('unsafeSighashInputs', () => {
   it.each([
     ['NONE', Transaction.SIGHASH_NONE],
     ['SINGLE', Transaction.SIGHASH_SINGLE],
-    ['ALL|ANYONECANPAY', Transaction.SIGHASH_ALL | Transaction.SIGHASH_ANYONECANPAY],
+    [
+      'ALL|ANYONECANPAY',
+      Transaction.SIGHASH_ALL | Transaction.SIGHASH_ANYONECANPAY,
+    ],
     ['NONE|ANYONECANPAY', NONE_ACP],
     ['SINGLE|ANYONECANPAY', SINGLE_ACP],
   ])('flags our input asking for %s', (_name, sighashType) => {

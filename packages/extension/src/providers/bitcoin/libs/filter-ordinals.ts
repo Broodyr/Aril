@@ -41,19 +41,56 @@ export const getAllOrdinals = (
   });
 };
 
-export const filterOutOrdinals = (
+/**
+ * Which sat of its coin an inscription sits on, from its location
+ * (`txid:vout:offset`, ord's satpoint). Null when the location doesn't name
+ * that coin or isn't in that form: the caller then treats the whole coin as
+ * the inscription's.
+ */
+export const inscriptionOffset = (
+  location: string | undefined,
+  output: string,
+  coinValue: number,
+): number | null => {
+  const parts = (location ?? '').split(':');
+  if (parts.length !== 3 || `${parts[0]}:${parts[1]}` !== output) return null;
+  if (!/^\d+$/.test(parts[2])) return null;
+  const offset = Number(parts[2]);
+  return offset < coinValue ? offset : null;
+};
+
+/**
+ * Fork: notes on each coin the inscriptions it holds (`inscriptions`), and
+ * keeps the coin. A coin with inscriptions is never spent as plain BTC
+ * (isSpendable); WP11 can split it so the BTC comes free and each inscription
+ * keeps a small output. Upstream dropped these coins here, and its
+ * "<= 1000 sats is probably an ordinal" check hid every small coin on an
+ * address holding any ordinal, so Max sent less than the balance shown.
+ */
+export const markInscriptions = (
   address: string,
   networkName: string,
   utxos: HaskoinUnspentType[],
 ): Promise<HaskoinUnspentType[]> => {
   if (!supportedNetworks.includes(networkName as NetworkNames))
     return Promise.resolve(utxos);
-  // Fork: exclude exactly the outputs that hold inscriptions. Upstream's
-  // "<= 1000 sats is probably an ordinal" check ran inside this loop, so it
-  // hid every small coin, but only for addresses holding at least one
-  // ordinal; Max then sent less than the balance shown.
   return getAllOrdinals(address, networkName, []).then(ordinals => {
-    const inscribed = new Set(ordinals.map(ord => ord.output));
-    return utxos.filter(utxo => !inscribed.has(`${utxo.txid}:${utxo.index}`));
+    const byOutput = new Map<string, OridnalType[]>();
+    ordinals.forEach(ord =>
+      byOutput.set(ord.output, [...(byOutput.get(ord.output) ?? []), ord]),
+    );
+    return utxos.map(utxo => {
+      const output = `${utxo.txid}:${utxo.index}`;
+      const found = byOutput.get(output);
+      if (!found) return utxo;
+      return {
+        ...utxo,
+        inscriptions: found.map(ord => ({
+          id: ord.inscriptionId,
+          number: String(ord.inscriptionNumber),
+          offset: inscriptionOffset(ord.location, output, utxo.value),
+        })),
+      };
+    });
   });
 };

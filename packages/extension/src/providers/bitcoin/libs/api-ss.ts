@@ -6,7 +6,7 @@ import {
   SSUnspentType,
 } from '../types';
 import cacheFetch from '@/libs/cache-fetch';
-import { filterOutOrdinals } from './filter-ordinals';
+import { markInscriptions } from './filter-ordinals';
 import {
   HaskoinAPI,
   fetchWithRetry,
@@ -244,7 +244,7 @@ class API extends HaskoinAPI {
     const utxos = await this.get<SSUnspentType[]>(`account/${address}/utxos`);
     if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
     if (!utxos.length) return [];
-    const coins = await filterOutOrdinals(
+    const coins = await markInscriptions(
       address,
       this.networkInfo.name,
       await this.SSToHaskoinUTXOs(utxos, address),
