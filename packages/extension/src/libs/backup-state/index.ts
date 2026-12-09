@@ -128,6 +128,7 @@ class BackupState {
   }
 
   async deleteBackup(userId: string): Promise<boolean> {
+    if (BACKUPS_DISABLED) return false;
     const mainWallet = await this.getMainWallet();
     const now = new Date();
     const messageToSign = `${userId}-DELETE-BACKUP-${(now.getUTCMonth() + 1).toString().padStart(2, '0')}-${now.getUTCDate().toString().padStart(2, '0')}-${now.getUTCFullYear()}`;

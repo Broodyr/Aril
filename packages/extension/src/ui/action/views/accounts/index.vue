@@ -23,6 +23,9 @@
           :identicon-element="network.identicon"
           :show-edit="true"
           :deletable="account.walletType !== WalletType.mnemonic"
+          :dapp-capable="!!dappKey"
+          :is-dapp="isDappAccount(dappAddress, account.address)"
+          @action:dapp="toggleDappAccount(account)"
           @action:rename="renameAccount(index)"
           @action:delete="deleteAccount(index)"
         />
@@ -106,7 +109,13 @@ import ImportAccountIcon from '@action/icons/actions/import-account-icon.vue';
 import ImportAccount from '@action/views/import-account/index.vue';
 import BaseInputDebounced from '@action/components/base-input-debounced/index.vue';
 import { AccountsHeaderData } from '../../types/account';
-import { PropType, ref, computed } from 'vue';
+import { PropType, ref, computed, watch } from 'vue';
+import {
+  dappAccountKey,
+  getDappAccount,
+  isDappAccount,
+  setDappAccount,
+} from '@/libs/dapp-accounts';
 import scrollSettings from '@/libs/utils/scroll-settings';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { SignerType } from '@enkryptcom/types';
@@ -137,6 +146,27 @@ const props = defineProps({
   },
 });
 const accountToRename = ref<EnkryptAccount>();
+
+// Fork (WP12): the account set aside for dApps on this network
+const dappKey = computed(() => dappAccountKey(props.network));
+const dappAddress = ref<string | null>(null);
+watch(
+  [dappKey, () => props.showAccounts],
+  async () => {
+    dappAddress.value = dappKey.value
+      ? await getDappAccount(dappKey.value)
+      : null;
+  },
+  { immediate: true },
+);
+const toggleDappAccount = async (account: EnkryptAccount) => {
+  if (!dappKey.value) return;
+  const next = isDappAccount(dappAddress.value, account.address)
+    ? null
+    : account.address;
+  await setDappAccount(dappKey.value, next);
+  dappAddress.value = next?.toLowerCase() ?? null;
+};
 const accountToDelete = ref<EnkryptAccount>();
 
 const close = () => {

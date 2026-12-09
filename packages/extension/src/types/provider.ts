@@ -61,6 +61,8 @@ export enum InternalStorageNamespace {
   bitcoinHDState = 'BitcoinHDState',
   bitcoinCoinHolds = 'BitcoinCoinHolds',
   bitcoinAssetCoins = 'BitcoinAssetCoins',
+  exposedKeys = 'ExposedKeys',
+  dappAccounts = 'DappAccounts',
   tokenSymbolsState = 'TokenSymbolsState',
 }
 export enum EnkryptProviderEventMethods {

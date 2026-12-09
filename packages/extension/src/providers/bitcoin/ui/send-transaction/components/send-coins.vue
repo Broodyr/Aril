@@ -60,8 +60,9 @@
               Spending it with other coins can publicly link those addresses.
             </p>
             <p v-if="coin.keyPublic" class="send-coins__coin-flag">
-              Its address has spent before, so its public key is on the chain.
-              Move it to a fresh address to hide the key again.
+              Its public key is out: the address has spent before, or a site
+              read the key or had you sign with it. Move it to a fresh address
+              to hide the key again.
             </p>
             <p v-if="unfreeable[outpoint(coin)]" class="send-coins__coin-flag">
               {{ unfreeable[outpoint(coin)] }}

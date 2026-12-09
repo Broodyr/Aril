@@ -81,6 +81,10 @@ describe('BIP-84 account scan', () => {
     });
     expect(lastUsed).toEqual([21, 2]);
     expect(scan.nextReceive.path).toEqual({ change: 0, index: 22 });
+    // receive addresses after the last used one, the next first (WP12)
+    expect(scan.unusedReceive[0]).toEqual(scan.nextReceive);
+    expect(scan.unusedReceive[1].path).toEqual({ change: 0, index: 23 });
+    expect(scan.unusedReceive[1].address).toBe(addressAt(0, 23));
     expect(scan.nextChange.path).toEqual({ change: 1, index: 3 });
     expect(scan.nextChange.address).toBe(addressAt(1, 3));
     expect(scan.addresses.filter(a => a.txCount > 0).map(a => a.path)).toEqual([

@@ -9,6 +9,9 @@ import { GasPriceTypes } from '@/providers/common/types';
 const NODE = 'https://ss.test/ltc';
 const ADDRESS = 'ltc1qjmxnz78nmc8nq77wuxh25n2es7rzm5c2rkk4wh';
 
+vi.mock('@/libs/exposed-keys', () => ({
+  getExposedKeys: async () => ({}),
+}));
 vi.mock('../libs/hd-account', () => ({
   getHDAccount: async () => null,
   getHDAccountScan: async () => null,

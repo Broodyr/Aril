@@ -8,6 +8,7 @@
     <div class="accounts-item__info">
       <p class="accounts-item__info-name">
         {{ name }}
+        <span v-if="isDapp" class="accounts-item__info-dapp">dApps</span>
       </p>
       <p class="accounts-item__info-amount">
         {{ $filters.formatFloatingPointValue(amount).value }} {{ symbol }}
@@ -31,6 +32,8 @@
       v-if="openEdit"
       ref="dropdown"
       :deletable="deletable"
+      :dapp-capable="dappCapable"
+      :is-dapp="isDapp"
       v-bind="$attrs"
     />
   </div>
@@ -78,6 +81,8 @@ defineProps({
   active: Boolean,
   showEdit: Boolean,
   deletable: Boolean,
+  dappCapable: Boolean,
+  isDapp: Boolean,
 });
 
 const toggleEdit = () => {
@@ -157,6 +162,18 @@ onClickOutside(
       width: 220px;
       text-overflow: ellipsis;
       overflow: hidden;
+    }
+
+    &-dapp {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 0 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      line-height: 16px;
+      font-weight: 500;
+      color: @primary;
+      background: @primary01;
     }
 
     &-amount {

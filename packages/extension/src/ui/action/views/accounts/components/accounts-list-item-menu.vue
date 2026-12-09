@@ -4,6 +4,20 @@
       <edit-icon /><span>Rename</span>
     </a>
     <a
+      v-if="dappCapable"
+      class="accounts-item__edit-item"
+      :title="
+        isDapp
+          ? 'Connect popups will no longer pick this account first'
+          : 'Connect popups pick this account first, and warn before connecting another one with funds behind a hidden key'
+      "
+      @click.stop="$emit('action:dapp')"
+    >
+      <link-icon /><span>{{
+        isDapp ? 'Stop using for dApps' : 'Use for dApps'
+      }}</span>
+    </a>
+    <a
       v-if="deletable"
       class="accounts-item__edit-item"
       @click.stop="$emit('action:delete')"
@@ -16,12 +30,16 @@
 <script setup lang="ts">
 import EditIcon from '@action/icons/actions/edit.vue';
 import DeleteIcon from '@action/icons/actions/delete.vue';
+import LinkIcon from '@action/icons/actions/dapp-link.vue';
 defineEmits<{
   (e: 'action:rename'): void;
+  (e: 'action:dapp'): void;
   (e: 'action:delete'): void;
 }>();
 defineProps({
   deletable: Boolean,
+  dappCapable: Boolean,
+  isDapp: Boolean,
 });
 </script>
 

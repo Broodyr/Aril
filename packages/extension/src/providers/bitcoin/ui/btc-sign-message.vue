@@ -65,6 +65,7 @@ import { ProviderRequestOptions } from '@/types/provider';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { MessageSigner } from './libs/signer';
+import { recordExposedKey } from '@/libs/exposed-keys';
 import { getRTLOLTLOSafeString } from '@/libs/utils/unicode-detection';
 
 const windowPromise = WindowPromiseHandler(4);
@@ -107,7 +108,16 @@ const approve = async () => {
     payload: Buffer.from(msg, 'utf8'),
     type: type.value,
   })
-    .then(Resolve.value)
+    .then(async res => {
+      // Fork (WP12): the signature gives the key away (WP4-G counts it)
+      if (!res.error)
+        await recordExposedKey(
+          network.value.displayAddress(account.value.address),
+          'message',
+          Options.value.domain,
+        );
+      Resolve.value(res);
+    })
     .catch(Resolve.value);
 };
 const deny = async () => {

@@ -67,6 +67,9 @@
             </p>
           </div>
         </div>
+        <div v-if="keyWarning" class="provider-connect-dapp__key-warning">
+          <p>{{ keyWarning }}</p>
+        </div>
       </div>
 
       <modal-accounts
@@ -89,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
@@ -109,6 +112,13 @@ import { getError } from '@/libs/error';
 import { ErrorCodes } from '../types';
 import AccountState from '../libs/accounts-state';
 import { isWalletRestricted } from '@/libs/utils/screening';
+import type EvmAPI from '../libs/api';
+import { isKeyExposed } from '@/libs/exposed-keys';
+import {
+  dappAccountKey,
+  getDappAccount,
+  isDappAccount,
+} from '@/libs/dapp-accounts';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
@@ -141,11 +151,18 @@ onBeforeMount(async () => {
   const keyring = new PublicKeyRing();
   Options.value = options;
   const accounts = await keyring.getAccounts(network.value.signer);
-  displayAddress.value = network.value.displayAddress(accounts[0].address);
-  identicon.value = network.value.identicon(accounts[0].address);
+  // Fork (WP12): the account set aside for dApps comes first
+  const key = dappAccountKey(network.value);
+  dappAddress.value = key ? await getDappAccount(key) : null;
+  const first =
+    accounts.find(a => isDappAccount(dappAddress.value, a.address)) ??
+    accounts[0];
+  displayAddress.value = network.value.displayAddress(first.address);
+  identicon.value = network.value.identicon(first.address);
+  checkKey(first);
   accountHeaderData.value = {
     activeAccounts: accounts,
-    selectedAccount: accounts[0],
+    selectedAccount: first,
     activeBalances: accounts.map(() => '~'),
     inactiveAccounts: [],
   };
@@ -168,6 +185,51 @@ onBeforeMount(async () => {
 });
 
 const showAccounts = ref(false);
+
+// Fork (WP12): connecting shows a site only the address, but sites ask for
+// signatures (logins, permits, transactions), and the first one publishes the
+// account's public key on every EVM chain at once. Warn before connecting an
+// account with funds whose key, as far as this wallet can tell, is still
+// hidden: it hasn't sent on this chain and hasn't signed anything here.
+const dappAddress = ref<string | null>(null);
+const keyHidden = ref<{ address: string; hidden: boolean } | null>(null);
+const checkKey = async (account: EnkryptAccount) => {
+  try {
+    if (await isKeyExposed(account.address)) {
+      keyHidden.value = { address: account.address, hidden: false };
+      return;
+    }
+    const api = (await network.value.api()) as EvmAPI;
+    const sent = await api.hasSent(account.address);
+    keyHidden.value = { address: account.address, hidden: !sent };
+  } catch (e) {
+    console.error(e);
+  }
+};
+const keyWarning = computed(() => {
+  const { selectedAccount, activeAccounts, activeBalances } =
+    accountHeaderData.value;
+  if (!selectedAccount?.address) return '';
+  if (isDappAccount(dappAddress.value, selectedAccount.address)) return '';
+  if (
+    keyHidden.value?.address !== selectedAccount.address ||
+    !keyHidden.value.hidden
+  )
+    return '';
+  const balance =
+    activeBalances[
+      activeAccounts.findIndex(a => a.address === selectedAccount.address)
+    ];
+  if (!(Number(balance) > 0)) return '';
+  const instead = activeAccounts.find(a =>
+    isDappAccount(dappAddress.value, a.address),
+  );
+  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName}, and its public key looks unseen: it hasn't sent on ${network.value.name_long} or signed anything in this wallet. The first signature or transaction for ${Options.value.domain} publishes the key, for every EVM chain at once. ${
+    instead
+      ? `Connect ${instead.name}, your dApp account, instead.`
+      : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
+  }`;
+});
 
 const decline = async () => {
   const { Resolve } = await windowPromise;
@@ -194,6 +256,7 @@ const toggleAccounts = () => {
 
 const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
+  checkKey(newAccount);
   displayAddress.value = network.value.displayAddress(newAccount.address);
   isWalletRestricted(displayAddress.value).then(res => {
     isRestricted.value = res;

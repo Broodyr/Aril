@@ -12,7 +12,8 @@ import switchEthereumChain from './wallet_switchEthereumChain';
 import watchAsset from './wallet_watchAsset';
 import walletRequestPermissions from './wallet_requestPermissions';
 import ethSendRawTransaction from './eth_sendRawTransaction';
-import enkryptGetPublickKey from './enkrypt_getPublicKey';
+// Fork: enkrypt_getPublicKey is gone. It handed ETH account #0's public key to
+// any page on localhost or giveaway.enkrypt.com, with no popup.
 import ethRequestAccounts from './eth_requestAccounts';
 export default [
   ethSendTransaction,
@@ -29,6 +30,5 @@ export default [
   addEthereumChain,
   walletRequestPermissions,
   ethSendRawTransaction,
-  enkryptGetPublickKey,
   ethRequestAccounts,
 ];

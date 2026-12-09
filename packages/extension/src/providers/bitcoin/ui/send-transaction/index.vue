@@ -385,7 +385,7 @@ const moveNoteBody = computed(() => {
     if (!isPlan(split))
       return 'Not enough plain BTC to pay the fee for moving the coins with inscriptions or runes. Try a lower fee, or receive a little BTC first.';
     const assets = split.outputs.filter(o => o.asset).length;
-    return `Moving every coin on addresses that already spent (their public keys are on the chain), including ${exposedAssetCoins.value.length === 1 ? 'a coin' : `${exposedAssetCoins.value.length} coins`} with inscriptions or runes. Each asset keeps a small output of its own (${assets === 1 ? 'one' : assets}, ${toCoinAmount(split.kept)} ${props.network.currencyName}), and ${toCoinAmount(split.freed)} ${props.network.currencyName} becomes plain. Everything goes to fresh addresses of this account; the next screen lists each output. Coins on hold stay.`;
+    return `Moving every coin on addresses whose public keys are out (they spent, or a site got the key), including ${exposedAssetCoins.value.length === 1 ? 'a coin' : `${exposedAssetCoins.value.length} coins`} with inscriptions or runes. Each asset keeps a small output of its own (${assets === 1 ? 'one' : assets}, ${toCoinAmount(split.kept)} ${props.network.currencyName}), and ${toCoinAmount(split.freed)} ${props.network.currencyName} becomes plain. Everything goes to fresh addresses of this account; the next screen lists each output. Coins on hold stay.`;
   }
   const moving = accountUTXOs.value.length;
   const stuck = accountCoins.value.filter(
@@ -395,12 +395,12 @@ const moveNoteBody = computed(() => {
     ? ` ${stuck === 1 ? 'A coin' : `${stuck} coins`} on hold on those addresses ${stuck === 1 ? 'stays' : 'stay'} where ${stuck === 1 ? 'it is' : 'they are'}.`
     : '';
   if (!moving)
-    return `No spendable coins sit on an address that has spent before.${stuckNote}`;
+    return `No spendable coins sit on an address whose public key is out.${stuckNote}`;
   const what = moving === 1 ? 'the coin' : `the ${moving} coins`;
   const where = changeTarget.value.path
     ? 'to a fresh address of this account'
     : 'to the recipient you choose (this account has only one address, so pick a Bitcoin account made by this wallet)';
-  return `Moving ${what} whose address already spent (its public key is on the chain) ${where}. Your other coins stay where they are.${stuckNote}`;
+  return `Moving ${what} whose public key is out (its address spent, or a site got the key) ${where}. Your other coins stay where they are.${stuckNote}`;
 });
 
 // Fork: Max never silently sends less than the balance, so say what stays behind.

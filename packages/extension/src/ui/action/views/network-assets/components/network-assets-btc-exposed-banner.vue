@@ -7,12 +7,13 @@
           ? 'an address'
           : `${exposed.addresses} addresses`
       }}
-      that already spent
+      whose public key is out
     </h5>
     <p>
-      Spending put {{ exposed.addresses === 1 ? 'its' : 'their' }} public key on
-      the chain. Coins on an address that never spent are behind a hash, which a
-      future break of elliptic-curve keys (quantum or otherwise) doesn't reach.
+      Spending from an address puts its public key on the chain, and a site that
+      read the key or had you sign with it holds it too. Coins on an address
+      that never spent are behind a hash, which a future break of elliptic-curve
+      keys (quantum or otherwise) doesn't reach.
       <template v-if="!exposed.hasFreshAddresses">
         This account has only one address, so send them to a Bitcoin account
         made by this wallet.

@@ -12,6 +12,7 @@ import { getAddress as getBitcoinAddress } from '../types/bitcoin-network';
 import { getHeldCoins } from './coin-holds';
 import { markInscriptions } from './filter-ordinals';
 import { getLocalAssetCoins } from './asset-coins';
+import { getExposedKeys } from '@/libs/exposed-keys';
 import { getRuneCoins } from './filter-runes';
 import { isPossibleDust, isSpendable } from './tx-plan';
 import {
@@ -203,9 +204,10 @@ class API implements ProviderAPIInterface {
    * carry runes or are on hold. Rejects when a rune lookup fails. */
   async getCoins(pubkey: string): Promise<WalletCoin[]> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
-    const [held, localAssets] = await Promise.all([
+    const [held, localAssets, exposed] = await Promise.all([
       getHeldCoins(this.networkInfo.name),
       getLocalAssetCoins(this.networkInfo.name),
+      getExposedKeys(),
     ]);
     const toCoins = async (
       address: string,
@@ -236,12 +238,17 @@ class API implements ProviderAPIInterface {
         this.getAddressStats([address]),
       ]);
       // no scan says how used this address is, so it never reads as dust
-      return toCoins(address, 0, !!(await this.spentOf(stats)), utxos);
+      return toCoins(
+        address,
+        0,
+        !!(await this.keyPublicOf(stats, exposed)),
+        utxos,
+      );
     }
     const scan = await this.getHDScan(hdAccount);
     const funded = scan.addresses.filter(a => a.balance > 0);
     const perAddress = await inParallel(funded, async a => {
-      const keyPublic = !!(await this.spentOf(a));
+      const keyPublic = !!(await this.keyPublicOf(a, exposed));
       const utxos = (await this.getAddressUTXOs(a.address))
         .map(u => ({ ...u, hdPath: a.path, publicKey: a.publicKey }))
         // Fork: an unconfirmed incoming coin isn't spent: its sender can still
@@ -268,6 +275,27 @@ class API implements ProviderAPIInterface {
     return this.addressHasSpent(stats.address).catch(() => undefined);
   }
 
+  /** Fork (WP12): whether the address's key is out: it has spent, or this
+   * wallet gave the key to a site or signed with it off-chain. Undefined:
+   * can't tell. */
+  private async keyPublicOf(
+    stats: AddressStats,
+    exposed: Record<string, unknown>,
+  ): Promise<boolean | undefined> {
+    if (stats.address.toLowerCase() in exposed) return true;
+    return this.spentOf(stats);
+  }
+
+  /** Whether one address's key is out (see keyPublicOf), for the connect
+   * popup; undefined if the node can't tell. */
+  async isKeyPublic(address: string): Promise<boolean | undefined> {
+    const [exposed, [stats]] = await Promise.all([
+      getExposedKeys(),
+      this.getAddressStats([address]),
+    ]);
+    return this.keyPublicOf(stats, exposed);
+  }
+
   /**
    * Fork: coins whose address has already spent, so its public key is on the
    * chain. Hidden behind the address hash, a key resists a future break of
@@ -283,7 +311,8 @@ class API implements ProviderAPIInterface {
           pubkey.length < 64 ? pubkey : this.getAddress(pubkey),
         ]);
     const funded = stats.filter(a => a.balance > 0);
-    const spent = await inParallel(funded, a => this.spentOf(a));
+    const exposed = await getExposedKeys();
+    const spent = await inParallel(funded, a => this.keyPublicOf(a, exposed));
     const result: ExposedFunds = {
       sats: 0,
       addresses: 0,
@@ -314,7 +343,16 @@ class API implements ProviderAPIInterface {
   async getReceiveAddress(pubkey: string): Promise<string> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
     if (!hdAccount) return this.getAddress(pubkey);
-    return (await this.getHDScan(hdAccount)).nextReceive.address;
+    const [scan, exposed] = await Promise.all([
+      this.getHDScan(hdAccount),
+      getExposedKeys(),
+    ]);
+    // Fork (WP12): never hand out an unused address whose key is already out
+    // (receive #0 after a site read it). The scan's gap limit still covers it.
+    const fresh = scan.unusedReceive.find(
+      a => !(a.address.toLowerCase() in exposed),
+    );
+    return (fresh ?? scan.nextReceive).address;
   }
 
   /** Where change goes: the first unused change address of a BIP-84 account,

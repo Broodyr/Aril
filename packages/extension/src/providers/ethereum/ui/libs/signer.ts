@@ -11,6 +11,8 @@ import { fromRpcSig, hashPersonalMessage } from '@ethereumjs/util';
 import { getCustomError } from '@/libs/error';
 import { bufferToHex } from '@enkryptcom/utils';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
+import { ExposedVia, recordExposedKey } from '@/libs/exposed-keys';
+import { EnkryptAccount } from '@enkryptcom/types';
 import {
   SignTypedDataVersion,
   TypedDataUtils,
@@ -20,7 +22,7 @@ import {
 /**
  * Sign a transaction
  */
-const TransactionSigner = (
+const signTransaction = (
   options: SignerTransactionOptions,
 ): Promise<LegacyTransaction | FeeMarketEIP1559Transaction> => {
   const { account, network, payload } = options;
@@ -77,7 +79,7 @@ const TransactionSigner = (
 /**
  * Sign a message
  */
-const MessageSigner = (
+const signMessage = (
   options: SignerMessageOptions,
 ): Promise<InternalOnMessageResponse> => {
   const { account, network, payload } = options;
@@ -116,7 +118,7 @@ const MessageSigner = (
   }
 };
 
-const TypedMessageSigner = (
+const signTypedMessage = (
   options: SignerTypedMessageOptions,
 ): Promise<InternalOnMessageResponse> => {
   const { account, network, typedData, version } = options;
@@ -178,5 +180,24 @@ const TypedMessageSigner = (
     });
   }
 };
+
+// Fork (WP12): any EVM signature gives the account's public key away, sent or
+// not, on every chain at once (one key for all of them). Record it so the
+// connect popup knows the key is out even where this chain's nonce is 0.
+const recording =
+  <O extends { account: EnkryptAccount }, R>(
+    via: ExposedVia,
+    sign: (options: O) => Promise<R>,
+  ) =>
+  async (options: O): Promise<R> => {
+    const result = await sign(options);
+    if (!(result as { error?: unknown } | undefined)?.error)
+      await recordExposedKey(options.account.address, via);
+    return result;
+  };
+
+const TransactionSigner = recording('transaction', signTransaction);
+const MessageSigner = recording('message', signMessage);
+const TypedMessageSigner = recording('typed-data', signTypedMessage);
 
 export { TransactionSigner, MessageSigner, TypedMessageSigner };

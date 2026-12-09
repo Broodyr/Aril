@@ -46,6 +46,9 @@ export interface HDAccountScan {
    * the gap limit): a transaction with several outputs to yourself (WP11)
    * gives each its own, and restore still finds them all */
   unusedChange: HDAddress[];
+  /** the unused receive addresses after the last used one, in order: the
+   * next receive address skips one whose key a site already holds (WP12) */
+  unusedReceive: HDAddress[];
 }
 
 export type StatsFetcher = (addresses: string[]) => Promise<AddressStats[]>;
@@ -131,6 +134,7 @@ export const scanHDAccount = async (options: {
       nextReceive,
       nextChange,
       unusedChange: change.slice(lastUsed[1] + 1),
+      unusedReceive: receive.slice(lastUsed[0] + 1),
     },
     lastUsed,
   };

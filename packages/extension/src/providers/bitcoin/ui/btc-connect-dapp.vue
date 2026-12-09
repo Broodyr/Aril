@@ -37,9 +37,13 @@
       <div class="provider-connect-dapp__info">
         <info-icon-gray />
         <p>
-          This will reveal your public address, wallet balance and activity to
-          {{ Options.domain }}
+          This will reveal your public address, its public key, your wallet
+          balance and activity to {{ Options.domain }}
         </p>
+      </div>
+
+      <div v-if="keyWarning" class="provider-connect-dapp__key-warning">
+        <p>{{ keyWarning }}</p>
       </div>
 
       <modal-accounts
@@ -62,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
@@ -81,6 +85,12 @@ import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { getAccountsByNetworkName } from '@/libs/utils/accounts';
 import AccountState from '../libs/accounts-state';
+import type BitcoinAPI from '../libs/api';
+import {
+  dappAccountKey,
+  getDappAccount,
+  isDappAccount,
+} from '@/libs/dapp-accounts';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
@@ -111,11 +121,18 @@ onBeforeMount(async () => {
   )) as BitcoinNetwork;
   Options.value = options;
   const accounts = await getAccountsByNetworkName(network.value.name);
-  displayAddress.value = network.value.displayAddress(accounts[0].address);
-  identicon.value = network.value.identicon(accounts[0].address);
+  // Fork (WP12): the account set aside for dApps comes first
+  const key = dappAccountKey(network.value);
+  dappAddress.value = key ? await getDappAccount(key) : null;
+  const first =
+    accounts.find(a => isDappAccount(dappAddress.value, a.address)) ??
+    accounts[0];
+  displayAddress.value = network.value.displayAddress(first.address);
+  identicon.value = network.value.identicon(first.address);
+  checkKey(first);
   accountHeaderData.value = {
     activeAccounts: accounts,
-    selectedAccount: accounts[0],
+    selectedAccount: first,
     activeBalances: accounts.map(() => '~'),
     inactiveAccounts: [],
   };
@@ -137,6 +154,50 @@ onBeforeMount(async () => {
 });
 
 const showAccounts = ref(false);
+
+// Fork (WP12): a connected site reads the public key of the account's first
+// address (btc_getPublicKey), and dApp transactions send change back there.
+// Warn before that happens to an account with funds whose keys no one has
+// seen yet, unless it's the one set aside for dApps.
+const dappAddress = ref<string | null>(null);
+const keyHidden = ref<{ address: string; hidden: boolean } | null>(null);
+const checkKey = async (account: EnkryptAccount) => {
+  try {
+    const api = (await network.value.api()) as BitcoinAPI;
+    if (typeof api.isKeyPublic !== 'function') return;
+    const isPublic = await api.isKeyPublic(
+      network.value.displayAddress(account.address),
+    );
+    if (isPublic !== undefined)
+      keyHidden.value = { address: account.address, hidden: !isPublic };
+  } catch (e) {
+    console.error(e);
+  }
+};
+const keyWarning = computed(() => {
+  const { selectedAccount, activeAccounts, activeBalances } =
+    accountHeaderData.value;
+  if (!selectedAccount?.address) return '';
+  if (isDappAccount(dappAddress.value, selectedAccount.address)) return '';
+  if (
+    keyHidden.value?.address !== selectedAccount.address ||
+    !keyHidden.value.hidden
+  )
+    return '';
+  const balance =
+    activeBalances[
+      activeAccounts.findIndex(a => a.address === selectedAccount.address)
+    ];
+  if (!(Number(balance) > 0)) return '';
+  const instead = activeAccounts.find(a =>
+    isDappAccount(dappAddress.value, a.address),
+  );
+  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName} behind keys no one has seen. Connecting lets ${Options.value.domain} read the public key of its first address, and sites usually send change back there. ${
+    instead
+      ? `Connect ${instead.name}, your dApp account, instead.`
+      : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
+  }`;
+});
 
 const decline = async () => {
   const { Resolve } = await windowPromise;
@@ -163,6 +224,7 @@ const toggleAccounts = () => {
 
 const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
+  checkKey(newAccount);
   displayAddress.value = network.value.displayAddress(newAccount.address);
   identicon.value = network.value.identicon(newAccount.address);
 };

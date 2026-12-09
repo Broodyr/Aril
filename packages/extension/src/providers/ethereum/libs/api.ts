@@ -66,6 +66,15 @@ class API implements ProviderAPIInterface {
   getBalance(address: string): Promise<string> {
     return this.web3.getBalance(address);
   }
+  /** Fork (WP12): whether the account has sent on this chain (its public key
+   * is then on the chain, for every EVM chain at once). */
+  async hasSent(address: string): Promise<boolean> {
+    const count = await this.web3.getTransactionCount(
+      address.toLowerCase(),
+      'latest',
+    );
+    return BigInt(count) > 0n;
+  }
   getTokenInfo = async (contractAddress: string): Promise<ERC20TokenInfo> => {
     const contract = new this.web3.Contract(erc20 as any, contractAddress);
     try {

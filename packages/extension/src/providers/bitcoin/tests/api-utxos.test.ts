@@ -18,6 +18,10 @@ vi.mock('../libs/coin-holds', () => ({
 vi.mock('../libs/asset-coins', () => ({
   getLocalAssetCoins: async () => new Set<string>(),
 }));
+const exposedKeys: Record<string, unknown> = {};
+vi.mock('@/libs/exposed-keys', () => ({
+  getExposedKeys: async () => exposedKeys,
+}));
 vi.mock('../libs/filter-runes', () => ({
   getRuneCoins: vi.fn(async () => runesOf([])),
 }));
@@ -52,6 +56,11 @@ vi.mock('../libs/hd-account', () => ({
         spent: false,
       },
     ],
+    nextReceive: { address: 'bc1qunused', path: { change: 0, index: 1 } },
+    unusedReceive: [
+      { address: 'bc1qunused', path: { change: 0, index: 1 } },
+      { address: 'bc1qunused2', path: { change: 0, index: 2 } },
+    ],
   }),
 }));
 
@@ -81,6 +90,7 @@ const api = () => new HaskoinAPI(NODE, bitcoinNetworks.bitcoin.networkInfo);
 
 beforeEach(() => {
   heldCoins.clear();
+  Object.keys(exposedKeys).forEach(k => delete exposedKeys[k]);
   vi.mocked(getRuneCoins).mockReset();
   vi.mocked(getRuneCoins).mockResolvedValue(runesOf([]));
 });
@@ -207,6 +217,23 @@ describe('Coins a BIP-84 account may spend', () => {
       hasFreshAddresses: true,
     });
     expect(calls).toEqual([]);
+  });
+
+  it('counts an address whose key a site got like one that has spent', async () => {
+    exposedKeys[CHANGE] = { via: 'site-key', at: 1 };
+    nodeAnswers({ change: [utxo('onShown', CONFIRMED)] });
+    expect((await api().getCoins(PUBKEY))[0].keyPublic).toBe(true);
+    vi.stubGlobal('fetch', async () => new Response('[]'));
+    expect(await api().getExposedFunds(PUBKEY)).toMatchObject({
+      sats: 2,
+      addresses: 2,
+    });
+  });
+
+  it('never hands out a receive address whose key a site already holds', async () => {
+    expect(await api().getReceiveAddress(PUBKEY)).toBe('bc1qunused');
+    exposedKeys['bc1qunused'] = { via: 'site-key', at: 1 };
+    expect(await api().getReceiveAddress(PUBKEY)).toBe('bc1qunused2');
   });
 
   it('fails when a rune lookup fails, so Send blocks', async () => {

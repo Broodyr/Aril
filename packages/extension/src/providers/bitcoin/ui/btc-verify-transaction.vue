@@ -78,12 +78,32 @@
           <alert-icon />
           <p>You don't have enough balance for this transaction</p>
         </div>
-        <div
-          v-if="hasUnsafeSighash"
-          class="provider-verify-transaction__error"
-        >
+        <div v-if="hasUnsafeSighash" class="provider-verify-transaction__error">
           <alert-icon />
           <p>{{ UNSAFE_SIGHASH_MESSAGE }}</p>
+        </div>
+        <div
+          v-if="changeToSpender > 0"
+          class="provider-verify-transaction__note"
+        >
+          <p>
+            {{
+              $filters.formatFloatingPointValue(
+                fromBase(changeToSpender.toString(), network.decimals),
+              ).value
+            }}
+            {{ network.currencyName }} goes back to
+            {{
+              $filters.replaceWithEllipsis(
+                network.displayAddress(account.address),
+                6,
+                4,
+              )
+            }}, the address this transaction spends from. Its public key is out
+            once you sign, so that change sits behind a published key.
+            Afterwards, move it from the {{ network.name_long }} assets view:
+            Move to a fresh address.
+          </p>
         </div>
       </div>
       <div class="provider-verify-transaction__message">
@@ -142,6 +162,12 @@ import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { PSBTSigner } from './libs/signer';
+import { recordExposedKey } from '@/libs/exposed-keys';
+import {
+  dappAccountKey,
+  getDappAccount,
+  isDappAccount,
+} from '@/libs/dapp-accounts';
 import {
   unsafeSighashInputs,
   UNSAFE_SIGHASH_MESSAGE,
@@ -194,6 +220,10 @@ onBeforeMount(async () => {
     Request.value.params![3],
   )) as BitcoinNetwork;
   account.value = Request.value.params![2] as EnkryptAccount;
+  const dappKey = dappAccountKey(network.value);
+  isDappAccountSigning.value =
+    !!dappKey &&
+    isDappAccount(await getDappAccount(dappKey), account.value.address);
   psbtHex.value = Request.value.params![0];
   PSBT.value = Psbt.fromHex(psbtHex.value);
   psbtOptions.value = Request.value.params![1] as SignPSBTOptions;
@@ -254,6 +284,18 @@ const getTotalOut = computed(() => {
   return total;
 });
 
+// Fork (WP12): sites only know the account's first address, so their PSBTs
+// usually send change back to it: the address whose key signing publishes.
+// The account set aside for dApps expects this; no note there.
+const isDappAccountSigning = ref(false);
+const changeToSpender = computed(() => {
+  if (!PSBT.value || !getTotalIn.value || isDappAccountSigning.value) return 0;
+  const own = network.value.displayAddress(account.value.address);
+  return PSBT.value.txOutputs
+    .filter(o => o.address === own)
+    .reduce((sum, o) => sum + Number(o.value), 0);
+});
+
 const psbtJSON = computed(() => {
   if (!PSBT.value) return '';
   const val = {
@@ -287,8 +329,8 @@ const psbtJSON = computed(() => {
 const hasUnsafeSighash = computed(
   () =>
     !!PSBT.value &&
-    unsafeSighashInputs(PSBT.value, hexToBuffer(account.value.address))
-      .length > 0,
+    unsafeSighashInputs(PSBT.value, hexToBuffer(account.value.address)).length >
+      0,
 );
 const hasEnoughBalance = computed(() => {
   if (!PSBT.value) return false;
@@ -325,17 +367,20 @@ const approve = async () => {
   try {
     for (let i = 0; i < PSBT.value!.data.inputs.length; i++) {
       if (PSBT.value!.inputHasPubkey(i, hexToBuffer(account.value.address))) {
-        await PSBT.value!.signInputAsync(
-          i,
-          signer,
-          [Transaction.SIGHASH_ALL],
-        );
+        await PSBT.value!.signInputAsync(i, signer, [Transaction.SIGHASH_ALL]);
         if (psbtOptions.value.autoFinalized) PSBT.value!.finalizeInput(i);
       }
     }
     trackSendEvents(SendEventType.SendAPIComplete, {
       network: network.value.name,
     });
+    // Fork (WP12): the site holds a signature with this key whether or not it
+    // ever broadcasts the transaction (WP4-G counts it)
+    await recordExposedKey(
+      network.value.displayAddress(account.value.address),
+      'psbt',
+      Options.value.domain,
+    );
     Resolve.value({
       result: JSON.stringify(PSBT.value!.toHex()),
     });

@@ -532,7 +532,11 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
         currentNetwork.value.provider as keyof typeof accountStates
       ]();
       const domain = await domainState.getCurrentDomain();
-      AccountState.addApprovedAddress(newAccount.address, domain);
+      // Fork: switch the account a connected site sees, but never connect a
+      // site this way. Upstream approved whatever tab was open, so a site you
+      // never connected could read the account (and a BTC public key).
+      if (domain && (await AccountState.isConnected(domain)))
+        await AccountState.addApprovedAddress(newAccount.address, domain);
     }
     await domainState.setSelectedAddress(newAccount.address);
     await sendToBackgroundFromAction({
