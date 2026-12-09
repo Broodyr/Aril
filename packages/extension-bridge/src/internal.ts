@@ -237,6 +237,9 @@ const initIntercoms = () => {
         }
       });
     });
+    // Firefox defines `chrome` too, so this also keeps Firefox's MV3 event
+    // page alive, and with it the unlocked keyring for the browser session.
+    // Keep it running on Firefox (SPEC WP5 item 3).
     if (chrome) {
       setInterval(chrome.runtime.getPlatformInfo, 20e3); // on chrome force reconnect as this is a way of keeping the background running forever //https://stackoverflow.com/questions/66618136/persistent-service-worker-in-chrome-extension
     }
