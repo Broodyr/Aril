@@ -2,7 +2,7 @@ import { defineManifest } from '@crxjs/vite-plugin';
 import BaseManifest from './manifest.base';
 // AMO refuses a version it has seen, so every upload needs a new one. The
 // fourth part counts this fork's releases on top of upstream's version.
-const FORK_RELEASE = 1;
+const FORK_RELEASE = 2;
 const firefoxManifest = {
   ...BaseManifest,
   version: `${BaseManifest.version}.${FORK_RELEASE}`,
