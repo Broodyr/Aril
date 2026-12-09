@@ -77,7 +77,7 @@ Consequences:
   - Run these from a WSL shell. Through `wsl.exe -- bash -lc '…'` from Windows, `$(pwd)` is expanded by WSL's outer shell in the Windows working directory, so the container mounts the Windows checkout: `yarn install` there swapped `node_modules` to Linux binaries (fixed by `yarn install` on Windows). Git Bash also rewrites `/home/...` arguments unless `MSYS_NO_PATHCONV=1`. Use `wsl.exe -d Ubuntu --exec bash <script>`.
   - Docker Desktop must be running: in WSL, `docker` otherwise falls through to an empty `C:\Windows\System32\docker` that exits 0 having done nothing. Call `/usr/bin/docker`.
 - Signing history: the first unlisted upload (2.19.0, AMO add-on 3116294) was disabled within minutes as "Deceptive or misleading", most likely Mozilla's crypto-wallet screening, which removes near-copies of real wallets (renamed Rabby clones, Oct 2026). An appeal (personal unlisted fork of MIT-licensed Enkrypt, public source, offer to rename) got it re-enabled within days, with no rename asked. A second manual review then disabled 2.19.0 for missing data consent on Firefox versions before 140; 2.19.0.1 targets 140+ for that; it then waited about a month in human review (uploaded Nov 6, signed early Dec), most likely because of the earlier actions. Expect any later upload to take minutes or weeks, so upload in batches and keep using the last signed version meanwhile. Linter warnings (eval and innerHTML in bundled libraries) were never the reason. If AMO is ever closed off: release Firefox refuses an unsigned permanent install even with `xpinstall.signatures.required` locked to false (claude-dev: `MOZ_REQUIRE_SIGNING`, install error -5); Developer Edition, Nightly and ESR honour the pref.
-- ✅ Signed build (2026-12-08): 2.19.0.1 from AMO installs permanently (`signedState` 2, not temporary), survives a Firefox restart, and opens the existing wallet. Installed by script in claude-dev, so Firefox's data-consent prompt wasn't seen; installing from the file should show it. 2.19.0.2 (`FORK_RELEASE` 2, commit `6475093e`) is built for the next upload.
+- ✅ Signed build (2026-12-08): 2.19.0.1 from AMO installs permanently (`signedState` 2, not temporary), survives a Firefox restart, and opens the existing wallet. Installed by script in claude-dev, so Firefox's data-consent prompt wasn't seen; installing from the file should show it. 2.19.0.2 (`FORK_RELEASE` 2, commit `6475093e`) was built for the next upload but predates WP11 and WP12: **next release is 2.19.0.3** from current `main`, through the pre-release checklist (§5). Upload it soon, since review takes minutes to weeks.
 
 ### WP1 — Strip telemetry and bloat (keep the diff small)
 Prefer **disabling at the registry level** over deleting files, so upstream merges stay easy.
@@ -530,16 +530,31 @@ What the news means for the rest of this spec. **Decided 2026-12-08:** dApps sta
 
 **Still open (owner decisions or later):**
 - **DOT and SOL keys are public from the start.** A Substrate (sr25519) or Solana (ed25519) address is the public key itself, on elliptic curves too. No wallet design can hide them. Holding DOT (R3) is the owner's call.
-- **ETH and Base keys are public after the first send or signature.** In practice: the dApp account for day-to-day, a never-used account as cold storage (moving out of it later exposes it). Possible: a WP4-G-style card for EVM accounts whose key is out and that hold funds, with a move to a never-used account (a token needs ETH for gas there first, so two transactions).
+- **ETH and Base keys are public after the first send or signature.** In practice: the dApp account for day-to-day, a never-used account as cold storage (moving out of it later exposes it). **Built 2026-12-08:** the EVM assets view shows a card when the selected account's key is out (recorded, or it has sent on this chain) and it holds priced assets there. Its button opens Send with a never-used account of the same seed as the recipient and Max: tokens first, the chain's coin last, since the old account pays every fee (the new one needs nothing). "Never-used" means not recorded, and no send on this chain or on Ethereum; other chains can't be asked cheaply. Unpriced tokens (often spam) stay and are counted. No card for the dApp account, whose key is expected to be out: keep only working amounts there. With no never-used account, the card says to add one. Checked in Firefox (2026-12-08, test wallet, ETH balance faked to 0.1): after a `personal_sign` from example.com the record held EVM Account 1 ("message"); the Ethereum assets view showed the card, first saying to add an account, then, once EVM Account 2 existed, "Move ETH to EVM Account 2", which opened Send with Account 2 as recipient and Max filled (nothing sent). Not seen: a token move, and the one-account wording (changed after the check).
 - **Connected Bitcoin sites see the whole account's balance** (`btc_getBalance`), not just receive #0. Privacy, not a key; could be limited.
 - **The xpub is a master key for the account's public side.** If secp256k1 falls, the key behind an account's xpub gives every address of the account, used or not (non-hardened derivation). Checked twice: the xpub never leaves the device, and no BTC-family public key reaches a server (every request converts it to an address first). Keep it that way: no watch-only exports.
+
+### WP13 — Where funds should sit (after the December 2026 news)
+The rule: savings sit behind keys no one has seen; anything that has sent, signed or met a dApp holds only working amounts.
+- **BTC: done (2026-12-08, by the owner in Sparrow).** The 0.1532 BTC moved off the Trust Wallet address (receive #0, key public since its change came back) to `m/84'/0'/0'/0/1`, receive #1 of Bitcoin Account 1, never spent from. Its key stays hidden until it spends; then the fork's change goes to a fresh address (WP4-B). Receive #0 is the account's dApp-facing address (WP12), so don't receive savings there.
+- **ETH and Base:** EVM Account 1 = the Trust Wallet ETH address, key public since the October USDC send. Make it the dApp account, and move savings with the WP12 card to a never-used EVM account (per chain: Base and Ethereum each need their own moves).
+- **DOT and SOL:** the address is the key, so nothing can hide it. Holding them is the owner's call (WP12).
+- **LTC and DOGE:** the same as BTC if ever held (WP4-G covers them).
+- **Order:** WP6's seed check and one small live send per chain first, then the moves.
+
+### WP14 — Dependency review
+`yarn npm audit --all --recursive` (2026-12-08) lists 459 advisories: 17 critical, 201 high, 204 moderate, 37 low. Most are build or dev tools (`cross-spawn`, `shell-quote`, `proxy-addr`) or libraries of chains the fork doesn't use; none was reviewed one by one yet. The ones that matter for a wallet are those in code that touches keys or parses what a site or node sends:
+- `elliptic` (critical: private-key extraction when signing a malformed input, fixed in 6.6.1). 6.5.4 is still pulled in by `@ethersproject/signing-key` 5.7.0, `@stricahq/bip32ed25519`, `@vechain/ethers` and `thor-devkit`. The fork's own signers don't use it: Bitcoin signs with `@noble/secp256k1`, Ethereum with `@ethereumjs/util`. **To check:** that nothing reachable signs with a 6.5.4 copy, then pin a resolution to ≥ 6.6.1.
+- `protobufjs` (critical: code execution), `cipher-base` (critical: hash rewind on crafted input), `form-data`: find who uses them at runtime, and update or pin.
+- `bitcoinjs-lib` 6.1.7 (critical: forged merkle roots): only block validation, which the wallet never does. Update anyway when convenient.
+- **Process:** run the audit before every release (§5), and at each upstream merge read what changed in `yarn.lock`: a hijacked package arrives through there.
 
 ## 3. Open hands-on checks
 
 Settled from source (2026-10-29), see the ✅ notes above: Base USDC detection, BTC add-account path, BTC Max output count, RBF, DOT send-all, dApp injection, Docker on Windows.
 
-Still open (install **unmodified** upstream Enkrypt first):
-- [ ] Does Firefox for Android install the signed AMO listing of upstream Enkrypt? How does the 800×600 UI render?
+Still open (with the fork's own signed build, now that it exists; upstream first is no longer needed):
+- [ ] Does Firefox for Android install the signed fork from the file? How does the 800×600 UI render?
 - [ ] Does the wallet stay unlocked across the event page unloading on Android? (Desktop: yes, it never unloads; see WP5 item 3.)
 - [ ] Optional: confirm upstream's BTC account #1 in Sparrow (P2WPKH, `m/49'/0'/0'`).
 
@@ -560,6 +575,16 @@ Your seed is the only backup required. The fork uses only standard BIP-84 paths,
 - Work on `main` (the fork's work moved there from `dark` on 2026-10-30); merge `upstream/main` monthly or when security fixes land.
 - Keep WP1 removals as registry and flag changes, not deletions, to minimise merge conflicts.
 - WP2 and WP4-B will conflict the most; accept that and do those merges by hand. The first port (Dec 2025 → v2.19.0) conflicted in 24 files, almost all upstream's send-screen restyle.
+- Upstream state (2026-12-08): 6 commits since the base `cd60f949`, ending at `c5434c2d` (20 Nov): only a Dogecoin balance fix in `api-ss.ts`, which the fork's rewrite of that file (WP10) already handles. Merge it for the record.
+
+**Pre-release checklist** (every AMO upload):
+1. Tests: `npx vitest run -c ./configs/vitest.config.mts` in `packages/extension`, all passing.
+2. Formatting (`prettier --check` on changed files) and type-check compared with the last release: no new errors in changed files.
+3. Every screen the release changes, checked in Firefox in both themes, with SPEC's status lines updated.
+4. `yarn npm audit --all --recursive`: nothing new in key-handling or parsing code (WP14); `yarn.lock` changes read.
+5. `FORK_RELEASE` bumped in `manifest.firefox.ts` (AMO refuses a version it has seen).
+6. Reproducible Docker build in WSL (WP0 recipe), `release.zip` plus the `git archive` source zip.
+7. Upload; keep using the last signed version until the new one is signed.
 
 ## 6. Out of scope (for now)
 Swaps, fiat on/off-ramps, NFTs, hardware wallets, WalletConnect, a standalone Android app, Chrome Web Store publishing.

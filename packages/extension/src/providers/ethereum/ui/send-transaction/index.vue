@@ -310,7 +310,15 @@ const nativeBalance = computed(() => {
 
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
-  fetchAssets().then(setBaseCosts);
+  fetchAssets()
+    .then(setBaseCosts)
+    .then(() => {
+      // Fork (WP12): the exposed-account card opens Send with its target and
+      // Max (see network-assets-evm-exposed-banner.vue)
+      const moveTo = route.query.moveTo as string | undefined;
+      if (moveTo && props.network.isAddress(moveTo)) addressTo.value = moveTo;
+      if (route.query.max === '1') setMaxValue();
+    });
 });
 
 const TxInfo = computed<SendTransactionDataType>(() => {

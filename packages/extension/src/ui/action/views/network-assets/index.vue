@@ -26,6 +26,12 @@
             :network="network"
             :address="selectedAddress"
           />
+          <network-assets-evm-exposed-banner
+            v-if="isEvmNetwork && selectedAddress && !isLoading"
+            :network="network"
+            :account-info="accountInfo"
+            :assets="assets"
+          />
 
           <network-activity-action v-bind="$attrs" />
           <network-assets-header v-if="!isLoading && assets.length > 0" />
@@ -110,6 +116,7 @@ import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { ProviderName } from '@/types/provider';
 import NetworkAssetsSolanaStakingBanner from './components/network-assets-solana-staking-banner.vue';
 import NetworkAssetsBtcExposedBanner from './components/network-assets-btc-exposed-banner.vue';
+import NetworkAssetsEvmExposedBanner from './components/network-assets-evm-exposed-banner.vue';
 import BannersState from '@/libs/banners-state';
 
 const showDeposit = ref(false);
