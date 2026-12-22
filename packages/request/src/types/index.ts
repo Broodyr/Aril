@@ -6,6 +6,7 @@ export interface WSQueueType {
     resolve: (a: any) => void;
     reject: (a: any) => void;
     request: RPCRequestType;
+    timer: ReturnType<typeof setTimeout>;
   };
 }
 

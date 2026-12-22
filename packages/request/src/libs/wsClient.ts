@@ -7,6 +7,9 @@ import WebSocket from "./reconnectingWS";
 import MiddleWare from "./middleware";
 import { RequestClass, WSQueueType, WSOptions } from "../types";
 
+/** How long a node call waits for the connection. */
+const CONNECTION_TIMEOUT = 30_000;
+
 class WSClient extends EventEmitter implements RequestClass {
   url: string;
 
@@ -72,8 +75,9 @@ class WSClient extends EventEmitter implements RequestClass {
       if (curQueue.length) {
         curQueue.forEach((id) => {
           const item = this.queue[id];
-          this.request(item.request).then(item.resolve).catch(item.reject);
           delete this.queue[id];
+          clearTimeout(item.timer);
+          this.callNode(item.request).then(item.resolve, item.reject);
         });
       }
     };
@@ -81,34 +85,32 @@ class WSClient extends EventEmitter implements RequestClass {
 
   request(req: RPCRequestType): Promise<any> {
     if (!req.method)
-      return Promise.resolve({
-        error: "RPC call must provide a method",
-      });
+      return Promise.reject(new Error("RPC call must provide a method"));
 
-    if (this.isOpen()) {
-      return new Promise((resolve, reject) => {
-        const callback = (error, result) => {
-          if (error) return reject(error);
-          return resolve(result);
-        };
-        this.middleware.run(req, callback).then(() =>
-          this.client.request(req.method, req.params).then(
-            (res) => {
-              resolve(res);
-            },
-            (error) => {
-              reject(error);
-            },
-          ),
-        );
-      });
-    }
+    // The wallet's own methods run whether or not the node can be reached.
     return new Promise((resolve, reject) => {
-      this.queue[uuidv4()] = {
-        resolve,
-        reject,
-        request: req,
+      const callback = (error, result) => {
+        if (error) return reject(error);
+        return resolve(result);
       };
+      this.middleware
+        .run(req, callback)
+        .then(() => this.callNode(req).then(resolve, reject));
+    });
+  }
+
+  private callNode(request: RPCRequestType): Promise<any> {
+    if (this.isOpen())
+      return Promise.resolve(
+        this.client.request(request.method, request.params),
+      );
+    return new Promise((resolve, reject) => {
+      const id = uuidv4();
+      const timer = setTimeout(() => {
+        delete this.queue[id];
+        reject(new Error("No connection to the network's node"));
+      }, CONNECTION_TIMEOUT);
+      this.queue[id] = { resolve, reject, request, timer };
     });
   }
 

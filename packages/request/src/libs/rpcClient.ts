@@ -26,16 +26,16 @@ class RPCClient extends EventEmitter implements RequestClass {
           "content-type": "application/json",
         },
         body: JSON.stringify(jsonRPCRequest),
-      }).then((response) => {
-        if (response.status === 200) {
-          return response
-            .json()
-            .then((jsonRPCResponse) => this.client.receive(jsonRPCResponse));
-        }
-        if (jsonRPCRequest.id !== undefined) {
-          return Promise.reject(new Error(response.statusText));
-        }
-        return Promise.reject(new Error(`unknown error: ${response.status}`));
+      }).then(async (response) => {
+        const { id } = jsonRPCRequest;
+        const answer = await response.json().catch(() => null);
+        // Whatever comes back answers this request, so our id is put on it:
+        // some nodes leave it out of an error, and send it with an HTTP error.
+        if (answer?.result !== undefined || answer?.error?.message)
+          return this.client.receive({ ...answer, id });
+        throw new Error(
+          response.statusText || `unknown error: ${response.status}`,
+        );
       }),
     );
   }
