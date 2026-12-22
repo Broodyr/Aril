@@ -17,10 +17,6 @@ export enum Destination {
   popup = 'popup',
 }
 
-export enum InjectedIDs {
-  main = 'enkrypt-inject',
-}
-
 export enum InternalMethods {
   getEthereumEncryptionPublicKey = 'enkrypt_eth_encryption_pubkey',
   ethereumDecrypt = 'enkrypt_eth_decrypt',
