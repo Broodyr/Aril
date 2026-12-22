@@ -323,7 +323,15 @@ const toggleData = () => {
   isOpenData.value = !isOpenData.value;
 };
 const approve = async () => {
+  const { Resolve } = await windowPromise;
   isSigning.value = true;
+  // Fork: a payload that can't be encoded left the site without an answer
+  await signRequest().catch(e => {
+    isSigning.value = false;
+    Resolve.value(e);
+  });
+};
+const signRequest = async () => {
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value
       ? network.value.name
@@ -359,12 +367,13 @@ const approve = async () => {
     };
   }
   const activityState = new ActivityState();
-  TransactionSigner({
+  await TransactionSigner({
     account: account.value!,
     network: network.value!,
     payload: extType,
   })
     .then(async res => {
+      if (res.error) throw res;
       if (network.value) {
         const api = (await network.value.api()).api as ApiPromise;
         const extrinsic = api.createType('Extrinsic', reqPayload, {
@@ -393,10 +402,12 @@ const approve = async () => {
     .catch(async res => {
       if (network.value) {
         txActivity.status = ActivityStatus.failed;
-        await activityState.addActivities([txActivity], {
-          address: txActivity.from,
-          network: network.value.name,
-        });
+        await activityState
+          .addActivities([txActivity], {
+            address: txActivity.from,
+            network: network.value.name,
+          })
+          .catch(console.error);
       }
       trackSendEvents(SendEventType.SendAPIFailed, {
         network: network.value

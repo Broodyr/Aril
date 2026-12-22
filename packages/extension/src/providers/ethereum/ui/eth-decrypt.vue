@@ -158,15 +158,17 @@ const approve = async () => {
   sendToBackground({
     method: InternalMethods.ethereumDecrypt,
     params: [encryptedMessage, account.value],
-  }).then(res => {
-    if (res.error) {
-      Resolve.value(res);
-    } else {
-      Resolve.value({
-        result: JSON.stringify(res.result),
-      });
-    }
-  });
+  })
+    .then(res => {
+      if (res.error) {
+        Resolve.value(res);
+      } else {
+        Resolve.value({
+          result: JSON.stringify(res.result),
+        });
+      }
+    })
+    .catch(Resolve.value);
 };
 
 const deny = async () => {

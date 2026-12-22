@@ -95,7 +95,8 @@ import { ProviderRequestOptions } from '@/types/provider';
 import WarnIcon from '@/ui/action/icons/send/warning-icon.vue';
 import { CustomEvmNetworkOptions } from '../types/custom-evm-network';
 import CustomNetworksState from '@/libs/custom-networks-state';
-import { getCustomError } from '@/libs/error';
+import { getCustomError, getError } from '@/libs/error';
+import { ErrorCodes } from '../types';
 import ethIcon from '../networks/icons/eth.webp';
 
 const windowPromise = WindowPromiseHandler(1);
@@ -127,7 +128,7 @@ onBeforeMount(async () => {
 const decline = async () => {
   const { Resolve } = await windowPromise;
   Resolve.value({
-    result: JSON.stringify(false),
+    error: getError(ErrorCodes.userRejected),
   });
 };
 

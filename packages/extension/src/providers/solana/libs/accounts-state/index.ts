@@ -9,6 +9,8 @@ class AccountState {
     );
   }
   async addApprovedAddress(address: string, domain: string): Promise<void> {
+    if (!address || !domain)
+      throw new Error('accounts-state: nothing to approve');
     const state = await this.getStateByDomain(domain);
     if (state.approvedAccounts.includes(address))
       state.approvedAccounts = state.approvedAccounts.filter(
@@ -57,7 +59,11 @@ class AccountState {
       return {
         approvedAccounts: [],
       };
-    else return allStates[domain];
+    // Fork: a connect popup could once approve an empty address
+    return {
+      ...allStates[domain],
+      approvedAccounts: allStates[domain].approvedAccounts.filter(Boolean),
+    };
   }
   async getAllStates(): Promise<Record<string, IState>> {
     const allStates: Record<string, IState> = await this.#storage.get(

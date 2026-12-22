@@ -9,6 +9,8 @@ class AccountState {
     );
   }
   async addApprovedAddress(address: string, domain: string): Promise<void> {
+    if (!address || !domain)
+      throw new Error('accounts-state: nothing to approve');
     address = address.toLowerCase();
     const state = await this.getStateByDomain(domain);
     if (state.approvedAccounts.includes(address))

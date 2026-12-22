@@ -8,7 +8,7 @@ const errors: Record<number, any> = {
   4100: {
     name: 'Unauthorized',
     description:
-      '	The requested method and/or account has not been authorized by the user.',
+      'The requested method and/or account has not been authorized by the user.',
   },
   4200: {
     name: 'Unsupported Method',
@@ -21,6 +21,10 @@ const errors: Record<number, any> = {
   4901: {
     name: 'Chain Disconnected',
     description: 'The Provider is not connected to the requested chain.',
+  },
+  4902: {
+    name: 'Unrecognized Chain',
+    description: 'The wallet does not have the requested chain.',
   },
 };
 
@@ -46,3 +50,38 @@ export const getJSONError = (code: ErrorCodes, data?: unknown): JSONError => {
     error: getError(code, data),
   };
 };
+
+/** Fork: whatever was thrown, as an error a site can be given: the code,
+ * message and data of a wallet or node error, else an internal error. */
+export const toProviderError = (thrown: unknown): ProviderError => {
+  const nested = (thrown as { error?: unknown } | null)?.error;
+  const cause = (nested || thrown) as Partial<ProviderError> | string | null;
+  const { code, message, data }: Partial<ProviderError> =
+    typeof cause === 'object' && cause ? cause : { message: cause ?? '' };
+  const ret: ProviderError = {
+    // a DOMException's code is a number too, but not one of these
+    code:
+      code && Number.isInteger(code) && !(cause instanceof DOMException)
+        ? code
+        : ErrorCodes.internal,
+    message:
+      typeof message === 'string' && message
+        ? message
+        : "Internal error: the wallet couldn't answer the request.",
+  };
+  if (data !== undefined) ret.data = data;
+  return ret;
+};
+
+/** Fork: what a page's request is rejected with (EIP-1193). */
+export class ProviderRpcError extends Error {
+  code: number;
+  data?: unknown;
+  constructor(thrown: unknown) {
+    const { code, message, data } = toProviderError(thrown);
+    super(message);
+    this.name = 'ProviderRpcError';
+    this.code = code;
+    if (data !== undefined) this.data = data;
+  }
+}

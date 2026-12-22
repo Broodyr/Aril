@@ -53,4 +53,19 @@ export const getAccountsByNetworkName = async (
   });
 };
 
+/** Fork: the accounts a connect popup can offer. Right after the first unlock
+ * they are still being made, so this waits until there is one: a popup must
+ * not connect a site to nothing. */
+export const waitForAccounts = async (
+  getAccounts: () => Promise<EnkryptAccount[]>,
+  interval = 1000,
+): Promise<EnkryptAccount[]> => {
+  for (;;) {
+    const accounts = await getAccounts();
+    if (accounts.length) return accounts;
+    await new Promise(resolve => setTimeout(resolve, interval));
+  }
+};
+export const WAITING_FOR_ACCOUNT = 'Waiting for your account…';
+
 export { getOtherSigners };

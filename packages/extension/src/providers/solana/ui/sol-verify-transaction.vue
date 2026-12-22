@@ -142,7 +142,7 @@ import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SendFeeSelect from './send-transaction/components/send-fee-select.vue';
-import { getCustomError, getError } from '@/libs/error';
+import { getCustomError, getError, toProviderError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
@@ -155,7 +155,7 @@ import BigNumber from 'bignumber.js';
 import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
 import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
-import { EnkryptAccount } from '@enkryptcom/types';
+import { EnkryptAccount, ProviderError } from '@enkryptcom/types';
 import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import ActivityState from '@/libs/activity-state';
 import { fromBase, bufferToHex, hexToBuffer } from '@enkryptcom/utils';
@@ -188,6 +188,7 @@ const activityState = new ActivityState();
 const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
 const decodedTx = ref<DecodedTxResponseType[] | null>([]);
 const errorMsg = ref('');
+const loadError = ref<ProviderError>();
 const isDecoding = ref(true);
 const decodeFailed = ref(false);
 const changesTokenControl = ref(false);
@@ -222,7 +223,11 @@ onBeforeMount(() =>
     console.error(e);
     isDecoding.value = false;
     isProcessing.value = false;
-    errorMsg.value = `Couldn't load this transaction. ${e?.message ?? e}`;
+    loadError.value = getCustomError(
+      `Couldn't load this transaction. ${e?.message ?? e}`,
+      ErrorCodes.internal,
+    );
+    errorMsg.value = loadError.value.message;
   }),
 );
 const loadRequest = async () => {
@@ -327,106 +332,100 @@ const approve = async () => {
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value.name,
   });
-  const latestBlockHash = (await solConnection.value!.web3.getLatestBlockhash())
-    .blockhash;
-  if (
-    TxType.value === 'legacy' &&
-    !(Tx.value as LegacyTransaction).recentBlockhash
-  ) {
-    (Tx.value as LegacyTransaction).recentBlockhash = latestBlockHash;
-  } else if (
-    TxType.value !== 'legacy' &&
-    !(Tx.value as VersionedTransaction).message.recentBlockhash
-  ) {
-    (Tx.value as VersionedTransaction).message.recentBlockhash =
-      latestBlockHash;
+  try {
+    const result = await signRequest();
+    trackSendEvents(SendEventType.SendAPIComplete, {
+      network: network.value.name,
+    });
+    Resolve.value({ result: JSON.stringify(result) });
+  } catch (e) {
+    // Fork: the site was left waiting forever by some of these.
+    trackSendEvents(SendEventType.SendAPIFailed, {
+      network: network.value.name,
+    });
+    Resolve.value({ error: toProviderError(e) });
+  }
+};
+/** The transaction's ID: the fee payer's signature. None yet when that is
+ * another party who signs later. */
+const getTransactionId = (): string | null => {
+  const signature =
+    TxType.value !== 'legacy'
+      ? (Tx.value as VersionedTransaction).signatures[0]
+      : (Tx.value as LegacyTransaction).signatures[0].signature;
+  return signature?.some(byte => byte !== 0) ? bs58.encode(signature) : null;
+};
+const saveActivity = async (transactionHash: string) => {
+  const toData =
+    decodedTx.value && decodedTx.value.length ? decodedTx.value[0] : null;
+  const from = accountPubkey.value!.toBase58();
+  const contract = toData ? toData.contract : from;
+  const to =
+    contract === NATIVE_TOKEN_ADDRESS
+      ? '11111111111111111111111111111111'
+      : contract;
+  const txActivity: Activity = {
+    from,
+    to,
+    isIncoming: from === to,
+    network: network.value.name,
+    status: ActivityStatus.pending,
+    timestamp: new Date().getTime(),
+    token: {
+      decimals: toData ? toData.decimals : network.value.decimals,
+      icon: toData ? toData.icon : network.value.icon,
+      name: toData ? toData.name : network.value.currencyNameLong,
+      symbol: toData ? toData.symbol : network.value.currencyName,
+      price: toData ? toData.price : '0',
+    },
+    type: ActivityType.transaction,
+    value: toData ? toData.change : '0',
+    transactionHash,
+  };
+  await activityState.addActivities([txActivity], {
+    address: from,
+    network: network.value.name,
+  });
+};
+/** Signs, sends if asked to, and returns what the site gets. */
+const signRequest = async (): Promise<string> => {
+  const { web3 } = solConnection.value!;
+  if (TxType.value === 'legacy') {
+    const tx = Tx.value as LegacyTransaction;
+    if (!tx.recentBlockhash)
+      tx.recentBlockhash = (await web3.getLatestBlockhash()).blockhash;
+  } else {
+    const { message } = Tx.value as VersionedTransaction;
+    if (!message.recentBlockhash)
+      message.recentBlockhash = (await web3.getLatestBlockhash()).blockhash;
   }
   const msgToSign =
     TxType.value !== 'legacy'
       ? (Tx.value! as VersionedTransaction).message.serialize()
       : (Tx.value! as LegacyTransaction).serializeMessage();
-  const feePayer = new PublicKey(
-    network.value.displayAddress(account.value.address),
-  );
-  TransactionSigner({
+  const signature = await TransactionSigner({
     account: account.value,
     network: network.value,
     transaction: Buffer.from(msgToSign),
-  })
-    .then(res => {
-      Tx.value!.addSignature(feePayer, res);
-      const toData =
-        decodedTx.value && decodedTx.value.length ? decodedTx.value[0] : null;
-      const TransactionHash =
-        TxType.value !== 'legacy'
-          ? (Tx.value as VersionedTransaction).signatures[0]
-          : (Tx.value as LegacyTransaction).signatures[0].signature;
-      const txActivity: Activity = {
-        from: accountPubkey.value!.toBase58(),
-        to: toData ? toData.contract : accountPubkey.value!.toBase58(),
-        isIncoming: false,
-        network: network.value.name,
-        status: ActivityStatus.pending,
-        timestamp: new Date().getTime(),
-        token: {
-          decimals: toData ? toData.decimals : network.value.decimals,
-          icon: toData ? toData.icon : network.value.icon,
-          name: toData ? toData.name : network.value.currencyNameLong,
-          symbol: toData ? toData.symbol : network.value.currencyName,
-          price: toData ? toData.price : '0',
-        },
-        type: ActivityType.transaction,
-        value: toData ? toData.change : '0',
-        transactionHash: bs58.encode(TransactionHash!),
-      };
-      txActivity.to =
-        txActivity.to === NATIVE_TOKEN_ADDRESS
-          ? '11111111111111111111111111111111'
-          : txActivity.to;
-      activityState
-        .addActivities(
-          [
-            {
-              ...txActivity,
-              ...{
-                isIncoming: txActivity.from === txActivity.to,
-              },
-            },
-          ],
-          {
-            address: txActivity.from,
-            network: network.value.name,
-          },
-        )
-        .then(() => {
-          trackSendEvents(SendEventType.SendAPIComplete, {
-            network: network.value.name,
-          });
-          if (payloadMethod.value === 'sol_signTransaction') {
-            Resolve.value({
-              result: JSON.stringify(bufferToHex(Tx.value!.serialize())),
-            });
-          } else {
-            solConnection.value?.web3
-              .sendRawTransaction(Tx.value!.serialize(), sendOptions.value)
-              .then(sig => {
-                Resolve.value({
-                  result: JSON.stringify(bufferToHex(bs58.decode(sig))),
-                });
-              })
-              .catch(e => {
-                // Fork: the site was left waiting forever.
-                Resolve.value({ error: getCustomError(e.message) });
-              });
-          }
+  });
+  Tx.value!.addSignature(
+    new PublicKey(network.value.displayAddress(account.value.address)),
+    signature,
+  );
+  const isSending = payloadMethod.value === 'sol_signAndSendTransaction';
+  // Fork: when only signing, another party may sign after this wallet. A
+  // versioned transaction is serialized without this check anyway.
+  const signedTx =
+    TxType.value !== 'legacy'
+      ? (Tx.value as VersionedTransaction).serialize()
+      : (Tx.value as LegacyTransaction).serialize({
+          requireAllSignatures: isSending,
         });
-    })
-    .catch(err => {
-      trackSendEvents(SendEventType.SendAPIFailed, {
-        network: network.value.name,
-      });
-      Resolve.value(err);
-    });
+  const transactionId = getTransactionId();
+  if (transactionId) await saveActivity(transactionId).catch(console.error);
+  if (!isSending) return bufferToHex(signedTx);
+  const sent = await web3.sendRawTransaction(signedTx, sendOptions.value);
+  return bufferToHex(bs58.decode(sent));
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {
@@ -434,7 +433,7 @@ const deny = async () => {
   });
   const { Resolve } = await windowPromise;
   Resolve.value({
-    error: getError(ErrorCodes.userRejected),
+    error: loadError.value ?? getError(ErrorCodes.userRejected),
   });
 };
 </script>

@@ -41,6 +41,9 @@ export enum ErrorCodes {
   unsupportedMethod = 4200,
   disconnected = 4900,
   chainDisconnected = 4901,
+  unrecognizedChain = 4902,
+  invalidParams = -32602,
+  internal = -32603,
 }
 
 export interface ProviderConnectInfo {

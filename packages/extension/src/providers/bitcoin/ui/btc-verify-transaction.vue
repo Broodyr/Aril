@@ -213,6 +213,11 @@ const PSBT = ref<Psbt | null>(null);
 defineExpose({ providerVerifyTransactionScrollRef });
 
 onBeforeMount(async () => {
+  const { Resolve } = await windowPromise;
+  // Fork: the site is told when its transaction can't be read
+  await loadRequest().catch(Resolve.value);
+});
+const loadRequest = async () => {
   const { Request, options } = await windowPromise;
   network.value = (await getNetworkByName(
     Request.value.params![3],
@@ -245,7 +250,7 @@ onBeforeMount(async () => {
   }
   setBaseCosts();
   isPreLoading.value = false;
-});
+};
 
 const getFees = computed(() => {
   if (!PSBT.value) return 0;

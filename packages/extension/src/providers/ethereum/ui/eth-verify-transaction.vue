@@ -472,6 +472,7 @@ const approve = async () => {
                   network: network.value.name,
                 },
               )
+              .catch(console.error)
               .then(() => {
                 Resolve.value({
                   result: JSON.stringify(hash),
@@ -491,6 +492,7 @@ const approve = async () => {
                       address: txActivity.from,
                       network: network.value.name,
                     })
+                    .catch(console.error)
                     .then(() => {
                       trackSendEvents(SendEventType.SendAPIFailed, {
                         network: network.value.name,

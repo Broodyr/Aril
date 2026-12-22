@@ -9,6 +9,7 @@ class AccountState {
     );
   }
   async addApprovedDomain(domain: string): Promise<void> {
+    if (!domain) throw new Error('accounts-state: nothing to approve');
     const state = await this.getStateByDomain(domain);
     state.isApproved = true;
     await this.setState(state, domain);

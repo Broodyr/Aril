@@ -60,7 +60,11 @@
     </template>
 
     <template #button-right>
-      <base-button title="Connect" :click="connect" />
+      <base-button
+        :disabled="!accountHeaderData.selectedAccount?.address"
+        title="Connect"
+        :click="connect"
+      />
     </template>
   </common-popup>
 </template>
@@ -81,9 +85,13 @@ import { WindowPromiseHandler } from '@/libs/window-promise';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { ProviderRequestOptions } from '@/types/provider';
 import { fromBase } from '@enkryptcom/utils';
-import { getError } from '@/libs/error';
+import { getError, toProviderError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
-import { getAccountsByNetworkName } from '@/libs/utils/accounts';
+import {
+  getAccountsByNetworkName,
+  waitForAccounts,
+  WAITING_FOR_ACCOUNT,
+} from '@/libs/utils/accounts';
 import AccountState from '../libs/accounts-state';
 import type BitcoinAPI from '../libs/api';
 import {
@@ -100,7 +108,7 @@ const accountHeaderData = ref<AccountsHeaderData>({
   activeAccounts: [],
   inactiveAccounts: [],
   selectedAccount: {
-    name: '',
+    name: WAITING_FOR_ACCOUNT,
     address: '',
   } as EnkryptAccount,
   activeBalances: [],
@@ -120,7 +128,9 @@ onBeforeMount(async () => {
     Request.value.params![0],
   )) as BitcoinNetwork;
   Options.value = options;
-  const accounts = await getAccountsByNetworkName(network.value.name);
+  const accounts = await waitForAccounts(() =>
+    getAccountsByNetworkName(network.value.name),
+  );
   // Fork (WP12): the account set aside for dApps comes first
   const key = dappAccountKey(network.value);
   dappAddress.value = key ? await getDappAccount(key) : null;
@@ -207,15 +217,19 @@ const decline = async () => {
 };
 
 const connect = async () => {
+  const address = accountHeaderData.value.selectedAccount?.address;
+  if (!address) return;
   const { Resolve } = await windowPromise;
-  const accountState = new AccountState();
-  await accountState.addApprovedAddress(
-    accountHeaderData.value.selectedAccount!.address,
-    Options.value.domain,
-  );
-  Resolve.value({
-    result: JSON.stringify([accountHeaderData.value.selectedAccount!.address]),
-  });
+  try {
+    await new AccountState().addApprovedAddress(
+      address,
+      Options.value.domain,
+      network.value.name,
+    );
+    Resolve.value({ result: JSON.stringify([address]) });
+  } catch (error) {
+    Resolve.value({ error: toProviderError(error) });
+  }
 };
 
 const toggleAccounts = () => {

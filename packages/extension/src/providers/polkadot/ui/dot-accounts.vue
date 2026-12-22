@@ -48,7 +48,7 @@
     </template>
 
     <template #button-right>
-      <base-button title="Connect" :click="connect" />
+      <base-button :disabled="!hasAccount" title="Connect" :click="connect" />
     </template>
   </common-popup>
 </template>
@@ -62,16 +62,18 @@ import LinkIcon from '@action/icons/connect/link-icon.vue';
 import InfoIconGray from '@action/icons/common/info-icon-gray.vue';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { ProviderRequestOptions } from '@/types/provider';
-import { getError } from '@/libs/error';
+import { getError, toProviderError } from '@/libs/error';
+import PublicKeyRing from '@/libs/keyring/public-keyring';
+import { waitForAccounts } from '@/libs/utils/accounts';
 import AccountState from '../libs/accounts-state';
 import { SubstrateNetwork } from '../types/substrate-network';
 import { ErrorCodes } from '@/providers/ethereum/types';
-import { truncate } from 'lodash';
 import Polkadot from '@/providers/polkadot/networks/polkadot';
 import imgAccount from '@/ui/action/icons/raw/account.png';
 
 const windowPromise = WindowPromiseHandler(0);
 const network = ref<SubstrateNetwork>(Polkadot);
+const hasAccount = ref(false);
 
 const Options = ref<ProviderRequestOptions>({
   domain: '',
@@ -84,6 +86,10 @@ const Options = ref<ProviderRequestOptions>({
 onBeforeMount(async () => {
   const { options } = await windowPromise;
   Options.value = options;
+  await waitForAccounts(() =>
+    new PublicKeyRing().getAccounts(network.value.signer),
+  );
+  hasAccount.value = true;
 });
 
 const decline = async () => {
@@ -94,12 +100,14 @@ const decline = async () => {
 };
 
 const connect = async () => {
+  if (!hasAccount.value) return;
   const { Resolve } = await windowPromise;
-  const accountState = new AccountState();
-  await accountState.addApprovedDomain(Options.value.domain);
-  Resolve.value({
-    result: JSON.stringify(truncate),
-  });
+  try {
+    await new AccountState().addApprovedDomain(Options.value.domain);
+    Resolve.value({ result: JSON.stringify(true) });
+  } catch (error) {
+    Resolve.value({ error: toProviderError(error) });
+  }
 };
 </script>
 

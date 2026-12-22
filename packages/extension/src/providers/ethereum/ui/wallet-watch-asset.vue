@@ -189,16 +189,10 @@ const addToken = async () => {
   const { Resolve } = await windowPromise;
   const tokensState = new TokensState();
 
-  const added = await tokensState.addErc20Token(
-    network.value.name,
-    toRaw(tokenInfo.value),
-  );
-
-  if (added) {
-    Resolve.value({ result: JSON.stringify(true) });
-  }
-
-  Resolve.value({ result: JSON.stringify(false) });
+  await tokensState
+    .addErc20Token(network.value.name, toRaw(tokenInfo.value))
+    .then(added => Resolve.value({ result: JSON.stringify(!!added) }))
+    .catch(Resolve.value);
 };
 </script>
 

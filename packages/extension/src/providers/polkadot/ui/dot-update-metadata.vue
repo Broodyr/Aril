@@ -182,6 +182,7 @@ const approve = async () => {
         result: JSON.stringify(true),
       });
     })
+    .catch(Resolve.value)
     .finally(() => {
       isLoading.value = false;
     });

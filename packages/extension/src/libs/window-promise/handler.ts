@@ -11,8 +11,16 @@ import {
 import { Destination, InternalOnMessageResponse } from '@/types/messenger';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import type { WindowPromiseType } from '@/types/ui';
-import { getCustomError } from '@/libs/error';
+import { getCustomError, toProviderError } from '@/libs/error';
 import { RPCRequestType } from '@enkryptcom/types';
+
+/** Fork: a popup's answer is a result or a proper error, whatever it was
+ * resolved with. A thrown error used to arrive as an empty answer. */
+export const toAnswer = (answer: unknown): InternalOnMessageResponse => {
+  const { result, error } = (answer ?? {}) as InternalOnMessageResponse;
+  if (typeof result === 'string' && !error) return { result };
+  return { error: toProviderError(answer) };
+};
 
 export default (paramCount: number): Promise<WindowPromiseType> => {
   let PromResolve: (val: WindowPromiseType) => void;
@@ -90,7 +98,7 @@ export default (paramCount: number): Promise<WindowPromiseType> => {
           Resolve: PromiseResolve,
         });
         return new Promise(resolve => {
-          PromiseResolve.value = resolve;
+          PromiseResolve.value = answer => resolve(toAnswer(answer));
         });
       },
     );
