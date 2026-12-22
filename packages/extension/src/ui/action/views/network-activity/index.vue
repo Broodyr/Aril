@@ -79,7 +79,6 @@ import {
   BTCRawInfo,
   EthereumRawInfo,
   SubscanExtrinsicInfo,
-  SwapRawInfo,
   KadenaRawInfo,
   SOLRawInfo,
   MassaRawInfo,
@@ -87,13 +86,7 @@ import {
 import NetworkActivityLoading from './components/network-activity-loading.vue';
 import { ProviderName } from '@/types/provider';
 import ActivityState from '@/libs/activity-state';
-import Swap, {
-  SupportedNetworkName,
-  TransactionStatus,
-  WalletIdentifier,
-} from '@enkryptcom/swap';
 import EvmAPI from '@/providers/ethereum/libs/api';
-import type Web3Eth from 'web3-eth';
 import { OperationStatus } from '@massalabs/massa-web3';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { lookAlikes } from '@/libs/look-alike';
@@ -124,19 +117,7 @@ const activities = ref<Activity[]>([]);
 const selectedAddress = computed(
   () => props.accountInfo.selectedAccount?.address || '',
 );
-const apiPromise = props.network.api();
 const activityState = new ActivityState();
-let swap: Swap;
-apiPromise.then(api => {
-  swap = new Swap({
-    api: (api as EvmAPI).web3 as Web3Eth,
-    network: props.network.name as unknown as SupportedNetworkName,
-    walletIdentifier: WalletIdentifier.enkrypt,
-    evmOptions: {
-      infiniteApproval: true,
-    },
-  });
-});
 
 /** Intervals that trigger calls to check for updates in transaction activity */
 const activityCheckTimers: ReturnType<typeof setInterval>[] = [];
@@ -344,43 +325,6 @@ const handleActivityUpdate = (activity: Activity, info: any, timer: any) => {
   clearInterval(timer);
 };
 
-const checkSwap = (activity: Activity): void => {
-  activity = toRaw(activity);
-  const timer = setInterval(() => {
-    if (swap) {
-      swap.initPromise.then(() => {
-        swap.getStatus((activity.rawInfo as SwapRawInfo).status).then(info => {
-          switch (info) {
-            case TransactionStatus.pending:
-              // noop
-              return;
-            case TransactionStatus.success:
-              activity.status = ActivityStatus.success;
-              break;
-            case TransactionStatus.failed:
-            case null:
-              activity.status = ActivityStatus.failed;
-              break;
-            case TransactionStatus.dropped:
-              activity.status = ActivityStatus.dropped;
-              break;
-            default:
-              info satisfies never;
-              console.error('Unknown swap status:', info);
-              return;
-          }
-          activityState
-            .updateActivity(activity, {
-              address: activityAddress.value,
-              network: props.network.name,
-            })
-            .then(() => updateVisibleActivity(activity));
-        });
-      });
-    }
-  }, 5000);
-  activityCheckTimers.push(timer);
-};
 const selectedNetworkName = computed(() => props.network.name);
 // Fork: a list that arrives after the view left (or another list was asked for)
 // started timers nothing ever stopped.
@@ -430,13 +374,6 @@ const showActivities = (all: Activity[]) => {
       !isGoneBTC
     ) {
       checkActivity(act);
-    }
-    if (
-      (act.status === ActivityStatus.pending ||
-        act.status === ActivityStatus.dropped) &&
-      act.type === ActivityType.swap
-    ) {
-      checkSwap(act);
     }
   });
 };
