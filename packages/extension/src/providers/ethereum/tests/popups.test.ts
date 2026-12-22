@@ -320,6 +320,26 @@ describe('Ethereum signature popups', () => {
     );
   });
 
+  it.each([
+    ['bank.example', true],
+    ['https://bank.example', true],
+    ['dapp.example@bank.example', true],
+    ['dapp.example', false],
+    ['https://dapp.example:8080', false],
+  ])('warns if a sign-in names another site: %s', async (site, warns) => {
+    const message = `${site} wants you to sign in with your Ethereum account:\n${ACCOUNT}\n\nNonce: 5`;
+    const popup = open(MessagePopup, [
+      `0x${Buffer.from(message).toString('hex')}`,
+      account,
+      'ETH',
+    ]);
+    await popup.shows('Nonce: 5');
+    expect(popup.text().includes('is asking you to sign in to')).toBe(warns);
+    // a warning, not a refusal
+    popup.press('Sign');
+    await vi.waitFor(() => expect(state.signed[0].toString()).toBe(message));
+  });
+
   const permit = (message: any) => ({
     types: {
       EIP712Domain: [

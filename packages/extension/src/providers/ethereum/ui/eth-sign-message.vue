@@ -140,7 +140,7 @@ const {
   )) as EvmNetwork;
   account.value = Request.value.params![1] as EnkryptAccount;
   identicon.value = network.value.identicon(account.value.address);
-  return describeMessage(Request.value.params![0]);
+  return describeMessage(Request.value.params![0], options.domain);
 });
 onBeforeMount(reload);
 
