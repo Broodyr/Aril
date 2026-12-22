@@ -212,12 +212,14 @@ export const answerWith = (value: unknown): PopupAnswer => ({
 /** Which account each connect popup's user picks. */
 export const picked: Record<string, EnkryptAccount> = {};
 
-const connectPopups: Record<string, (popup: Popup) => Promise<void>> = {
+/** What the connect popups store and answer. */
+const connectPopups: Record<string, (popup: Popup) => Promise<unknown>> = {
   // spelled like this in the routes
   'eth-conncet-dapp': async ({ domain }) => {
     const { default: State } =
       await import('@/providers/ethereum/libs/accounts-state');
     await new State().addApprovedAddress(picked.ethereum.address, domain);
+    return [picked.ethereum.address];
   },
   'btc-connect-dapp': async ({ domain, params: [network] }) => {
     const { default: State } =
@@ -227,28 +229,32 @@ const connectPopups: Record<string, (popup: Popup) => Promise<void>> = {
       domain,
       network,
     );
+    return [picked[network].address];
   },
   'sol-connect-dapp': async ({ domain }) => {
     const { default: State } =
       await import('@/providers/solana/libs/accounts-state');
     await new State().addApprovedAddress(picked.solana.address, domain);
+    return [picked.solana.address];
   },
   'dot-accounts': async ({ domain }) => {
     const { default: State } =
       await import('@/providers/polkadot/libs/accounts-state');
     await new State().addApprovedDomain(domain);
+    return true;
   },
 };
 export const isConnectPopup = ({ path }: Popup) => path in connectPopups;
 
 /** The user who connects every site and approves every request. */
 export const agreeable = async (popup: Popup): Promise<PopupAnswer> => {
-  await connectPopups[popup.path]?.(popup);
-  return answerWith('approved');
+  const connect = connectPopups[popup.path];
+  return answerWith(connect ? await connect(popup) : 'approved');
 };
 
 export const node = (method: string): any => {
   if (method === 'eth_call') return { result: '0x01' };
+  if (method === 'eth_chainId') return { result: '0x1' };
   return { error: { code: -32601, message: `${method} does not exist` } };
 };
 

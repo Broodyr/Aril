@@ -10,9 +10,17 @@ const { approved, sent } = vi.hoisted(() => ({
 }));
 const accountsState = vi.hoisted(() => (provider: string) => ({
   default: class {
-    isConnected = async (domain: string) => !!approved[provider + domain];
-    addApprovedAddress = async (address: string, domain: string) => {
-      (approved[provider + domain] ??= []).unshift(address);
+    // Bitcoin's approvals are per network
+    key = (domain: string, network: string) =>
+      provider + domain + (provider === 'bitcoin' ? ` ${network}` : '');
+    isConnected = async (domain: string, network: string) =>
+      !!approved[this.key(domain, network)];
+    addApprovedAddress = async (
+      address: string,
+      domain: string,
+      network: string,
+    ) => {
+      (approved[this.key(domain, network)] ??= []).unshift(address);
     };
   },
 }));
@@ -38,8 +46,9 @@ const switchOn = (provider: ProviderName) =>
   switchSiteAccount(
     {
       provider,
+      name: 'net',
       displayAddress: (address: string) => `shown-${address}`,
-    } as BaseNetwork,
+    } as unknown as BaseNetwork,
     { address: 'new' } as EnkryptAccount,
   );
 
@@ -56,14 +65,23 @@ describe('Switching accounts with a site open', () => {
   ];
 
   it.each(providers)('gives a connected %s site the account', async name => {
-    approved[`${name}.site`] = ['old'];
+    const key =
+      name === ProviderName.bitcoin ? 'bitcoin.site net' : `${name}.site`;
+    approved[key] = ['old'];
     await switchOn(name);
-    expect(approved[`${name}.site`]).toEqual(['new', 'old']);
+    expect(approved[key]).toEqual(['new', 'old']);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ provider: name, tabId: 7 });
     expect(JSON.parse(sent[0].message).params).toEqual([
       { method: 'changeAddress', params: ['shown-new'] },
     ]);
+  });
+
+  it('tells a site connected on another Bitcoin-family network nothing', async () => {
+    approved['bitcoin.site other'] = ['old'];
+    await switchOn(ProviderName.bitcoin);
+    expect(approved).toEqual({ 'bitcoin.site other': ['old'] });
+    expect(sent).toEqual([]);
   });
 
   it.each([...providers, ProviderName.polkadot])(
