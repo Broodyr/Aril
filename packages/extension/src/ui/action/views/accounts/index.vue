@@ -11,11 +11,11 @@
         :settings="scrollSettings({ suppressScrollX: true })"
       >
         <accounts-list-item
-          v-for="(account, index) in displayActive"
-          :key="index"
+          v-for="account in displayActive"
+          :key="account.address"
           :name="account.name"
           :address="network.displayAddress(account.address)"
-          :amount="accountInfo.activeBalances[index]"
+          :amount="balances[account.address]"
           :symbol="network.currencyName"
           :is-checked="accountInfo.selectedAccount?.address == account.address"
           :select="selectAccount"
@@ -26,8 +26,8 @@
           :dapp-capable="!!dappKey"
           :is-dapp="isDappAccount(dappAddress, account.address)"
           @action:dapp="toggleDappAccount(account)"
-          @action:rename="renameAccount(index)"
-          @action:delete="deleteAccount(index)"
+          @action:rename="renameAccount(account)"
+          @action:delete="deleteAccount(account)"
         />
 
         <div v-if="displayInactive.length > 0" class="accounts__info">
@@ -35,8 +35,8 @@
         </div>
 
         <accounts-list-item
-          v-for="(account, index) in displayInactive"
-          :key="index"
+          v-for="account in displayInactive"
+          :key="account.address"
           :name="account.name"
           :address="account.address"
           :is-checked="false"
@@ -85,6 +85,7 @@
     v-model="isDeleteAccount"
     v-bind="$attrs"
     :account="accountToDelete"
+    :network="network"
   />
 
   <import-account
@@ -186,16 +187,16 @@ const addAccountAction = () => {
   }, 100);
 };
 
-const renameAccount = (accountIdx: number) => {
-  accountToRename.value = props.accountInfo.activeAccounts[accountIdx];
+const renameAccount = (account: EnkryptAccount) => {
+  accountToRename.value = account;
   props.toggle();
   setTimeout(() => {
     isRenameAccount.value = true;
   }, 100);
 };
 
-const deleteAccount = (accountIdx: number) => {
-  accountToDelete.value = props.accountInfo.activeAccounts[accountIdx];
+const deleteAccount = (account: EnkryptAccount) => {
+  accountToDelete.value = account;
   props.toggle();
 
   setTimeout(() => {
@@ -269,6 +270,15 @@ function filterAndSortAccounts(accounts: EnkryptAccount[]) {
   });
 }
 
+/** By address: a search changes which rows there are, and their order. */
+const balances = computed<Record<string, string>>(() =>
+  Object.fromEntries(
+    props.accountInfo.activeAccounts.map(({ address }, i) => [
+      address,
+      props.accountInfo.activeBalances[i],
+    ]),
+  ),
+);
 const displayActive = computed(() => {
   if (!searchInput.value || searchInput.value === '') {
     return props.accountInfo.activeAccounts;

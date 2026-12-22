@@ -1,9 +1,15 @@
 <template>
   <app-dialog v-model="model" width="344px" is-centered>
     <div class="delete-account-form">
-      <h3>Delete account?</h3>
+      <h3>Delete {{ account.name }}?</h3>
 
-      <p>You can add it anytime</p>
+      <p class="delete-account-form__address">
+        {{ network.displayAddress(account.address) }}
+      </p>
+      <p>
+        This account was imported, so your recovery phrase can't bring it back.
+        To add it again, you need its private key or keystore file.
+      </p>
 
       <div class="delete-account-form__buttons">
         <div class="delete-account-form__buttons-cancel">
@@ -15,7 +21,7 @@
         </div>
         <div class="delete-account-form__buttons-send">
           <base-button
-            title="Confirm"
+            title="Delete account"
             :click="deleteAccount"
             :disabled="false"
             :red="true"
@@ -31,6 +37,7 @@ import AppDialog from '@action/components/app-dialog/index.vue';
 import KeyRingBase from '@/libs/keyring/keyring';
 import BaseButton from '@action/components/base-button/index.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
+import { NodeType } from '@/types/provider';
 import { PropType } from 'vue';
 
 const model = defineModel<boolean>();
@@ -42,6 +49,10 @@ const emit = defineEmits<{
 }>();
 
 const props = defineProps({
+  network: {
+    type: Object as PropType<NodeType>,
+    default: () => ({}),
+  },
   account: {
     type: Object as PropType<EnkryptAccount>,
     default: () => ({}),
@@ -68,6 +79,7 @@ const deleteAccount = () => {
     line-height: 32px;
     color: @primaryLabel;
     margin: 0 0 12px 0;
+    overflow-wrap: anywhere;
   }
   p {
     font-style: normal;
@@ -76,6 +88,10 @@ const deleteAccount = () => {
     line-height: 24px;
     color: @secondaryLabel;
     margin: 0 0 12px 0;
+  }
+  .delete-account-form__address {
+    color: @primaryLabel;
+    overflow-wrap: anywhere;
   }
   &__buttons {
     display: flex;
