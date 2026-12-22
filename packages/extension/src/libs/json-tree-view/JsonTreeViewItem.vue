@@ -140,7 +140,8 @@ const dataValue = computed((): string =>
   font-weight: 600;
   margin-left: 10px;
   border-radius: 2px;
-  white-space: nowrap;
+  // Fork: long values ran out of the box, where they couldn't be read
+  overflow-wrap: anywhere;
   padding: 5px 5px 5px 10px;
   &.can-select {
     cursor: pointer;

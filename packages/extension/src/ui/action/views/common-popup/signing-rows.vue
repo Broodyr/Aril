@@ -35,6 +35,7 @@ defineProps({
   border: 1px solid @gray01;
   border-radius: 12px;
   background: @primaryBg;
+  text-align: left;
 
   &__row {
     padding: 8px 0;

@@ -70,12 +70,13 @@
         @retry="reload"
       />
       <template v-else>
-        <signing-notices :notices="notices" />
+        <signing-notices :notices="warnings" />
         <h3 class="provider-verify-transaction__list">Comes from</h3>
         <signing-rows :rows="shown.inputs" />
         <h3 class="provider-verify-transaction__list">Goes to</h3>
         <signing-rows :rows="shown.outputs" />
         <signing-rows :rows="feeRows" />
+        <signing-notices :notices="notes" />
       </template>
     </template>
 
@@ -222,10 +223,20 @@ const feeRows = computed<DetailRow[]>(() => {
     },
   ];
 });
-const notices = computed<Notice[]>(() => {
+/** what may keep you from signing, above everything else */
+const warnings = computed<Notice[]>(() => {
   if (!shown.value) return [];
-  const { refusal: why, notices: found, change, spent } = shown.value;
-  if (why) return [{ level: 'danger', text: why }, ...found];
+  const { refusal: why, notices } = shown.value;
+  return [
+    ...(why ? [{ level: 'danger' as const, text: why }] : []),
+    ...notices.filter(({ level }) => level !== 'info'),
+  ];
+});
+/** what is good to know, below the coins */
+const notes = computed<Notice[]>(() => {
+  if (!shown.value || shown.value.refusal) return [];
+  const { notices, change, spent } = shown.value;
+  const found = notices.filter(({ level }) => level === 'info');
   if (!change || spent + change <= 0 || isDappAccountSigning.value)
     return found;
   return [
