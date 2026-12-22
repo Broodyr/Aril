@@ -25,7 +25,7 @@
 
 ## About Enkrypt
 
-Enkrypt is a web3 wallet built from the ground up to support the multi-chain future. Send, receive, swap, manage your tokens and NFTs, and interact with dapps on all of your favorite chains with just a few clicks. With only one seed phrase for all of your accounts Enkrypt makes it easy to manage your assets and stay secure. If you're looking for that extra layer of security Enkrypt also supports popular hardware wallets such as Ledger and Trezor.
+Enkrypt is a web3 wallet built from the ground up to support the multi-chain future. Send, receive, manage your tokens, and interact with dapps on all of your favorite chains with just a few clicks. With only one seed phrase for all of your accounts Enkrypt makes it easy to manage your assets and stay secure.
 
 <p align="right">(<a href="#top">back to top</a>)</p>
 
@@ -53,13 +53,10 @@ Enkrypt is a web3 wallet built from the ground up to support the multi-chain fut
 - Caga Ankara Testnet
 - Canto
 - Celo
-- Degen
 - Derive
 - Dogecoin
 - Edgeware
 - Edgeware EVM
-- Ethereum Classic
-- Fantom
 - Forma
 - Fraxtal
 - Gnosis
@@ -67,7 +64,6 @@ Enkrypt is a web3 wallet built from the ground up to support the multi-chain fut
 - Goerli
 - Ham Chain
 - Immutable zkEVM
-- Kadena
 - Karura
 - Karura EVM
 - Kusama
@@ -84,13 +80,11 @@ Enkrypt is a web3 wallet built from the ground up to support the multi-chain fut
 - Pendulum
 - Polkadot
 - Polygon
-- Polygon zkEVM
 - Proof of Play Apex
 - Puppy Net
 - Quartz
 - Rollux
 - Rootstock
-- Sanko Chain
 - Scroll
 - Shibarium
 - Shiden
