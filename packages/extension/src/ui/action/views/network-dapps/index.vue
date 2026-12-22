@@ -47,6 +47,10 @@ onMounted(async () => {
     try {
       const dappsList = await cacheFetch({
         url: DappList[props.network.name]!,
+        check: json => {
+          if (!Array.isArray(json)) throw new Error('Not a list of dapps');
+        },
+        keepOld: true,
       });
       list.value = dappsList;
     } catch {

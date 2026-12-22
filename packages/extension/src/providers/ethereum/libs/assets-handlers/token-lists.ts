@@ -2,6 +2,8 @@ import cacheFetch from '@/libs/cache-fetch';
 import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 import { CGToken, SupportedNetworkNames } from './types/tokenbalance-mew';
 const TOKEN_FETCH_TTL = 1000 * 60 * 60;
+/** balances wait for it, and can do without */
+const TOKEN_FETCH_TIMEOUT = 10_000;
 const TokenList: Record<SupportedNetworkNames, string> = {
   [NetworkNames.Arbitrum]: `https://tokens.coingecko.com/${CoingeckoPlatform.Arbitrum}/all.json`,
   [NetworkNames.ArbitrumNova]: `https://tokens.coingecko.com/${CoingeckoPlatform.ArbitrumNova}/all.json`,
@@ -48,6 +50,11 @@ const getKnownNetworkTokens = async (
   return cacheFetch(
     {
       url: TokenList[networkName as SupportedNetworkNames],
+      check: json => {
+        if (!Array.isArray(json?.tokens)) throw new Error('Not a token list');
+      },
+      keepOld: true,
+      timeout: TOKEN_FETCH_TIMEOUT,
     },
     TOKEN_FETCH_TTL,
   )

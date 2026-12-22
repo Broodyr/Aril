@@ -3,7 +3,13 @@ import { NetworkNames } from '@enkryptcom/types';
 import { HaskoinUnspentType } from '../types';
 
 const cacheFetch = vi.fn();
-vi.mock('@/libs/cache-fetch', () => ({ default: cacheFetch }));
+vi.mock('@/libs/cache-fetch', () => ({
+  default: async (options: any, ttl: number) => {
+    const json = await cacheFetch(options, ttl);
+    options.check(json);
+    return json;
+  },
+}));
 
 const { markInscriptions, inscriptionOffset } =
   await import('../libs/filter-ordinals');

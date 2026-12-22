@@ -118,8 +118,7 @@ class API implements ProviderAPIInterface {
     for (let i = 0; i < ids.length; i += DAS_BATCH) {
       const chunk = ids.slice(i, i + DAS_BATCH);
       const res: {
-        result?: (DasAsset | null)[];
-        error?: { message?: string };
+        result: (DasAsset | null)[];
       } = await cacheFetch(
         {
           url: this.node,
@@ -131,13 +130,17 @@ class API implements ProviderAPIInterface {
             method: 'getAssetBatch',
             params: { ids: chunk },
           },
+          check: res => {
+            if (!Array.isArray(res?.result))
+              throw new Error(
+                res?.error?.message ?? 'No token names from the node',
+              );
+          },
         },
         6 * 60 * 60 * 1000,
       );
-      if (!Array.isArray(res?.result))
-        throw new Error(res?.error?.message ?? 'No token names from the node');
       chunk.forEach((id, idx) => {
-        const asset = res.result![idx];
+        const asset = res.result[idx];
         out[id] = asset ? assetToInfo(asset) : null;
       });
     }

@@ -26,11 +26,13 @@ export const getAllOrdinals = (
   return cacheFetch(
     {
       url: query,
+      check: json => {
+        if (json?.code !== 0 || !Array.isArray(json.data?.list))
+          throw new Error("Unknown error, can't retrieve ordinals");
+      },
     },
     CACHE_TTL,
   ).then(json => {
-    if (json.code !== 0)
-      throw new Error("Unknown error, can't retrieve ordinals");
     const items: OridnalType[] = json.data.list as OridnalType[];
     currentItems = currentItems.concat(items);
     if (json.data.total === currentItems.length) return currentItems;

@@ -56,6 +56,15 @@ const toHaskoinTx = (tx: SSTxType): HaskoinTxType => {
   };
 };
 
+/** Fork: coins are signed with what this says, and it is kept for a day, so
+ * it has to be the transaction that was asked for, whole. */
+const checkTransaction = (tx: SSTxType, txid: string) => {
+  if (tx?.txid?.toLowerCase?.() !== txid.toLowerCase())
+    throw new Error('Transaction lookup failed');
+  if (!/^([0-9a-f]{2})+$/i.test(tx.hex ?? '') || !Array.isArray(tx.vout))
+    throw new Error('Transaction lookup failed: the answer is incomplete');
+};
+
 class API extends HaskoinAPI {
   private async get<T>(path: string): Promise<T> {
     const res = await fetchWithRetry(`${this.node}/api/v1/${path}`);
@@ -213,7 +222,11 @@ class API extends HaskoinAPI {
     for (const utx of SSUTXOs) {
       const res = (await cacheFetch({
         url: `${this.node}/api/v1/tx/${utx.txid}`,
+        check: tx => checkTransaction(tx, utx.txid),
       })) as SSTxType;
+      const pkscript = res.vout[utx.vout]?.scriptPubKey?.hex;
+      if (!pkscript)
+        throw new Error('Transaction lookup failed: the coin is not in it');
       ret.push({
         address,
         block: {
@@ -221,7 +234,7 @@ class API extends HaskoinAPI {
           position: 0,
         },
         index: utx.vout,
-        pkscript: res.vout[utx.vout].scriptPubKey.hex,
+        pkscript,
         txid: utx.txid,
         value: Number(utx.value),
         raw: res.hex,
