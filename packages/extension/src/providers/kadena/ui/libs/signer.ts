@@ -1,5 +1,6 @@
 import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { SignerTransactionOptions } from '../types';
+import { SignerType } from '@enkryptcom/types';
 import { getCustomError } from '@/libs/error';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 
@@ -14,7 +15,7 @@ const TransactionSigner = (
   } else {
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [payload, account],
+      params: [payload, account, [SignerType.ed25519kda]],
     }).then(res => {
       if (res.error) return res;
       return {

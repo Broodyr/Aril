@@ -39,7 +39,7 @@ class BackupState {
   ): Promise<string> {
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [msgHash, mainWallet],
+      params: [msgHash, mainWallet, [SignerType.secp256k1]],
     }).then(res => {
       if (res.error) {
         console.error(res);

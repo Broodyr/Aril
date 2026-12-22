@@ -4,7 +4,7 @@ import {
   SolInternalSignTransactionRequest,
 } from '../types';
 import HWwallet from '@enkryptcom/hw-wallets';
-import { HWwalletType } from '@enkryptcom/types';
+import { HWwalletType, SignerType } from '@enkryptcom/types';
 import { getCustomError } from '@/libs/error';
 import { bufferToHex, hexToBuffer } from '@enkryptcom/utils';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
@@ -41,7 +41,7 @@ const TransactionSigner = (
     const msgHash = bufferToHex(transaction);
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [msgHash, account],
+      params: [msgHash, account, [SignerType.ed25519sol]],
     }).then(res => {
       if (res.error) {
         return Promise.reject(res);
@@ -94,7 +94,7 @@ const MessageSigner = (
   } else {
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [payload, account],
+      params: [payload, account, [SignerType.ed25519sol]],
     }).then(res => {
       if (res.error) return res;
       return {

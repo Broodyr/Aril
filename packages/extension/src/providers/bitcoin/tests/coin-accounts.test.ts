@@ -9,6 +9,7 @@ import { MemoryStorage } from '@enkryptcom/utils';
 import {
   EnkryptAccount,
   NetworkNames,
+  RPCRequestType,
   SignerType,
   WalletType,
 } from '@enkryptcom/types';
@@ -16,6 +17,7 @@ import bitcoinNetworks from '../networks';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { TransactionSigner } from '../ui/libs/signer';
 import { getAccountsByNetworkName } from '@/libs/utils/accounts';
+import sign from '@/libs/background/internal/sign';
 
 const { litecoin, dogecoin, bitcoin, bitcoinTest } = bitcoinNetworks;
 
@@ -32,9 +34,7 @@ vi.mock('@/libs/utils/networks', async () => {
   };
 });
 vi.mock('@/libs/messenger/internal-messenger', () => ({
-  default: async ({ params }: { params: [string, any] }) => ({
-    result: JSON.stringify(await keyring.sign(params[0], params[1])),
-  }),
+  default: (request: RPCRequestType) => sign(keyring as any, request),
 }));
 vi.mock('@/libs/keyring/public-keyring', () => ({
   default: class {

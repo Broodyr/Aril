@@ -8,6 +8,7 @@ import {
   BTCAddressPath,
   EnkryptAccount,
   HWwalletType,
+  SignerType,
 } from '@enkryptcom/types';
 import {
   getPSBTMessageOfBIP322Simple,
@@ -34,6 +35,7 @@ const PSBTSigner = (
         params: [
           bufferToHex(hash),
           key ? { ...account, addressPath: key.addressPath } : account,
+          [SignerType.secp256k1btc],
         ],
       }).then(res => {
         if (res.error) {
@@ -197,7 +199,7 @@ const MessageSigner = (
         ): Promise<{ signature: Buffer; recovery: number }> => {
           return sendUsingInternalMessengers({
             method: InternalMethods.sign,
-            params: [bufferToHex(hash), account],
+            params: [bufferToHex(hash), account, [SignerType.secp256k1btc]],
           }).then(res => {
             if (res.error) {
               return Promise.reject({

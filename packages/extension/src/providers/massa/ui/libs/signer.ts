@@ -2,7 +2,7 @@ import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { bufferToHex, hexToBuffer } from '@enkryptcom/utils';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { BaseNetwork } from '@/types/base-network';
-import { EnkryptAccount } from '@enkryptcom/types';
+import { EnkryptAccount, SignerType } from '@enkryptcom/types';
 import {
   Address,
   CallOperation,
@@ -88,7 +88,7 @@ export const MassaTransactionSigner = (
 
   return sendUsingInternalMessengers({
     method: InternalMethods.sign,
-    params: [bufferTosign, account],
+    params: [bufferTosign, account, [SignerType.ed25519mas]],
   }).then(res => {
     if (res.error) {
       return Promise.reject(res);
@@ -122,7 +122,7 @@ export const MassaMessageSigner = (options: {
   const msgHash = bufferToHex(payload);
   return sendUsingInternalMessengers({
     method: InternalMethods.sign,
-    params: [msgHash, account],
+    params: [msgHash, account, [SignerType.ed25519mas]],
   }).then(res => {
     if (res.error) return res;
     return {

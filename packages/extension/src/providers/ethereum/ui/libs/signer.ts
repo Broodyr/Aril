@@ -6,7 +6,7 @@ import {
   SignerTypedMessageOptions,
 } from '../types';
 import HWwallet from '@enkryptcom/hw-wallets';
-import { HWwalletType } from '@enkryptcom/types';
+import { HWwalletType, SignerType } from '@enkryptcom/types';
 import { fromRpcSig, hashPersonalMessage } from '@ethereumjs/util';
 import { getCustomError } from '@/libs/error';
 import { bufferToHex } from '@enkryptcom/utils';
@@ -58,7 +58,7 @@ const signTransaction = (
     const msgHash = bufferToHex(payload.getHashedMessageToSign());
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [msgHash, account],
+      params: [msgHash, account, [SignerType.secp256k1]],
     }).then(res => {
       if (res.error) {
         return Promise.reject(res);
@@ -108,7 +108,7 @@ const signMessage = (
     const msgHash = bufferToHex(hashPersonalMessage(payload));
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [msgHash, account],
+      params: [msgHash, account, [SignerType.secp256k1]],
     }).then(res => {
       if (res.error) return res;
       return {
@@ -171,7 +171,7 @@ const signTypedMessage = (
     }
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [msgHash, account],
+      params: [msgHash, account, [SignerType.secp256k1]],
     }).then(res => {
       if (res.error) return res;
       return {

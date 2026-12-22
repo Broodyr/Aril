@@ -1,5 +1,5 @@
 import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
-import { HWwalletType } from '@enkryptcom/types';
+import { HWwalletType, SignerType } from '@enkryptcom/types';
 import HWwallet from '@enkryptcom/hw-wallets';
 import { SignerMessageOptions, SignerTransactionOptions } from '../types';
 import { getCustomError } from '@/libs/error';
@@ -12,6 +12,8 @@ import {
   u8aWrapBytes,
 } from '@polkadot/util';
 import { bufferToHex } from '@enkryptcom/utils';
+
+const KEY_TYPES = [SignerType.sr25519, SignerType.ed25519, SignerType.ecdsa];
 
 const TransactionSigner = (
   options: SignerTransactionOptions,
@@ -42,7 +44,7 @@ const TransactionSigner = (
     const signMsg = signPayload(payload);
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [signMsg, account],
+      params: [signMsg, account, KEY_TYPES],
     }).then(res => {
       if (res.error) return res;
 
@@ -72,7 +74,11 @@ const MessageSigner = (
       : payload;
     return sendUsingInternalMessengers({
       method: InternalMethods.sign,
-      params: [bufferToHex(u8aToBuffer(u8aWrapBytes(bytes))), account],
+      params: [
+        bufferToHex(u8aToBuffer(u8aWrapBytes(bytes))),
+        account,
+        KEY_TYPES,
+      ],
     }).then(res => {
       if (res.error) return res;
       return {
