@@ -11,11 +11,16 @@ import {
   SignOptions,
   WalletType,
 } from '@enkryptcom/types';
+
+// Fork: one unlock is meant to last a day's use; the package's default is 30
+// minutes. Counted from the last unlock or use of a key.
+const LOCK_TIME = 8 * 60 * 60 * 1000;
+
 export class KeyRingBase {
   #keyring: KeyRing;
   constructor() {
     const browserStorage = new BrowserStorage(InternalStorageNamespace.keyring);
-    this.#keyring = new KeyRing(browserStorage);
+    this.#keyring = new KeyRing(browserStorage, LOCK_TIME);
   }
   init(options: {
     mnemonic: string;

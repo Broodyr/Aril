@@ -96,6 +96,7 @@ class KeyRing {
 
   #resetTimeout(): void {
     clearTimeout(this.#autoLock);
+    if (this.autoLockTime === 0) return; // never lock by itself
     this.#autoLock = setTimeout(() => {
       this.#mnemonic = null;
       this.#isLocked = true;
@@ -139,9 +140,7 @@ class KeyRing {
     ]).then((results) => {
       [this.#mnemonic, this.#privkeys] = results;
       this.#isLocked = false;
-      if (this.autoLockTime !== 0) {
-        this.#resetTimeout();
-      }
+      this.#resetTimeout();
     });
   }
 
