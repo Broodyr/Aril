@@ -30,7 +30,8 @@ const chromeManifest = {
   web_accessible_resources: [],
   minimum_chrome_version: '111',
   content_security_policy: {
-    extension_pages: "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    extension_pages:
+      "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'",
   },
 } as ManifestV3Export;
 
