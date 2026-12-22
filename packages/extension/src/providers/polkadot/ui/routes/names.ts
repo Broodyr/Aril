@@ -14,9 +14,4 @@ export default {
     component: {},
     name: 'dotSignMessage',
   },
-  dotUpdateMetadata: {
-    path: 'dot-update-metadata',
-    component: {},
-    name: 'dotUpdateMetadata',
-  },
 };

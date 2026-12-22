@@ -10,12 +10,6 @@ export enum AlertType {
   ERROR,
 }
 
-export interface CallData {
-  method?: string;
-  section?: string;
-  args?: any;
-}
-
 export interface TxFeeInfo {
   nativeValue: string;
   fiatValue: string;
@@ -55,12 +49,4 @@ export interface PalletBalancesAccountData {
   reserved: string;
   miscFrozen: string;
   feeFrozen: string;
-}
-
-export interface FrameSystemAccountInfo {
-  nonce: string;
-  consumers: string;
-  providers: string;
-  sufficients: string;
-  data: PalletBalancesAccountData;
 }

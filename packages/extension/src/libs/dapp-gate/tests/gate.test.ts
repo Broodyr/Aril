@@ -18,6 +18,7 @@ import ethereumMethods from '@/providers/ethereum/methods';
 import bitcoinMethods from '@/providers/bitcoin/methods';
 import solanaMethods from '@/providers/solana/methods';
 import polkadotMethods from '@/providers/polkadot/methods';
+import networks from '@/providers/polkadot/networks';
 
 const SITE = 'https://dapp.example/';
 const requestPopups = () => state.popups.filter(p => !isConnectPopup(p));
@@ -254,7 +255,12 @@ describe('a request that uses an account', () => {
     const asks = async (signer: Page, address: string) => {
       const { signer: api } = await signer.polkadot.enable('dApp');
       return [
-        await settle(api.signPayload({ address, genesisHash: '0x00' } as any)),
+        await settle(
+          api.signPayload({
+            address,
+            genesisHash: networks.assetHubDOT.genesisHash,
+          } as any),
+        ),
         await settle(
           api.signRaw({ address, type: 'bytes', data: '0x6869' } as any),
         ),
@@ -291,17 +297,43 @@ describe('a request that uses an account', () => {
       expect(state.popups).toEqual([]);
     });
 
-    it('updates metadata only for a connected site', async () => {
+    it('takes note of metadata for a connected site, and never uses it', async () => {
       const { metadata } = await page.polkadot.enable('dApp');
-      const definition = { genesisHash: '0x01', specVersion: 1 } as any;
+      const { genesisHash } = networks.assetHubDOT;
+      const definition = { genesisHash, specVersion: 1, metaCalls: 'x' } as any;
       expect(await settle(metadata.provide(definition))).toMatchObject(
         unauthorized,
       );
       expect(await metadata.get()).toEqual([]);
-      expect(state.popups).toEqual([]);
       await connect();
-      state.answer = async () => answerWith(true);
+      state.popups.length = 0;
       expect(await metadata.provide(definition)).toBe(true);
+      expect(await metadata.get()).toEqual([{ genesisHash, specVersion: 1 }]);
+      expect(
+        await settle(metadata.provide({ ...definition, genesisHash: '0x01' })),
+      ).toMatchObject({ code: -32602 });
+      expect(state.popups).toEqual([]);
+    });
+
+    it('signs only for the wallet’s own chains', async () => {
+      await connect();
+      const { signer } = await page.polkadot.enable('dApp');
+      const { genesisHash } = networks.assetHubDOT;
+      const upper = `0x${genesisHash.slice(2).toUpperCase()}`;
+      const ask = (hash: string) =>
+        settle(
+          signer.signPayload({ address: GENERIC, genesisHash: hash } as any),
+        );
+      await ask(upper);
+      expect(requestPopups()[0].params[0]).toEqual({
+        address: GENERIC,
+        genesisHash,
+      });
+      expect(await ask(`0x${'00'.repeat(32)}`)).toMatchObject({
+        code: -32602,
+        message: expect.stringContaining('no such chain'),
+      });
+      expect(requestPopups()).toHaveLength(1);
     });
 
     it('signs plain text as the text it shows', async () => {

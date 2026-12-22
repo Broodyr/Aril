@@ -34,10 +34,10 @@
           </div>
         </div>
 
-        <p class="common-popup__message">
-          {{ message }}
-        </p>
+        <p v-if="shown" class="common-popup__message text">{{ shown.text }}</p>
       </div>
+      <signing-notices v-if="shown" :notices="shown.notices" />
+      <signing-status v-else :error="loadError" @retry="reload" />
     </template>
 
     <template #button-left>
@@ -45,7 +45,11 @@
     </template>
 
     <template #button-right>
-      <base-button title="Sign" :click="approve" />
+      <base-button
+        title="Sign"
+        :click="approve"
+        :disabled="!shown || isProcessing"
+      />
     </template>
   </common-popup>
 </template>
@@ -54,17 +58,16 @@
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import { getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
+import { useDescription } from '@/libs/signing/use-description';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { onBeforeMount, ref } from 'vue';
-import { isUtf8, u8aToString, u8aUnwrapBytes } from '@polkadot/util';
 import networks from '../networks';
 import { ProviderRequestOptions } from '@/types/provider';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { MessageSigner } from './libs/signer';
-import { hexToBuffer } from '@enkryptcom/utils';
-import { getRTLOLTLOSafeString } from '@/libs/utils/unicode-detection';
+import { describeRaw } from '../libs/describe-raw';
 
 const windowPromise = WindowPromiseHandler(0);
 
@@ -75,43 +78,43 @@ const Options = ref<ProviderRequestOptions>({
   url: '',
   tabId: 0,
 });
-const message = ref('');
+const isProcessing = ref(false);
 const account = ref({ address: '' } as EnkryptAccount);
 
-onBeforeMount(async () => {
+const {
+  description: shown,
+  loadError,
+  reload,
+  refusal,
+} = useDescription(async () => {
   const { Request, options } = await windowPromise;
   Options.value = options;
-
-  message.value = isUtf8(Request.value.params![0])
-    ? getRTLOLTLOSafeString(
-        u8aToString(u8aUnwrapBytes(Request.value.params![0])),
-      )
-    : Request.value.params![0];
-
   account.value = Request.value.params![1] as EnkryptAccount;
+  return describeRaw(Request.value.params![0]);
 });
+onBeforeMount(reload);
 
 const approve = async () => {
-  const { Request, Resolve } = await windowPromise;
-
-  const msg = Request.value.params![0] as `0x{string}`;
-  const account = Request.value.params![1] as EnkryptAccount;
-  MessageSigner({
-    account,
-    payload: hexToBuffer(msg),
-  })
+  if (!shown.value || isProcessing.value) return;
+  isProcessing.value = true;
+  const { bytes } = shown.value;
+  const { Resolve } = await windowPromise;
+  MessageSigner({ account: account.value, payload: bytes })
     .then(Resolve.value)
     .catch(Resolve.value);
 };
 const deny = async () => {
   const { Resolve } = await windowPromise;
 
-  Resolve.value({
-    error: getError(ErrorCodes.userRejected),
-  });
+  Resolve.value(refusal());
 };
 </script>
 
 <style lang="less" scoped>
 @import '@/providers/ethereum/ui/styles/common-popup.less';
+
+.common-popup__message.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 </style>

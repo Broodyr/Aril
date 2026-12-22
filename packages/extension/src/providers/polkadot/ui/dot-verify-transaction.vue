@@ -3,109 +3,95 @@
     <template #header>
       <sign-logo class="common-popup__logo" />
       <div class="common-popup__network">
-        <img :src="network ? network.icon : defaultNetwork.icon" />
-        <p>{{ network ? network.name_long : '' }}</p>
+        <img :src="network.icon" />
+        <p>{{ network.name_long }}</p>
       </div>
     </template>
-
     <template #content>
       <h2>Verify transaction</h2>
       <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__account">
-          <img
-            :src="
-              network
-                ? network.identicon(account!.address)
-                : defaultNetwork.icon
-            "
-          />
+          <img :src="network.identicon(account.address)" />
           <div class="provider-verify-transaction__account-info">
-            <h4>{{ account?.name || '' }}</h4>
+            <h4>{{ account.name }}</h4>
             <div>
-              <p v-if="userBalance">
-                {{ formatBalance(userBalance.balance) }}
-                <span> {{ userBalance.symbol }} </span>
+              <p v-if="shown?.balance !== undefined">
+                {{ format(shown.balance) }}
+                <span> {{ network.currencyName }} </span>
               </p>
               <p v-else>~</p>
               <p>
                 {{
-                  network
-                    ? $filters.replaceWithEllipsis(
-                        network.displayAddress(account!.address),
-                        4,
-                        4,
-                      )
-                    : $filters.replaceWithEllipsis(account?.address)
+                  $filters.replaceWithEllipsis(
+                    account.address
+                      ? network.displayAddress(account.address)
+                      : '',
+                    4,
+                    4,
+                  )
                 }}
               </p>
             </div>
           </div>
         </div>
       </div>
-      <div v-if="!networkIsUnknown" class="provider-verify-transaction__block">
+      <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__info">
-          <img :src="network ? network.icon : defaultNetwork.icon" />
+          <img :src="network.icon" />
           <div class="provider-verify-transaction__info-info">
-            <h4>{{ network ? network.name_long : 'Loading..' }}</h4>
-            <p>
-              {{ Options.url }}
-            </p>
+            <h4>{{ network.name_long }}</h4>
+            <p>{{ Options.url }}</p>
           </div>
         </div>
       </div>
 
-      <component :is="txView" v-if="!isProcessing" v-bind="txViewProps" />
-
-      <div v-if="!networkIsUnknown" class="provider-verify-transaction__fee">
-        <div class="provider-verify-transaction__fee-value">
-          <p class="provider-verify-transaction__fee-value-fiat">
-            Fee: {{ txFee ? `${formatBalance(txFee)}` : '~' }}
-          </p>
-          <!-- <p class="provider-verify-transaction__fee-value-crypto">
-            0.0019
-            <span>DOT</span>
-          </p> -->
-        </div>
-      </div>
-
-      <send-alert
-        v-if="insufficientBalance"
-        style="margin: 0 0 8px"
-        :alert-type="AlertType.ERROR"
-        :message="insufficientBalance"
+      <signing-status
+        v-if="!shown"
+        :error="loadError"
+        loading="Reading the transaction..."
+        @retry="reload"
       />
-
-      <div class="provider-verify-transaction__data">
-        <a
-          class="provider-verify-transaction__data-link"
-          :class="{ open: isOpenData }"
-          @click="toggleData"
-          ><span>Show data</span> <right-chevron
-        /></a>
-
-        <div v-show="isOpenData" class="provider-verify-transaction__data-text">
-          <div v-if="callData">
-            <p>
-              Call:
-              {{
-                callData.method
-                  ? `${callData.section}.${callData.method}`
-                  : 'Loading'
-              }}
-            </p>
-            <p>Parameters:</p>
-            <li
-              v-for="(item, index) in Object.keys(callData.args ?? {})"
-              :key="index"
-            >
-              {{ `${item}: ${JSON.stringify(callData.args[item])}` }}
-            </li>
-          </div>
-          <div v-else>
-            <p>Loading</p>
+      <template v-else>
+        <signing-notices :notices="shown.notices" />
+        <div
+          v-for="(transfer, index) in shown.transfers"
+          :key="index"
+          class="provider-verify-transaction__block"
+        >
+          <div class="provider-verify-transaction__amount">
+            <img :src="network.icon" />
+            <div class="provider-verify-transaction__amount-info">
+              <h4 class="amount">
+                {{ transfer.amount }} <span>{{ transfer.symbol }}</span>
+              </h4>
+              <p v-if="transfer.note">{{ transfer.note }}</p>
+              <p class="to">
+                To {{ names[transfer.to] ? `${names[transfer.to]}, ` : ''
+                }}{{ transfer.to }}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+        <send-alert
+          v-if="shortage"
+          style="margin: 0 0 8px"
+          :alert-type="AlertType.ERROR"
+          :message="shortage"
+        />
+        <signing-rows :rows="shown.rows" />
+        <signing-rows :rows="feeRows" />
+
+        <div class="provider-verify-transaction__data">
+          <a
+            class="provider-verify-transaction__data-link"
+            :class="{ open: isOpenData }"
+            @click="toggleData"
+            ><span>{{ isOpenData ? 'Hide' : 'Show' }} data</span>
+            <right-chevron
+          /></a>
+          <signing-rows v-if="isOpenData" :rows="shown.details" />
+        </div>
+      </template>
     </template>
 
     <template #button-left>
@@ -118,45 +104,44 @@
     </template>
 
     <template #button-right>
-      <base-button title="Sign" :click="approve" :disabled="isSigning" />
+      <base-button
+        title="Sign"
+        :click="approve"
+        :disabled="!shown || isSigning"
+      />
     </template>
   </common-popup>
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref, shallowRef, watch } from 'vue';
-import { base64Decode } from '@polkadot/util-crypto';
+import { computed, onBeforeMount, ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import SigningRows from '@action/views/common-popup/signing-rows.vue';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
 import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import SendAlert from './send-transaction/components/send-alert.vue';
+import { formatFloatingPointValue } from '@action/utils/filters';
 import { AlertType } from './types';
-import { TransferProps } from './custom-views/types';
-import { SubstrateNativeToken } from '../types/substrate-native-token';
-import { getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
-import { TypeRegistry, Metadata } from '@polkadot/types';
-import { Registry, SignerPayloadJSON } from '@polkadot/types/types';
-import MetadataStorage from '../libs/metadata-storage';
-import { CallData, FrameSystemAccountInfo } from './types';
+import { DetailRow } from '@/libs/signing/types';
+import { useDescription } from '@/libs/signing/use-description';
+import { SignerPayloadJSON } from '@polkadot/types/types';
 import { SubstrateNetwork } from '../types/substrate-network';
-import { BaseNetwork } from '@/types/base-network';
-import BlindVerifyView from './custom-views/blind-approvetx.vue';
-import { polkadotEncodeAddress } from '@enkryptcom/utils';
-import { getViewAndProps } from './custom-views';
-import SubstrateAPI from '../libs/api';
-import BigNumber from 'bignumber.js';
 import { ProviderRequestOptions } from '@/types/provider';
-import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
+import { EnkryptAccount } from '@enkryptcom/types';
 import { TransactionSigner } from './libs/signer';
 import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
 import { ApiPromise } from '@polkadot/api';
 import { u8aToHex } from '@polkadot/util';
+import { fromBase, polkadotEncodeAddress } from '@enkryptcom/utils';
 import ActivityState from '@/libs/activity-state';
+import PublicKeyRing from '@/libs/keyring/public-keyring';
 import Polkadot from '@/providers/polkadot/networks/polkadot';
-import { getAllNetworks } from '@/libs/utils/networks';
+import { findChain } from '../libs/built-in-chains';
+import { describePayload, PayloadDescription } from '../libs/describe-payload';
 import { trackNetwork, trackSendEvents } from '@/libs/metrics';
 import { NetworkChangeEvents, SendEventType } from '@/libs/metrics/types';
 
@@ -164,14 +149,10 @@ const windowPromise = WindowPromiseHandler(2);
 
 const providerVerifyTransactionScrollRef = ref(null);
 const isOpenData = ref(false);
-const callData = ref<CallData>();
-const network = ref<BaseNetwork | undefined>();
-const networkIsUnknown = ref(false);
-const txView = shallowRef<any>(BlindVerifyView);
-const account = ref<EnkryptAccount>();
-const txFee = ref<BigNumber>();
-const userBalance = ref<{ balance: BigNumber; symbol: string }>();
-const insufficientBalance = ref('');
+const network = ref<SubstrateNetwork>(Polkadot);
+const account = ref({ name: '', address: '' } as EnkryptAccount);
+/** the wallet's names for the recipients that are its own accounts */
+const names = ref<Record<string, string>>({});
 const Options = ref<ProviderRequestOptions>({
   domain: '',
   faviconURL: '',
@@ -179,256 +160,155 @@ const Options = ref<ProviderRequestOptions>({
   url: '',
   tabId: 0,
 });
-const isProcessing = ref(false);
 const isSigning = ref(false);
-const defaultNetwork = Polkadot;
-const metadataStorage = new MetadataStorage();
+defineExpose({ providerVerifyTransactionScrollRef });
 
-const txViewProps = ref({});
+const getPayload = async () =>
+  (await windowPromise).Request.value.params![0] as SignerPayloadJSON;
+const getApi = async () => (await network.value.api()).api as ApiPromise;
 
-onBeforeMount(async () => {
-  isProcessing.value = true;
+const {
+  description: shown,
+  loadError,
+  reload,
+  refusal,
+} = useDescription<PayloadDescription>(async () => {
   const { Request, options } = await windowPromise;
   Options.value = options;
-
-  const reqPayload = Request.value.params![0] as SignerPayloadJSON;
-  const reqAccount = Request.value.params![1] as EnkryptAccount;
-  const targetNetwork = (await getAllNetworks()).find(
-    network =>
-      (network as SubstrateNetwork).genesisHash === reqPayload.genesisHash,
-  );
-
-  if (targetNetwork) {
-    network.value = targetNetwork;
-    trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
-      provider: targetNetwork.provider,
-      network: targetNetwork.name,
-    });
-  } else {
-    networkIsUnknown.value = true;
-  }
-
-  setAccount(reqAccount);
-  const metadata = await metadataStorage.getMetadata(reqPayload.genesisHash);
-
-  if (metadata && metadata.metaCalls) {
-    const registry = new TypeRegistry();
-    registry.setMetadata(
-      new Metadata(registry, base64Decode(metadata.metaCalls)),
-    );
-    registry.setSignedExtensions(reqPayload.signedExtensions);
-    setCallData(reqPayload, registry);
-    if (targetNetwork && callData.value) {
-      setViewAndProps(targetNetwork);
-      setBalanceAndFees(targetNetwork, reqPayload, registry);
-    }
-  }
-  isProcessing.value = false;
-});
-
-const setAccount = async (reqAccount: EnkryptAccount) => {
-  if (network.value) {
-    reqAccount.address = polkadotEncodeAddress(
-      reqAccount.address,
-      (network.value as SubstrateNetwork).prefix,
-    );
-  }
-  account.value = reqAccount;
-};
-
-const setCallData = (reqPayload: SignerPayloadJSON, registry: Registry) => {
-  const data = registry.createType('Call', reqPayload.method).toHuman();
-  callData.value = {
-    method: data.method as string,
-    section: data.section as string,
-    args: data.args,
-  };
-};
-
-const setViewAndProps = (network: BaseNetwork) => {
-  if (network && callData.value) {
-    const fullMethod = `${callData.value.section}.${callData.value.method}`;
-    const [view, viewProps] = getViewAndProps(
-      network as SubstrateNetwork,
-      fullMethod,
-      callData.value.args,
-    );
-    txViewProps.value = { ...viewProps, ...{ network } };
-    txView.value = view;
-  }
-};
-
-const setBalanceAndFees = (
-  network: BaseNetwork,
-  payload: SignerPayloadJSON,
-  registry: Registry,
-) => {
-  (network.api() as Promise<SubstrateAPI>).then(api => {
-    const extrinsic = registry.createType('Extrinsic', payload, {
-      version: payload.version,
-    });
-    api.api
-      .tx(extrinsic)
-      .paymentInfo(payload.address, { era: 0 })
-      .then(info => {
-        const { partialFee } = info.toJSON();
-        txFee.value = new BigNumber(partialFee as string | number);
-      });
-    api.api.query.system.account(payload.address).then(accountInfo => {
-      const { data } =
-        accountInfo.toJSON() as unknown as FrameSystemAccountInfo;
-      const balance = {
-        balance: new BigNumber(data.free.toString()),
-        symbol: network.name,
-      };
-      userBalance.value = balance;
-    });
+  const payload = await getPayload();
+  const chain = findChain(payload.genesisHash);
+  if (!chain) throw new Error('The wallet has no such chain');
+  network.value = chain;
+  trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
+    provider: chain.provider,
+    network: chain.name,
   });
-};
-
-const formatBalance = (balance: BigNumber): string => {
-  if (network.value) {
-    return balance.div(new BigNumber(10 ** network.value.decimals)).toString();
-  }
-  return '~';
-};
-
-watch([txFee, userBalance], () => {
-  if (txFee.value && userBalance.value) {
-    insufficientBalance.value = '';
-    // A native transfer spends its amount too; other calls only the fee.
-    const { token, amount } = txViewProps.value as Partial<TransferProps>;
-    const sending =
-      token instanceof SubstrateNativeToken && amount
-        ? new BigNumber(amount)
-        : new BigNumber(0);
-    const needed = txFee.value.plus(sending);
-    if (network.value && userBalance.value.balance.lt(needed)) {
-      const { decimals, currencyName } = network.value;
-      const short = needed
-        .minus(userBalance.value.balance)
-        .div(new BigNumber(10 ** decimals))
-        .toFixed();
-      const purpose = sending.gt(0)
-        ? 'this transfer and its network fee'
-        : 'the network fee';
-      insufficientBalance.value = `Not enough ${currencyName} for ${purpose}: ${short} ${currencyName} short.`;
-    }
-  }
+  account.value = Request.value.params![1] as EnkryptAccount;
+  const described = await describePayload(payload, {
+    api: await getApi(),
+    network: chain,
+  });
+  isOpenData.value = described.isUnknown;
+  loadNames(described);
+  return described;
 });
+onBeforeMount(reload);
 
-defineExpose({ providerVerifyTransactionScrollRef });
+const loadNames = ({ transfers }: PayloadDescription) => {
+  const keyring = new PublicKeyRing();
+  transfers.forEach(({ to }) =>
+    keyring
+      .getAccount(polkadotEncodeAddress(to))
+      .then(({ name }) => (names.value = { ...names.value, [to]: name }))
+      // not one of the wallet's
+      .catch(() => null),
+  );
+};
+
+const format = (amount: bigint) =>
+  formatFloatingPointValue(fromBase(amount.toString(), network.value.decimals))
+    .value;
+const feeRows = computed<DetailRow[]>(() => {
+  if (!shown.value) return [];
+  const { fee, tip } = shown.value;
+  const { currencyName } = network.value;
+  return [
+    {
+      label: 'Network fee',
+      value:
+        fee === undefined
+          ? "Couldn't be estimated"
+          : `${format(fee + tip)} ${currencyName}`,
+      note: tip && fee !== undefined ? 'Tip included' : undefined,
+    },
+    ...(tip
+      ? [
+          {
+            label: 'Tip (set by the site)',
+            value: `${format(tip)} ${currencyName}`,
+          },
+        ]
+      : []),
+  ];
+});
+const shortage = computed(() => {
+  if (!shown.value) return '';
+  const { balance, fee, tip, spends } = shown.value;
+  if (balance === undefined || fee === undefined) return '';
+  // Native transfers spend their amount too; other calls only the fee.
+  const missing = spends + fee + tip - balance;
+  if (missing <= 0n) return '';
+  const { currencyName } = network.value;
+  const purpose = spends
+    ? 'this transfer and its network fee'
+    : 'the network fee';
+  return `Not enough ${currencyName} for ${purpose}: ${format(missing)} ${currencyName} short.`;
+});
 
 const toggleData = () => {
   isOpenData.value = !isOpenData.value;
 };
-const approve = async () => {
-  const { Resolve } = await windowPromise;
-  isSigning.value = true;
-  // Fork: a payload that can't be encoded left the site without an answer
-  await signRequest().catch(e => {
-    isSigning.value = false;
-    Resolve.value(e);
-  });
-};
-const signRequest = async () => {
-  trackSendEvents(SendEventType.SendAPIApprove, {
-    network: network.value
-      ? network.value.name
-      : ('substrate-undefined' as NetworkNames),
-  });
-  const { Request, Resolve } = await windowPromise;
-  const registry = new TypeRegistry();
-  const reqPayload = Request.value.params![0] as SignerPayloadJSON;
-  registry.setSignedExtensions(reqPayload.signedExtensions);
 
-  const extType = registry.createType('ExtrinsicPayload', reqPayload, {
-    version: reqPayload.version,
-  });
-  let txActivity: Activity;
-  if (network.value) {
-    txActivity = {
-      from: network.value.displayAddress(account.value!.address),
-      to: network.value.displayAddress(account.value!.address),
-      isIncoming: false,
-      network: network.value.name,
-      status: ActivityStatus.pending,
-      timestamp: new Date().getTime(),
-      token: {
-        decimals: network.value.decimals,
-        icon: network.value.icon,
-        name: network.value.name,
-        symbol: network.value.currencyName,
-        price: '0',
-      },
-      type: ActivityType.transaction,
-      value: '0x0',
-      transactionHash: '',
-    };
+const approve = async () => {
+  if (!shown.value || isSigning.value) return;
+  isSigning.value = true;
+  const { payload } = shown.value;
+  const { name } = network.value;
+  const { Resolve } = await windowPromise;
+  trackSendEvents(SendEventType.SendAPIApprove, { network: name });
+  try {
+    const res = await TransactionSigner({
+      account: account.value,
+      network: network.value,
+      payload: payload as any,
+    });
+    if (res.error) throw res;
+    await saveActivity(JSON.parse(res.result as string)).catch(console.error);
+    trackSendEvents(SendEventType.SendAPIComplete, { network: name });
+    Resolve.value(res);
+  } catch (e: any) {
+    trackSendEvents(SendEventType.SendAPIFailed, {
+      network: name,
+      error: e?.error,
+    });
+    Resolve.value(e);
   }
-  const activityState = new ActivityState();
-  await TransactionSigner({
-    account: account.value!,
-    network: network.value!,
-    payload: extType,
-  })
-    .then(async res => {
-      if (res.error) throw res;
-      if (network.value) {
-        const api = (await network.value.api()).api as ApiPromise;
-        const extrinsic = api.createType('Extrinsic', reqPayload, {
-          version: reqPayload.version,
-        });
-        const signed = extrinsic.addSignature(
-          account.value!.address,
-          JSON.parse(res.result as string),
-          reqPayload,
-        );
-        await activityState.addActivities(
-          [{ ...txActivity, ...{ transactionHash: u8aToHex(signed.hash) } }],
-          {
-            address: txActivity.from,
-            network: network.value.name,
-          },
-        );
-      }
-      trackSendEvents(SendEventType.SendAPIComplete, {
-        network: network.value
-          ? network.value.name
-          : ('substrate-undefined' as NetworkNames),
-      });
-      Resolve.value(res);
-    })
-    .catch(async res => {
-      if (network.value) {
-        txActivity.status = ActivityStatus.failed;
-        await activityState
-          .addActivities([txActivity], {
-            address: txActivity.from,
-            network: network.value.name,
-          })
-          .catch(console.error);
-      }
-      trackSendEvents(SendEventType.SendAPIFailed, {
-        network: network.value
-          ? network.value.name
-          : ('substrate-undefined' as NetworkNames),
-        error: res.error,
-      });
-      Resolve.value(res);
-    })
-    .finally(() => (isSigning.value = false));
+};
+const saveActivity = async (signature: `0x${string}`) => {
+  const payload = await getPayload();
+  const signed = (await getApi())
+    .createType('Extrinsic', payload, { version: payload.version })
+    .addSignature(account.value.address, signature, payload);
+  const address = network.value.displayAddress(account.value.address);
+  const activity: Activity = {
+    from: address,
+    to: address,
+    isIncoming: false,
+    network: network.value.name,
+    status: ActivityStatus.pending,
+    timestamp: new Date().getTime(),
+    token: {
+      decimals: network.value.decimals,
+      icon: network.value.icon,
+      name: network.value.name,
+      symbol: network.value.currencyName,
+      price: '0',
+    },
+    type: ActivityType.transaction,
+    value: '0x0',
+    transactionHash: u8aToHex(signed.hash),
+  };
+  await new ActivityState().addActivities([activity], {
+    address,
+    network: network.value.name,
+  });
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {
-    network: network.value
-      ? network.value.name
-      : ('substrate-undefined' as NetworkNames),
+    network: network.value.name,
   });
   const { Resolve } = await windowPromise;
-  Resolve.value({
-    error: getError(ErrorCodes.userRejected),
-  });
+  Resolve.value(refusal());
 };
 </script>
 
@@ -436,4 +316,9 @@ const deny = async () => {
 @import '@action/styles/theme.less';
 @import '@/providers/ethereum/ui/styles/common-popup.less';
 @import './styles/verify-transaction.less';
+
+.amount,
+.to {
+  overflow-wrap: anywhere;
+}
 </style>
