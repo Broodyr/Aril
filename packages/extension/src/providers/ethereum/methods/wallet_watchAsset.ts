@@ -1,11 +1,10 @@
+import type EthereumProvider from '..';
+import { DappMethod, GateContext } from '@/libs/dapp-gate';
+import { asObject } from '@/libs/dapp-gate/params';
 import DomainState from '@/libs/domain-state';
-import { getCustomError } from '@/libs/error';
 import MarketData from '@/libs/market-data';
 import { CustomErc20Token, TokenType } from '@/libs/tokens-state/types';
-import { WindowPromise } from '@/libs/window-promise';
-import { MiddlewareFunction } from '@enkryptcom/types';
 import { isValidAddress } from '@ethereumjs/util';
-import EthereumProvider from '..';
 import API from '../libs/api';
 import { Erc20Token } from '../types/erc20-token';
 
@@ -23,45 +22,26 @@ enum AddAssetType {
   ERC20 = 'ERC20',
 }
 
-type Params = WatchAssetParams | undefined;
+const watchAsset = async (
+  {
+    provider,
+    network,
+    site,
+    popup,
+  }: GateContext<EthereumProvider, `0x${string}`>,
+  contractAddress: `0x${string}`,
+): Promise<boolean> => {
+  const selectedAddress = await new DomainState().getSelectedAddress(
+    site.domain,
+  );
 
-const method: MiddlewareFunction = async function (
-  this: EthereumProvider,
-  payload,
-  res,
-  next,
-): Promise<void> {
-  if (payload.method !== 'wallet_watchAsset') return next();
-
-  const params = payload.params as Params;
-
-  if (!params || !params.options || !params.options.address) {
-    return res(getCustomError('wallet_watchAsset: invalid params'));
-  }
-
-  if (params.type !== AddAssetType.ERC20) {
-    return res(getCustomError(`Token type ${params.type} is not supported`));
-  }
-
-  const contractAddress = params.options.address;
-
-  if (!isValidAddress(contractAddress)) {
-    return res(getCustomError('wallet_watchAsset: invalid contract address'));
-  }
-
-  const domainState = new DomainState();
-  const selectedAddress = await domainState.getSelectedAddress();
-
-  const api = await this.network.api();
+  const api = await network.api();
 
   const tokenInfo = await (api as API).getTokenInfo(contractAddress);
   // Fork: a failed lookup reports 18 decimals; saving that would show the
   // token's balance and amounts wrongly from then on.
-  if (tokenInfo.symbol === 'UNKNWN') {
-    return res(
-      getCustomError("wallet_watchAsset: couldn't read the token's details"),
-    );
-  }
+  if (tokenInfo.symbol === 'UNKNWN')
+    throw new Error("wallet_watchAsset: couldn't read the token's details");
 
   let balance = '';
 
@@ -69,12 +49,12 @@ const method: MiddlewareFunction = async function (
 
   const marketInfo = await marketData.getMarketInfoByContracts(
     [contractAddress.toLowerCase()],
-    this.network.coingeckoPlatform! ?? '',
+    network.coingeckoPlatform! ?? '',
   );
 
   const market = marketInfo[contractAddress.toLowerCase()];
 
-  let icon = this.network.icon;
+  let icon = network.icon;
   let coingeckoID: string | undefined;
 
   if (market) {
@@ -114,19 +94,27 @@ const method: MiddlewareFunction = async function (
     }
   }
 
-  const windowPromise = new WindowPromise();
-  windowPromise
-    .getResponse(
-      this.getUIPath(this.UIRoutes.walletWatchAsset.path),
-      JSON.stringify({
-        ...payload,
-        params: [customToken, balance, selectedAddress, this.network.name],
-      }),
-      true,
-    )
-    .then(({ error, result }) => {
-      if (error) return res(error);
-      res(null, JSON.parse(result as string));
-    });
+  return popup(provider.UIRoutes.walletWatchAsset, [
+    customToken,
+    balance,
+    selectedAddress,
+    network.name,
+  ]);
+};
+
+const method: DappMethod<EthereumProvider, `0x${string}`> = {
+  names: ['wallet_watchAsset'],
+  // only adds a token to the wallet's list, and asks first
+  needs: 'nothing',
+  parse: value => {
+    const { type, options } = asObject<WatchAssetParams>(value, 'params');
+    const address = options?.address;
+    if (type !== AddAssetType.ERC20)
+      throw new Error(`token type ${type} is not supported`);
+    if (!address || !isValidAddress(address))
+      throw new Error('contract address');
+    return address;
+  },
+  run: context => watchAsset(context, context.params),
 };
 export default method;

@@ -7,6 +7,13 @@ export const BitcoinNetworks = {
   testnet: NetworkNames.BitcoinTest,
   litecoin: NetworkNames.Litecoin,
 };
+/** What sites call one of the wallet's networks; Dogecoin has no name. */
+export const toSiteNetworkName = (
+  name: NetworkNames,
+): keyof typeof BitcoinNetworks | undefined =>
+  (Object.keys(BitcoinNetworks) as (keyof typeof BitcoinNetworks)[]).find(
+    siteName => BitcoinNetworks[siteName] === name,
+  );
 
 export interface BitcoinNetworkInfo {
   name: NetworkNames;

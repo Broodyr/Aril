@@ -1,23 +1,13 @@
-import { getCustomError } from '@/libs/error';
-import { MiddlewareFunction } from '@enkryptcom/types';
-import EthereumProvider from '..';
-const method: MiddlewareFunction = function (
-  this: EthereumProvider,
-  payload,
-  res,
-  next,
-): void {
-  if (payload.method !== 'wallet_requestPermissions') return next();
-  else {
-    if (!payload.params || payload.params.length < 1) {
-      return res(getCustomError('wallet_requestPermissions: invalid params'));
-    }
-    const fauxPermissions = Object.keys(payload.params[0]).map(reqName => {
-      return {
-        parentCapability: reqName,
-      };
-    });
-    res(null, fauxPermissions);
-  }
+import type EthereumProvider from '..';
+import { DappMethod } from '@/libs/dapp-gate';
+import { asList, asObject } from '@/libs/dapp-gate/params';
+
+const method: DappMethod<EthereumProvider, object> = {
+  names: ['wallet_requestPermissions'],
+  // repeats the names back; grants nothing
+  needs: 'nothing',
+  parse: params => asObject(asList(params, 1)[0], 'permissions'),
+  run: ({ params }) =>
+    Object.keys(params).map(name => ({ parentCapability: name })),
 };
 export default method;

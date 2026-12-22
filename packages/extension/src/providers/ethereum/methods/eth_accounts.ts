@@ -1,44 +1,17 @@
-import { MiddlewareFunction } from '@enkryptcom/types';
 import type EthereumProvider from '..';
-import { ProviderRPCRequest } from '@/types/provider';
-import AccountState from '../libs/accounts-state';
-import { getCustomError } from '@/libs/error';
-import openOnboard from '@/libs/utils/open-onboard';
-import { throttle } from 'lodash';
+import { DappMethod } from '@/libs/dapp-gate';
+import { throttledOpenOnboard } from '@/libs/dapp-gate/connect';
 
-const throttledOpenOnboard = throttle(() => openOnboard(), 10000);
-const method: MiddlewareFunction = async function (
-  this: EthereumProvider,
-  payload: ProviderRPCRequest,
-  res,
-  next,
-): Promise<void> {
-  if (payload.method !== 'eth_accounts' && payload.method !== 'eth_coinbase')
-    return next();
-  else {
-    const isInitialized = await this.KeyRing.isInitialized();
-    if (payload.options && payload.options.domain) {
-      if (!isInitialized) {
-        res(null, payload.method === 'eth_coinbase' ? '' : []);
-        throttledOpenOnboard();
-        return;
-      }
-      const accountsState = new AccountState();
-      accountsState
-        .getApprovedAddresses(payload.options.domain)
-        .then(accounts => {
-          if (accounts.length) {
-            res(
-              null,
-              payload.method === 'eth_coinbase' ? accounts[0] : accounts,
-            );
-          } else {
-            res(null, payload.method === 'eth_coinbase' ? '' : []);
-          }
-        });
-    } else {
-      res(getCustomError('No domain set!'));
-    }
-  }
+const method: DappMethod<EthereumProvider> = {
+  names: ['eth_accounts', 'eth_coinbase'],
+  // an unconnected site gets an empty answer
+  needs: 'nothing',
+  parse: () => undefined,
+  run: async ({ provider, method, site, getAccounts }) => {
+    if (site.domain && !(await provider.KeyRing.isInitialized()))
+      throttledOpenOnboard();
+    const addresses = (await getAccounts()).map(account => account.address);
+    return method === 'eth_coinbase' ? (addresses[0] ?? '') : addresses;
+  },
 };
 export default method;

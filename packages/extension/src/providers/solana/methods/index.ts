@@ -1,5 +1,5 @@
-import solSignInMessage from './sol_signInMessage';
+import { signIn, signMessage } from './sol_signInMessage';
 import solConnect from './sol_connect';
 import solSignTransaction from './sol_signTransaction';
 
-export default [solSignInMessage, solConnect, solSignTransaction];
+export default [signIn, signMessage, solConnect, solSignTransaction];

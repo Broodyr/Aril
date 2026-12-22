@@ -11,25 +11,25 @@ class DomainState {
   constructor() {
     this.#storage = new BrowserStorage(InternalStorageNamespace.domainState);
   }
-  async setSelectedNetwork(name: string): Promise<void> {
-    const state = await this.getState();
+  // Fork: callers say which site, so a request only changes the choice of the
+  // site it came from.
+  async setSelectedNetwork(name: string, domain: string): Promise<void> {
+    const state = await this.getStateByDomain(domain);
     state.selectedNetwork = name;
-    await this.setState(state);
+    await this.setState(state, domain);
   }
-  async getSelectedNetWork(): Promise<string | null> {
-    const state = await this.getState();
-    if (state.selectedNetwork) return state.selectedNetwork;
-    return null;
+  async getSelectedNetWork(domain: string): Promise<string | null> {
+    const state = await this.getStateByDomain(domain);
+    return state.selectedNetwork || null;
   }
-  async setSelectedAddress(address: string): Promise<void> {
-    const state = await this.getState();
+  async setSelectedAddress(address: string, domain: string): Promise<void> {
+    const state = await this.getStateByDomain(domain);
     state.selectedAddress = address;
-    await this.setState(state);
+    await this.setState(state, domain);
   }
-  async getSelectedAddress(): Promise<string | null> {
-    const state = await this.getState();
-    if (state.selectedAddress) return state.selectedAddress;
-    return null;
+  async getSelectedAddress(domain: string): Promise<string | null> {
+    const state = await this.getStateByDomain(domain);
+    return state.selectedAddress || null;
   }
   async deleteState(): Promise<void> {
     const allStates = await this.getAllStates();
@@ -62,20 +62,13 @@ class DomainState {
   async getCurrentDomain(): Promise<string> {
     return this.getCurrentTabInfo().then(info => info.domain);
   }
-  async setState(state: IState): Promise<void> {
-    const domain = await this.getCurrentDomain();
+  async setState(state: IState, domain: string): Promise<void> {
     const allStates = await this.getAllStates();
     allStates[domain] = state;
     await this.#storage.set(StorageKeys.providerInfo, allStates);
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates: Record<string, IState> = await this.getAllStates();
-    if (!allStates[domain]) return {};
-    else return allStates[domain];
-  }
-  async getState(): Promise<IState> {
-    const allStates: Record<string, IState> = await this.getAllStates();
-    const domain = await this.getCurrentDomain();
     if (!allStates[domain]) return {};
     else return allStates[domain];
   }

@@ -18,3 +18,7 @@ export const isActiveChainId = (
     return false;
   }
 };
+
+/** A network's chain ID as sites expect it: lowercase hex, no padding. */
+export const toHexChainId = (chainId: string | number): `0x${string}` =>
+  `0x${toBN(chainId).toString(16)}`;

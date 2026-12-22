@@ -1,61 +1,60 @@
-import { getCustomError } from '@/libs/error';
-import { WindowPromise } from '@/libs/window-promise';
-import { MiddlewareFunction } from '@enkryptcom/types';
-import { toBN } from 'web3-utils';
-import EthereumProvider from '..';
-const method: MiddlewareFunction = function (
-  this: EthereumProvider,
-  payload,
-  res,
-  next,
-): void {
-  const supportedMethods: Record<string, string> = {
-    eth_signTypedData: 'V1',
-    eth_signTypedData_v1: 'V1',
-    eth_signTypedData_v3: 'V3',
-    eth_signTypedData_v4: 'V4',
-  };
-  if (!Object.keys(supportedMethods).includes(payload.method)) return next();
-  else {
-    if (!payload.params || payload.params.length < 2) {
-      return res(getCustomError('eth_signTypedData: invalid params'));
-    }
-    const version = supportedMethods[payload.method as string];
-    const typedData = version === 'V1' ? payload.params[0] : payload.params[1];
-    const address = version === 'V1' ? payload.params[1] : payload.params[0];
-    const typedDataJSON = version !== 'V1' ? JSON.parse(typedData) : typedData;
+import type EthereumProvider from '..';
+import { DappMethod, invalidParams } from '@/libs/dapp-gate';
+import { asList, asObject, asText } from '@/libs/dapp-gate/params';
+import { isActiveChainId } from '../libs/transaction/chain-id';
 
-    if (
-      typedDataJSON.domain &&
-      typedDataJSON.domain.chainId &&
-      !toBN(typedDataJSON.domain.chainId).eq(toBN(this.network.chainID))
-    )
-      return res(
-        getCustomError(
-          `eth_signTypedData: Provided chainId ${
-            typedDataJSON.domain.chainId
-          } must match the active chainId ${toBN(
-            this.network.chainID,
-          ).toString()}`,
-          -32603,
-        ),
+const VERSIONS: Record<string, string> = {
+  eth_signTypedData: 'V1',
+  eth_signTypedData_v1: 'V1',
+  eth_signTypedData_v3: 'V3',
+  eth_signTypedData_v4: 'V4',
+};
+interface TypedData {
+  domain?: { chainId?: string | number };
+}
+
+const method: DappMethod<
+  EthereumProvider,
+  { version: string; typedData: TypedData | unknown[]; address: string }
+> = {
+  names: Object.keys(VERSIONS),
+  needs: 'account',
+  parse: (params, name) => {
+    const version = VERSIONS[name];
+    const [first, second] = asList(params, 2);
+    if (version === 'V1')
+      return {
+        version,
+        typedData: asList(first, 1),
+        address: asText(second, 'address'),
+      };
+    // sites send the data as JSON or as the object itself
+    return {
+      version,
+      typedData: asObject<TypedData>(
+        typeof second === 'string' ? JSON.parse(second) : second,
+        'typed data',
+      ),
+      address: asText(first, 'address'),
+    };
+  },
+  account: ({ address }) => address,
+  run: ({ provider, method, params, account, network, popup }) => {
+    const { typedData, version } = params;
+    const chainId = Array.isArray(typedData)
+      ? undefined
+      : typedData.domain?.chainId;
+    if (chainId && !isActiveChainId(chainId, network.chainID))
+      throw invalidParams(
+        method,
+        `Provided chainId ${chainId} must match the active chainId ${Number(network.chainID)}`,
       );
-    this.KeyRing.getAccount(address.toLowerCase()).then(account => {
-      const windowPromise = new WindowPromise();
-      windowPromise
-        .getResponse(
-          this.getUIPath(this.UIRoutes.ethSignTypedData.path),
-          JSON.stringify({
-            ...payload,
-            params: [typedDataJSON, account, version, this.network.name],
-          }),
-          true,
-        )
-        .then(({ error, result }) => {
-          if (error) return res(error);
-          res(null, JSON.parse(result as string));
-        });
-    });
-  }
+    return popup(provider.UIRoutes.ethSignTypedData, [
+      typedData,
+      account,
+      version,
+      network.name,
+    ]);
+  },
 };
 export default method;

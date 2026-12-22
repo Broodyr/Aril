@@ -32,7 +32,8 @@ const handleIncomingMessage: handleIncomingMessageType = (
           _provider.accounts = res;
           _provider.connected = res.length > 0;
           _provider.emit(EmitEvent.accountsChanged);
-        });
+        })
+        .catch(console.error);
     }
   } catch (e) {
     console.error(e);

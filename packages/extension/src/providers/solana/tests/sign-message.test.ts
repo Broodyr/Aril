@@ -4,7 +4,9 @@ import { EnkryptAccount, SignerType } from '@enkryptcom/types';
 import { hexToBuffer } from '@enkryptcom/utils';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
-import signMessageMethod from '../methods/sol_signInMessage';
+import { createGate } from '@/libs/dapp-gate';
+import siteAccess from '../libs/site-access';
+import methods from '../methods';
 
 const SITE = 'dapp.example';
 const toAddress = (pubkey: string) => bs58.encode(hexToBuffer(pubkey));
@@ -20,6 +22,7 @@ const { popup, approved } = vi.hoisted(() => ({
   popup: vi.fn(),
   approved: {} as Record<string, string[]>,
 }));
+vi.mock('webextension-polyfill', () => ({ default: {} }));
 vi.mock('@/libs/window-promise', () => ({
   WindowPromise: class {
     getResponse = popup;
@@ -41,7 +44,11 @@ const provider = {
         acc => !types || types.includes(acc.signerType),
       ),
   },
-  network: { name: 'Solana', displayAddress: toAddress },
+  network: {
+    name: 'Solana',
+    displayAddress: toAddress,
+    signer: [SignerType.ed25519sol],
+  },
   UIRoutes: { solSign: { path: 'sol-sign-message' } },
   getUIPath: (path: string) => path,
 };
@@ -49,8 +56,7 @@ const provider = {
 /** What the site gets back; rejects with the error it would see. */
 const ask = (method: string, param?: unknown, domain = SITE) =>
   new Promise<any>((resolve, reject) => {
-    signMessageMethod.call(
-      provider,
+    createGate(provider as any, methods, siteAccess)(
       { method, params: [param], options: { domain } } as any,
       (error, result) => (error ? reject(error) : resolve(result)),
       () => reject(new Error('not handled')),

@@ -13,6 +13,7 @@ import {
 } from '@/types/messenger';
 import { OnMessageResponse } from '@enkryptcom/types';
 import { ProviderName } from '@/types/provider';
+import { ProviderRpcError } from '@/libs/error';
 
 export const sendToBackgroundFromWindow = (
   message: SendMessage,
@@ -31,10 +32,14 @@ export const providerSendMessage = (
   return sendToBackgroundFromWindow({
     provider: provider,
     message: message,
-  }).then(res => {
-    if (res.error) return Promise.reject(JSON.parse(res.error));
-    else return JSON.parse(res.result as string);
-  });
+  })
+    .then(res => {
+      if (res.error) throw JSON.parse(res.error);
+      return JSON.parse(res.result as string);
+    })
+    .catch(e => {
+      throw new ProviderRpcError(e);
+    });
 };
 export const setWindowNamespace = (): void => {
   setNamespace(EXTENSION_NAMESPACE);

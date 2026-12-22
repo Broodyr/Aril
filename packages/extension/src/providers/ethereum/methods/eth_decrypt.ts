@@ -1,35 +1,26 @@
-import { getCustomError } from '@/libs/error';
-import { MiddlewareFunction } from '@enkryptcom/types';
-import EthereumProvider from '..';
-import { WindowPromise } from '@/libs/window-promise';
-const method: MiddlewareFunction = function (
-  this: EthereumProvider,
-  payload,
-  res,
-  next,
-): void {
-  if (payload.method !== 'eth_decrypt') return next();
-  else {
-    if (!payload.params || payload.params.length < 2) {
-      return res(getCustomError('eth_decrypt: invalid params'));
-    }
-    const message = payload.params[0];
-    this.KeyRing.getAccount(payload.params[1].toLowerCase()).then(account => {
-      const windowPromise = new WindowPromise();
-      windowPromise
-        .getResponse(
-          this.getUIPath(this.UIRoutes.ethDecrypt.path),
-          JSON.stringify({
-            ...payload,
-            params: [message, account, this.network.name],
-          }),
-          true,
-        )
-        .then(({ error, result }) => {
-          if (error) return res(error);
-          res(null, JSON.parse(result as string));
-        });
-    });
-  }
+import type EthereumProvider from '..';
+import { DappMethod } from '@/libs/dapp-gate';
+import { asList, asText } from '@/libs/dapp-gate/params';
+
+const method: DappMethod<
+  EthereumProvider,
+  { message: string; address: string }
+> = {
+  names: ['eth_decrypt'],
+  needs: 'account',
+  parse: params => {
+    const [message, address] = asList(params, 2);
+    return {
+      message: asText(message, 'message'),
+      address: asText(address, 'address'),
+    };
+  },
+  account: ({ address }) => address,
+  run: ({ provider, params, account, network, popup }) =>
+    popup(provider.UIRoutes.ethDecrypt, [
+      params.message,
+      account,
+      network.name,
+    ]),
 };
 export default method;

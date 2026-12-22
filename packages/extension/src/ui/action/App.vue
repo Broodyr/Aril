@@ -107,7 +107,7 @@ import { AccountsHeaderData } from './types/account';
 import AddNetwork from './views/add-network/index.vue';
 import Settings from './views/settings/index.vue';
 import Restricted from './views/restricted/index.vue';
-import { EnkryptProviderEventMethods } from '@/types/provider';
+import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
 import { trackNetwork } from '@/libs/metrics';
 import { useNetworksStore } from './store/networks-store';
@@ -185,7 +185,9 @@ const init = async () => {
       route.name === 'intro-screen' ||
       route.name === 'lock-screen',
   };
-  const curNetwork = await domainState.getSelectedNetWork();
+  const curNetwork = await domainState.getSelectedNetWork(
+    await domainState.getCurrentDomain(),
+  );
   if (curNetwork) {
     const savedNetwork = await getNetworkByName(curNetwork);
     if (savedNetwork) setNetwork(savedNetwork, open);
@@ -258,7 +260,9 @@ const setNetwork = async (
     getOtherSigners(network.signer),
   );
 
-  const selectedAddress = await domainState.getSelectedAddress();
+  const selectedAddress = await domainState.getSelectedAddress(
+    await domainState.getCurrentDomain(),
+  );
 
   let selectedAccount = activeAccounts[0];
   if (selectedAddress) {
@@ -283,7 +287,9 @@ const setNetwork = async (
       query: open.asset ? { asset: open.asset } : undefined,
     });
   const tabId = await domainState.getCurrentTabId();
-  const curSavedNetwork = await domainState.getSelectedNetWork();
+  const curSavedNetwork = await domainState.getSelectedNetWork(
+    await domainState.getCurrentDomain(),
+  );
 
   if (
     curSavedNetwork !== network.name &&
@@ -311,6 +317,17 @@ const setNetwork = async (
       tabId,
     });
   }
+  // Fork: the tab's site follows the network picked here. It used to be told
+  // to ask for the switch itself, which only a connected site may.
+  if (network.provider === ProviderName.bitcoin)
+    await sendToBackgroundFromAction({
+      message: JSON.stringify({
+        method: InternalMethods.changeNetwork,
+        params: [network.name],
+      }),
+      provider: network.provider,
+      tabId,
+    });
 
   await sendToBackgroundFromAction({
     message: JSON.stringify({
@@ -325,7 +342,10 @@ const setNetwork = async (
     provider: currentNetwork.value.provider,
     tabId,
   });
-  domainState.setSelectedNetwork(network.name);
+  domainState.setSelectedNetwork(
+    network.name,
+    await domainState.getCurrentDomain(),
+  );
 
   await updateActiveBalances(network, activeAccounts);
 };
@@ -362,7 +382,10 @@ const openPortfolioAsset = async (
   address: string,
   asset: string,
 ) => {
-  await domainState.setSelectedAddress(address);
+  await domainState.setSelectedAddress(
+    address,
+    await domainState.getCurrentDomain(),
+  );
   await setNetwork(network, { asset });
 };
 
@@ -402,7 +425,10 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
   await checkAddress(newAccount);
   if (!isAddressRestricted.value.isRestricted) {
-    await domainState.setSelectedAddress(newAccount.address);
+    await domainState.setSelectedAddress(
+      newAccount.address,
+      await domainState.getCurrentDomain(),
+    );
     await switchSiteAccount(currentNetwork.value, newAccount);
   }
 };

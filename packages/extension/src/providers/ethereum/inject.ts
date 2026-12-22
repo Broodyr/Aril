@@ -52,10 +52,13 @@ export class Provider extends EventEmitter implements ProviderInterface {
         JSON.stringify({
           method: 'eth_chainId',
         }),
-      ).then(res => {
-        this.chainId = res;
-        this.networkVersion = Number(res).toString();
-      });
+      )
+        .then(res => {
+          this.chainId = res;
+          this.networkVersion = Number(res).toString();
+        })
+        // the request itself may still work; the next one asks again
+        .catch(console.error);
     }
     if (
       this.selectedAddress === null &&
@@ -68,16 +71,9 @@ export class Provider extends EventEmitter implements ProviderInterface {
         },
       );
     }
-    const resp = await this.sendMessageHandler(
-      this.name,
-      JSON.stringify(request),
-    ).catch(e => {
-      return Promise.reject({
-        code: 4001,
-        message: e,
-      });
-    });
-    return resp;
+    // Fork: rejects with the wallet's own error (a ProviderRpcError). Every
+    // error used to read as the user's refusal, 4001.
+    return this.sendMessageHandler(this.name, JSON.stringify(request));
   }
   enable(): Promise<any> {
     return this.request({ method: 'eth_requestAccounts' });
@@ -105,15 +101,15 @@ export class Provider extends EventEmitter implements ProviderInterface {
   // //deprecated
   sendAsync(data: JsonRpcRequest, callback: CallbackFunction): void {
     const { method, params } = data as EthereumRequest;
-    this.request({ method, params })
-      .then(res => {
+    this.request({ method, params }).then(
+      res =>
         callback(null, {
           id: data.id,
           jsonrpc: '2.0',
           result: res,
-        });
-      })
-      .catch(err => callback(err));
+        }),
+      err => callback(err),
+    );
   }
   handleMessage(msg: string): void {
     handleIncomingMessage(this, msg);

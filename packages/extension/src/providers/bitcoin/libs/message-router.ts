@@ -9,6 +9,7 @@ import {
   handleIncomingMessage as handleIncomingMessageType,
 } from '@/types/provider';
 import { NetworkNames } from '@enkryptcom/types';
+import { toSiteNetworkName } from '../types';
 const handleIncomingMessage: handleIncomingMessageType = (
   provider,
   message,
@@ -31,22 +32,10 @@ const handleIncomingMessage: handleIncomingMessageType = (
       (jsonMsg.method as EnkryptProviderEventMethods) ===
       EnkryptProviderEventMethods.chainChanged
     ) {
-      if (
-        jsonMsg.params[0] === NetworkNames.Bitcoin ||
-        jsonMsg.params[0] === NetworkNames.BitcoinTest
-      ) {
-        _provider
-          .switchNetwork(
-            jsonMsg.params[0] === NetworkNames.Bitcoin ? 'livenet' : 'testnet',
-          )
-          .then(() => {
-            _provider.emit(EmitEvent.networkChanged, [
-              jsonMsg.params[0] === NetworkNames.Bitcoin
-                ? 'livenet'
-                : 'testnet',
-            ]);
-          });
-      }
+      // Fork: the wallet has switched already. The page used to ask for the
+      // switch itself, which only a connected site may.
+      const network = toSiteNetworkName(jsonMsg.params[0] as NetworkNames);
+      if (network) _provider.emit(EmitEvent.networkChanged, [network]);
     }
   } catch (e) {
     console.error(e);

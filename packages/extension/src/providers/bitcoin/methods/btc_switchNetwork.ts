@@ -1,60 +1,37 @@
-import { getCustomError } from '@/libs/error';
-import { sendToBackgroundFromBackground } from '@/libs/messenger/extension';
-import { InternalMethods } from '@/types/messenger';
-import { ProviderRPCRequest } from '@/types/provider';
-import { MiddlewareFunction } from '@enkryptcom/types';
-import BTCNetworks from '../networks';
+import type BitcoinProvider from '..';
+import { DappMethod } from '@/libs/dapp-gate';
+import { asList, asText } from '@/libs/dapp-gate/params';
 import DomainState from '@/libs/domain-state';
-import BitcoinProvider from '..';
-import { BitcoinNetworks } from '../types';
 import { trackNetwork } from '@/libs/metrics';
 import { NetworkChangeEvents } from '@/libs/metrics/types';
-const method: MiddlewareFunction = function (
-  this: BitcoinProvider,
-  payload: ProviderRPCRequest,
-  res,
-  next,
-): void {
-  if (payload.method !== 'btc_switchNetwork') return next();
-  else {
-    if (
-      !payload.params ||
-      payload.params.length < 1 ||
-      !Object.keys(BitcoinNetworks).includes(payload.params[0])
-    ) {
-      return res(getCustomError('btc_switchNetwork: invalid params'));
-    }
-    const internalName =
-      BitcoinNetworks[payload.params![0] as keyof typeof BitcoinNetworks];
-    const allNetworks = Object.values(BTCNetworks);
-    const validNetwork = allNetworks.find(net => net.name === internalName);
-    if (validNetwork) {
-      trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
-        provider: validNetwork.provider,
-        network: validNetwork.name,
-      });
-      sendToBackgroundFromBackground({
-        message: JSON.stringify({
-          method: InternalMethods.changeNetwork,
-          params: [validNetwork.name],
-        }),
-        provider: validNetwork.provider,
-        tabId: payload.options?.tabId,
-      }).then(() => {
-        const domainState = new DomainState();
-        domainState
-          .setSelectedNetwork(validNetwork.name)
-          .then(() => res(null, true));
-      });
-    } else {
-      return res(
-        getCustomError(
-          `btc_switchNetwork: porvided network ${
-            payload.params![0]
-          } not supported`,
-        ),
-      );
-    }
-  }
+import BTCNetworks from '../networks';
+import { BitcoinNetworks } from '../types';
+import { BitcoinNetwork } from '../types/bitcoin-network';
+
+/** Fork: approvals are per network, so after this the site has to connect
+ * again unless it already was on the new network. */
+const method: DappMethod<BitcoinProvider, BitcoinNetwork> = {
+  names: ['btc_switchNetwork'],
+  needs: 'site',
+  parse: params => {
+    const name = asText(asList(params, 1)[0], 'network');
+    const internalName = Object.entries(BitcoinNetworks).find(
+      ([siteName]) => siteName === name,
+    )?.[1];
+    const network = Object.values(BTCNetworks).find(
+      net => net.name === internalName,
+    );
+    if (!network) throw new Error(`network ${name} not supported`);
+    return network;
+  },
+  run: async ({ provider, params: network, site }) => {
+    trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
+      provider: network.provider,
+      network: network.name,
+    });
+    provider.setRequestProvider(network);
+    await new DomainState().setSelectedNetwork(network.name, site.domain);
+    return true;
+  },
 };
 export default method;

@@ -1,36 +1,13 @@
-import { getCustomError } from '@/libs/error';
-import { MiddlewareFunction, NetworkNames } from '@enkryptcom/types';
-import BitcoinProvider from '..';
-import AccountState from '../libs/accounts-state';
-import { ProviderRPCRequest } from '@/types/provider';
-const method: MiddlewareFunction = function (
-  this: BitcoinProvider,
-  payload: ProviderRPCRequest,
-  res,
-  next,
-): void {
-  if (payload.method !== 'btc_getNetwork') return next();
-  else {
-    if (!payload.options || !payload.options.domain) {
-      return res(getCustomError('btc_getNetwork: invalid domain'));
-    }
+import type BitcoinProvider from '..';
+import { DappMethod } from '@/libs/dapp-gate';
+import { toSiteNetworkName } from '../types';
 
-    const accountsState = new AccountState();
-
-    accountsState
-      .getApprovedAddresses(payload.options!.domain)
-      .then(accounts => {
-        if (!accounts.length) {
-          return res(null, '');
-        }
-        if (this.network.name === NetworkNames.Bitcoin)
-          return res(null, 'livenet');
-        if (this.network.name === NetworkNames.BitcoinTest)
-          return res(null, 'testnet');
-        if (this.network.name === NetworkNames.Litecoin)
-          return res(null, 'litecoin');
-        res(null, '');
-      });
-  }
+const method: DappMethod<BitcoinProvider> = {
+  names: ['btc_getNetwork'],
+  // an unconnected site gets an empty answer
+  needs: 'nothing',
+  parse: () => undefined,
+  run: async ({ network, isConnected }) =>
+    (await isConnected()) ? (toSiteNetworkName(network.name) ?? '') : '',
 };
 export default method;

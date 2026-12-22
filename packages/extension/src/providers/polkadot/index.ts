@@ -1,6 +1,9 @@
 import getRequestProvider, { RequestClass } from '@enkryptcom/request';
 import { MiddlewareFunction, OnMessageResponse } from '@enkryptcom/types';
-import Middlewares from './methods';
+import { createGate } from '@/libs/dapp-gate';
+import { toProviderError } from '@/libs/error';
+import Methods from './methods';
+import siteAccess from './libs/site-access';
 import EventEmitter from 'eventemitter3';
 import {
   BackgroundProviderInterface,
@@ -33,7 +36,7 @@ class PolkadotProvider
     this.KeyRing = new PublicKeyRing();
   }
   private setMiddleWares(): void {
-    this.middlewares = Middlewares.map(mw => mw.bind(this));
+    this.middlewares = [createGate(this, Methods, siteAccess)];
   }
   setRequestProvider(network: BaseNetwork): void {
     this.requestProvider.disconnect();
@@ -42,16 +45,8 @@ class PolkadotProvider
   request(request: ProviderRPCRequest): Promise<OnMessageResponse> {
     return this.requestProvider
       .request(request)
-      .then(res => {
-        return {
-          result: JSON.stringify(res),
-        };
-      })
-      .catch(e => {
-        return {
-          error: JSON.stringify(e.message),
-        };
-      });
+      .then(res => ({ result: JSON.stringify(res ?? null) }))
+      .catch(e => ({ error: JSON.stringify(toProviderError(e)) }));
   }
   async sendNotification(notif: string): Promise<void> {
     return this.toWindow(notif);

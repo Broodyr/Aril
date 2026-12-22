@@ -1,4 +1,5 @@
 import ethSendTransaction from './eth_sendTransaction';
+import ethChainId from './eth_chainId';
 import ethSign from './eth_sign';
 import personalSign from './personal_sign';
 import ethAccounts from './eth_accounts';
@@ -17,6 +18,7 @@ import ethSendRawTransaction from './eth_sendRawTransaction';
 import ethRequestAccounts from './eth_requestAccounts';
 export default [
   ethSendTransaction,
+  ethChainId,
   ethSign,
   personalSign,
   ethAccounts,

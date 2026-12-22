@@ -1,55 +1,36 @@
-import { getCustomError } from '@/libs/error';
-import { MiddlewareFunction } from '@enkryptcom/types';
-import BitcoinProvider from '..';
-import { WindowPromise } from '@/libs/window-promise';
+import type BitcoinProvider from '..';
+import { DappMethod } from '@/libs/dapp-gate';
+import { asList, asObject, asText } from '@/libs/dapp-gate/params';
 import { SignPSBTOptions } from '../types';
-import AccountState from '../libs/accounts-state';
-import { ProviderRPCRequest } from '@/types/provider';
-const method: MiddlewareFunction = function (
-  this: BitcoinProvider,
-  payload: ProviderRPCRequest,
-  res,
-  next,
-): void {
-  if (payload.method !== 'btc_signPsbt') return next();
-  else {
-    if (!payload.params || payload.params.length < 2) {
-      return res(
-        getCustomError('btc_signPsbt: invalid request not enough params'),
-      );
-    }
-    if (!payload.options || !payload.options.domain) {
-      return res(getCustomError('btc_signPsbt: invalid domain'));
-    }
-    const psbt = payload.params[0] as string;
-    const options = payload.params[1] as SignPSBTOptions;
-    const accountsState = new AccountState();
 
-    accountsState
-      .getApprovedAddresses(payload.options!.domain)
-      .then(accounts => {
-        if (!accounts.length) {
-          return res(null, '');
-        }
-        this.KeyRing.getAccount(accounts[0]).then(acc => {
-          if (!acc)
-            return res(getCustomError('btc_signPsbt: account not found'));
-          const windowPromise = new WindowPromise();
-          windowPromise
-            .getResponse(
-              this.getUIPath(this.UIRoutes.btcSendTransaction.path),
-              JSON.stringify({
-                ...payload,
-                params: [psbt, options, acc, this.network.name],
-              }),
-              true,
-            )
-            .then(({ error, result }) => {
-              if (error) return res(error);
-              res(null, JSON.parse(result as string));
-            });
-        });
-      });
-  }
+// "psbt" and the separator, then whole bytes
+const PSBT_HEX = /^70736274ff([0-9a-f]{2})+$/i;
+
+const method: DappMethod<
+  BitcoinProvider,
+  { psbt: string; options: SignPSBTOptions }
+> = {
+  names: ['btc_signPsbt'],
+  needs: 'account',
+  account: 'current',
+  parse: params => {
+    const [psbt, options] = asList(params, 1);
+    if (!PSBT_HEX.test(asText(psbt, 'psbt'))) throw new Error('psbt');
+    const { autoFinalized = true } = asObject<Partial<SignPSBTOptions>>(
+      options ?? {},
+      'options',
+    );
+    return {
+      psbt: psbt as string,
+      options: { autoFinalized: !!autoFinalized },
+    };
+  },
+  run: ({ provider, params, account, network, popup }) =>
+    popup(provider.UIRoutes.btcSendTransaction, [
+      params.psbt,
+      params.options,
+      account,
+      network.name,
+    ]),
 };
 export default method;

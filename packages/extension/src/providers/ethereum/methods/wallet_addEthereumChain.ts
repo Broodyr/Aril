@@ -1,25 +1,12 @@
-import { getCustomError } from '@/libs/error';
-import {
-  CallbackFunction,
-  MiddlewareFunction,
-  NetworkNames,
-} from '@enkryptcom/types';
-import EthereumProvider from '..';
-import { sendToBackgroundFromBackground } from '@/libs/messenger/extension';
-import { InternalMethods } from '@/types/messenger';
-import { ProviderName, ProviderRPCRequest } from '@/types/provider';
-import { MessageMethod } from '../types';
-import DomainState from '@/libs/domain-state';
 import Web3 from 'web3-eth';
+import type EthereumProvider from '..';
+import { invalidParams, SiteMethod } from '@/libs/dapp-gate';
+import { asList, asObject, asText } from '@/libs/dapp-gate/params';
+import { getCustomError } from '@/libs/error';
+import { findNetworkByChainId, switchSiteNetwork } from '../libs/site-network';
+import { toHexChainId } from '../libs/transaction/chain-id';
+import { ErrorCodes } from '../types';
 import { CustomEvmNetworkOptions } from '../types/custom-evm-network';
-import { numberToHex } from 'web3-utils';
-import { WindowPromise } from '@/libs/window-promise';
-import { getAllNetworks } from '@/libs/utils/networks';
-import CustomNetworksState from '@/libs/custom-networks-state';
-import NetworksState from '@/libs/networks-state';
-import { EvmNetwork } from '../types/evm-network';
-import { trackNetwork } from '@/libs/metrics';
-import { NetworkChangeEvents } from '@/libs/metrics/types';
 
 interface AddEthereumChainPayload {
   chainId: string;
@@ -33,138 +20,93 @@ interface AddEthereumChainPayload {
   blockExplorerUrls?: string[];
 }
 
-const method: MiddlewareFunction = async function (
-  this: EthereumProvider,
-  payload: ProviderRPCRequest,
-  res,
-  next,
-): Promise<void> {
-  if (payload.method !== 'wallet_addEthereumChain') return next();
-  else {
-    if (
-      !payload.params ||
-      payload.params.length < 1 ||
-      !payload.params[0].chainId
-    ) {
-      return res(getCustomError('wallet_addEthereumChain: invalid params'));
-    }
-    const setExisting = await setExistingCustomNetwork(
-      payload.params![0].chainId,
-      payload.options?.tabId,
-      res,
-    );
-    if (!setExisting) {
-      const params: AddEthereumChainPayload = payload.params![0];
-      const chainID = await networkChainId(params);
-      if (chainID == null) {
-        return res(
-          getCustomError('Cannot add custom network, RPC not responding'),
-        );
-      }
-      const customNetworkOptions: CustomEvmNetworkOptions = {
-        name: params.nativeCurrency.symbol,
-        node: params.rpcUrls[0],
-        name_long: params.chainName,
-        chainID,
-        currencyName: params.nativeCurrency.symbol,
-        currencyNameLong: params.nativeCurrency.name,
-      };
-      if (params.blockExplorerUrls?.length) {
-        let blockExplorer = params.blockExplorerUrls[0];
-        if (!blockExplorer.endsWith('/')) {
-          blockExplorer = `${blockExplorer}/`;
-        }
-        customNetworkOptions.blockExplorerTX = `${blockExplorer}tx/[[txHash]]`;
-        customNetworkOptions.blockExplorerAddr = `${blockExplorer}address/[[address]]`;
-      }
-      const windowPromise = new WindowPromise();
-      windowPromise
-        .getResponse(
-          this.getUIPath(this.UIRoutes.walletAddEthereumChain.path),
-          JSON.stringify({
-            ...payload,
-            params: [JSON.stringify(customNetworkOptions)],
-          }),
-        )
-        .then(({ error }) => {
-          if (error) return res(error);
-          setExistingCustomNetwork(chainID, payload.options?.tabId, res);
-        });
-    }
-  }
-};
-export default method;
+const RPC_TIMEOUT = 15_000;
 
-const networkChainId = async (
-  payload: AddEthereumChainPayload,
-): Promise<`0x${string}` | null> => {
-  const rpc = payload.rpcUrls[0];
-  if (!rpc) return null;
-  const web3 = new Web3(rpc);
-  let chainId: number | undefined;
+const networkChainId = async (rpc: string): Promise<`0x${string}` | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    chainId = await web3.getChainId();
+    const chainId = await Promise.race([
+      new Web3(rpc).getChainId(),
+      new Promise<undefined>(resolve => {
+        timer = setTimeout(() => resolve(undefined), RPC_TIMEOUT);
+      }),
+    ]);
+    return chainId ? toHexChainId(chainId) : null;
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
-  if (!chainId) return null;
-  return numberToHex(chainId) as `0x${string}`;
 };
 
-const setExistingCustomNetwork = async (
-  chainId: `0x${string}`,
-  tabId: number | undefined,
-  res: CallbackFunction,
-): Promise<boolean> => {
-  const customNetworksState = new CustomNetworksState();
-  const customNetworks = await customNetworksState.getAllCustomEVMNetworks();
-
-  let existingNetwork: CustomEvmNetworkOptions | undefined =
-    customNetworks.find(net => net.chainID === chainId);
-  if (!existingNetwork) {
-    const allNetworks = await getAllNetworks();
-    existingNetwork = allNetworks.find(
-      net => (net as EvmNetwork).chainID === chainId,
-    ) as EvmNetwork | undefined;
+/** What the popup shows and saves for a network the wallet doesn't have. */
+const toNetworkOptions = async (
+  method: string,
+  params: Partial<AddEthereumChainPayload>,
+): Promise<CustomEvmNetworkOptions> => {
+  let currency: AddEthereumChainPayload['nativeCurrency'];
+  let node: string;
+  let nameLong: string;
+  let explorer: string | undefined;
+  try {
+    currency = asObject(params.nativeCurrency, 'nativeCurrency');
+    asText(currency.symbol, 'nativeCurrency.symbol');
+    node = asText(asList(params.rpcUrls)[0], 'rpcUrls');
+    nameLong = asText(params.chainName, 'chainName');
+    const [url] = asList(params.blockExplorerUrls);
+    explorer = url ? asText(url, 'blockExplorerUrls') : undefined;
+  } catch (e) {
+    throw invalidParams(method, e);
   }
-  if (existingNetwork) {
-    trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
-      provider: ProviderName.ethereum,
-      network: existingNetwork.name as NetworkNames,
-    });
-    return sendToBackgroundFromBackground({
-      message: JSON.stringify({
-        method: InternalMethods.changeNetwork,
-        params: [existingNetwork.name],
-      }),
-      provider: ProviderName.ethereum,
-      tabId,
-    }).then(() => {
-      const domainState = new DomainState();
-      const networksState = new NetworksState();
-      networksState.setNetworkStatus(existingNetwork!.name, true);
-      return domainState.getSelectedNetWork().then(async curNetwork => {
-        if (curNetwork !== existingNetwork!.name) {
-          await sendToBackgroundFromBackground({
-            message: JSON.stringify({
-              method: InternalMethods.sendToTab,
-              params: [
-                {
-                  method: MessageMethod.changeChainId,
-                  params: [existingNetwork!.chainID],
-                },
-              ],
-            }),
-            provider: ProviderName.ethereum,
-            tabId,
-          });
-          await domainState
-            .setSelectedNetwork(existingNetwork!.name)
-            .then(() => res(null, null));
-        }
-        return true;
-      });
-    });
+  const chainID = await networkChainId(node);
+  if (chainID === null)
+    throw getCustomError(
+      'Cannot add custom network, RPC not responding',
+      ErrorCodes.internal,
+    );
+  const options: CustomEvmNetworkOptions = {
+    name: currency.symbol,
+    node,
+    name_long: nameLong,
+    chainID,
+    currencyName: currency.symbol,
+    currencyNameLong: currency.name || currency.symbol,
+  };
+  if (explorer) {
+    const base = explorer.endsWith('/') ? explorer : `${explorer}/`;
+    options.blockExplorerTX = `${base}tx/[[txHash]]`;
+    options.blockExplorerAddr = `${base}address/[[address]]`;
   }
-  return false;
+  return options;
 };
+
+const method: SiteMethod<EthereumProvider, Partial<AddEthereumChainPayload>> = {
+  names: ['wallet_addEthereumChain'],
+  // A network the wallet has is switched to without a popup.
+  needs: async ({ chainId }) =>
+    (await findNetworkByChainId(chainId)) ? 'site' : 'nothing',
+  parse: params => {
+    const chain = asObject<Partial<AddEthereumChainPayload>>(
+      asList(params, 1)[0],
+      'chain',
+    );
+    if (!chain.chainId) throw new Error('chainId');
+    return chain;
+  },
+  run: async ({ provider, method, params, site, popup }) => {
+    let network = await findNetworkByChainId(params.chainId);
+    if (!network) {
+      const options = await toNetworkOptions(method, params);
+      await popup(
+        provider.UIRoutes.walletAddEthereumChain,
+        [JSON.stringify(options)],
+        { unlock: false },
+      );
+      network = await findNetworkByChainId(options.chainID);
+      if (!network) throw new Error(`${method}: the network wasn't added`);
+    }
+    await switchSiteNetwork(provider, network, site.domain);
+    return null;
+  },
+};
+export default method;

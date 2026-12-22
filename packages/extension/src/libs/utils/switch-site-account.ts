@@ -9,11 +9,17 @@ import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
 import { ProviderName } from '@/types/provider';
 
+// The network matters only for Bitcoin, whose approvals are per network.
+interface SiteApprovals {
+  isConnected(domain: string, network?: string): Promise<boolean>;
+  addApprovedAddress(
+    address: string,
+    domain: string,
+    network: string,
+  ): Promise<void>;
+}
 const accountStates: {
-  [key in ProviderName]?: new () => Pick<
-    EVMAccountState,
-    'isConnected' | 'addApprovedAddress'
-  >;
+  [key in ProviderName]?: new () => SiteApprovals;
 } = {
   [ProviderName.ethereum]: EVMAccountState,
   [ProviderName.bitcoin]: BTCAccountState,
@@ -30,8 +36,9 @@ export const switchSiteAccount = async (
   if (!AccountState) return;
   const { domain, tabId } = await new DomainState().getCurrentTabInfo();
   const accountState = new AccountState();
-  if (!domain || !(await accountState.isConnected(domain))) return;
-  await accountState.addApprovedAddress(account.address, domain);
+  if (!domain || !(await accountState.isConnected(domain, network.name)))
+    return;
+  await accountState.addApprovedAddress(account.address, domain, network.name);
   await sendToBackgroundFromAction({
     message: JSON.stringify({
       method: InternalMethods.sendToTab,

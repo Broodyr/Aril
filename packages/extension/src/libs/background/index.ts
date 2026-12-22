@@ -5,7 +5,8 @@ import {
 } from '@/types/messenger';
 import { RPCRequestType, OnMessageResponse } from '@enkryptcom/types';
 import { v4 as randomUUID } from 'uuid';
-import { getCustomError } from '../error';
+import { getCustomError, getError, toProviderError } from '../error';
+import { ErrorCodes } from '@/providers/ethereum/types';
 import KeyRingBase from '../keyring/keyring';
 import { sendToWindow } from '@/libs/messenger/extension';
 import { ProviderName } from '@/types/provider';
@@ -33,6 +34,8 @@ import { isGeoRestricted } from '../utils/screening';
 class BackgroundHandler {
   #keyring: KeyRingBase;
   #tabProviders: TabProviderType;
+  /** which site each tab's provider is for */
+  #tabSites: Record<string, { domain: string; ready: Promise<void> }> = {};
   #providers: ProviderType;
   #persistentEvents: PersistentEvents;
   #domainState: DomainState;
@@ -74,11 +77,24 @@ class BackgroundHandler {
       });
     }
   }
+  /** Answers a page's request, always: with a result or with an error. */
   async externalHandler(
     msg: Message,
     options: ExternalMessageOptions = { savePersistentEvents: true },
   ): Promise<OnMessageResponse> {
-    const { method, params } = JSON.parse(msg.message);
+    try {
+      return await this.#handleExternal(msg, options);
+    } catch (e) {
+      console.error(e);
+      return { error: JSON.stringify(toProviderError(e)) };
+    }
+  }
+  async #handleExternal(
+    msg: Message,
+    options: ExternalMessageOptions,
+  ): Promise<OnMessageResponse> {
+    const { method, params } = (JSON.parse(msg.message) ??
+      {}) as RPCRequestType;
     const _provider = msg.provider;
     const _tabid = msg.sender.tabId;
     if (_provider === ProviderName.enkrypt) {
@@ -106,6 +122,14 @@ class BackgroundHandler {
         error: JSON.stringify(getCustomError('Enkrypt: not implemented')),
       };
     }
+    // Fork: the page names the provider, so it can be anything
+    if (
+      !Object.keys(this.#providers).includes(_provider) ||
+      typeof method !== 'string'
+    )
+      return {
+        error: JSON.stringify(getError(ErrorCodes.unsupportedMethod)),
+      };
     if (this.#geoRestricted !== undefined && this.#geoRestricted) {
       return {
         error: JSON.stringify(
@@ -119,39 +143,13 @@ class BackgroundHandler {
       await Browser.tabs.get(_tabid),
       msg.sender.url || '',
     );
-    if (!this.#tabProviders[_provider][_tabid]) {
-      const toWindow = (message: string) => {
-        sendToWindow(
-          {
-            provider: _provider,
-            message,
-          },
-          _tabid,
-        );
-      };
-      this.#tabProviders[_provider][_tabid] = new this.#providers[_provider](
-        toWindow,
-      );
-      const domainState = await this.#domainState.getStateByDomain(
-        tabInfo.domain,
-      );
-      if (domainState.selectedNetwork) {
-        const providerNetwork = await getProviderNetworkByName(
-          _provider,
-          domainState.selectedNetwork,
-        );
-
-        if (providerNetwork) {
-          this.#tabProviders[_provider][_tabid].setRequestProvider(
-            providerNetwork,
-          );
-        }
-      }
-    }
-    const isPersistent = await this.#tabProviders[_provider][
-      _tabid
-    ].isPersistentEvent({ method, params });
-    return this.#tabProviders[_provider][_tabid]
+    const provider = await this.#getTabProvider(
+      _provider,
+      _tabid,
+      tabInfo.domain,
+    );
+    const isPersistent = await provider.isPersistentEvent({ method, params });
+    return provider
       .request({
         method,
         params,
@@ -164,6 +162,42 @@ class BackgroundHandler {
             .then(() => response);
         return response;
       });
+  }
+  /** Fork: a tab's provider belongs to one site. When the tab shows another,
+   * that site gets its own, on the network saved for it, instead of the one
+   * the last site switched to. */
+  async #getTabProvider(name: ProviderName, tabId: number, domain: string) {
+    const providers = this.#tabProviders[name];
+    const key = `${name} ${tabId}`;
+    if (this.#tabSites[key]?.domain !== domain) {
+      providers[tabId]?.requestProvider?.disconnect();
+      const provider = new this.#providers[name]((message: string) => {
+        if (providers[tabId] !== provider) return;
+        sendToWindow({ provider: name, message }, tabId);
+      });
+      providers[tabId] = provider;
+      this.#tabSites[key] = {
+        domain,
+        ready: this.#useSavedNetwork(name, provider, domain).catch(
+          console.error,
+        ),
+      };
+    }
+    const provider = providers[tabId];
+    // requests that come in meanwhile wait for the network too
+    await this.#tabSites[key].ready;
+    return provider;
+  }
+  async #useSavedNetwork(
+    name: ProviderName,
+    provider: TabProviderType[string][number],
+    domain: string,
+  ): Promise<void> {
+    const { selectedNetwork } =
+      await this.#domainState.getStateByDomain(domain);
+    if (!selectedNetwork) return;
+    const network = await getProviderNetworkByName(name, selectedNetwork);
+    if (network) provider.setRequestProvider(network);
   }
   internalHandler(msg: Message): Promise<InternalOnMessageResponse> {
     const message = JSON.parse(msg.message) as RPCRequestType;

@@ -1,6 +1,11 @@
 import EventEmitter from 'eventemitter3';
 import { handleIncomingMessage } from './libs/message-router';
-import { EthereumRequest, EthereumResponse } from '@/providers/ethereum/types';
+import {
+  ErrorCodes,
+  EthereumRequest,
+  EthereumResponse,
+} from '@/providers/ethereum/types';
+import { getError, ProviderRpcError } from '@/libs/error';
 import {
   ProviderName,
   ProviderOptions,
@@ -12,6 +17,10 @@ import { EnkryptWindow } from '@/types/globals';
 import { BitcoinNetworks } from './types';
 import { InternalMethods } from '@/types/messenger';
 import { PageSettingsType } from '@/libs/settings-state/types';
+
+/** Fork: these used to reject with a bare string. */
+const notImplemented = () =>
+  Promise.reject(new ProviderRpcError(getError(ErrorCodes.unsupportedMethod)));
 
 export class Provider extends EventEmitter implements ProviderInterface {
   connected: boolean;
@@ -90,31 +99,31 @@ export class Provider extends EventEmitter implements ProviderInterface {
   };
 
   getInscriptions = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   sendBitcoin = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   sendInscription = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   inscribeTransfer = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   pushTx = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   signPsbts = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   pushPsbt = async () => {
-    return Promise.reject('not implemented');
+    return notImplemented();
   };
 
   isConnected(): boolean {
