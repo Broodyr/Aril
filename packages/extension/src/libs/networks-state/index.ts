@@ -1,12 +1,14 @@
-import BrowserStorage from '../common/browser-storage';
+import { NetworkNameStorage } from '@/libs/network-names';
 import { InternalStorageNamespace } from '@/types/provider';
 import { IState, StorageKeys } from './types';
 
 class NetworksState {
-  private storage: BrowserStorage;
+  private storage: NetworkNameStorage;
 
   constructor() {
-    this.storage = new BrowserStorage(InternalStorageNamespace.networksState);
+    this.storage = new NetworkNameStorage(
+      InternalStorageNamespace.networksState,
+    );
   }
 
   // Fork: a new wallet starts with nothing pinned; you pin what you use.

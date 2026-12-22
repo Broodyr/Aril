@@ -11,6 +11,20 @@ const contexts = (count = 2) => {
     () => new Storage("ns", { storage, locks }),
   );
 };
+it("lists its own keys", async () => {
+  const storage = new MemoryStorage();
+  const [ns, other] = ["ns", "ns/2"].map(
+    (name) => new Storage(name, { storage, locks: createLocalLocks() }),
+  );
+  await ns.set("one", 1);
+  await ns.set("a/b-c", 2);
+  await other.set("three", 3);
+  expect((await other.keys()).sort()).toEqual(["three"]);
+  await ns.remove("one");
+  expect(await ns.keys()).toContain("a/b-c");
+  expect(await ns.keys()).not.toContain("one");
+});
+
 const tick = () => new Promise((resolve) => setTimeout(resolve, 1));
 
 describe("Writes from two contexts at once", () => {

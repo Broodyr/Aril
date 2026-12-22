@@ -4,6 +4,12 @@ export enum StorageKeys {
   customNetworksInfo = 'custom-networks-info',
 }
 
+export interface StoredNetwork extends CustomEvmNetworkOptions {
+  /** what everything about it is stored under (addedNetworkName), except
+   * before libs/network-names has converted it */
+  name: string;
+}
+
 export interface IState {
-  customEvmNetworks: CustomEvmNetworkOptions[];
+  customEvmNetworks: StoredNetwork[];
 }

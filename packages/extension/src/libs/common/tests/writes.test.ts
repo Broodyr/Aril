@@ -114,23 +114,26 @@ describe('Two changes at once are both kept', () => {
 
   it('for added networks', async () => {
     const network = (chainID: string) =>
-      ({ name: chainID, chainID }) as unknown as Parameters<
+      ({ name_long: chainID, chainID }) as unknown as Parameters<
         CustomNetworksState['addCustomNetwork']
       >[0];
     const names = await Promise.all([
       new CustomNetworksState().addCustomNetwork(network('0x1')),
       new CustomNetworksState().addCustomNetwork(network('0x2')),
     ]);
-    expect(names).toEqual(['custom-0x1', 'custom-0x2']);
+    expect(names).toEqual(['chain-0x1', 'chain-0x2']);
     const state = new CustomNetworksState();
     expect(await state.getAllCustomEVMNetworks()).toHaveLength(2);
     expect(
       await state.addCustomNetwork({
         ...network('0x2'),
-        name: 'again',
+        name_long: 'again',
       }),
-    ).toBe('custom-0x2');
-    await state.deleteEVMNetwork('0x1');
+    ).toBe('chain-0x2');
+    // however the chain ID is written
+    expect(await state.addCustomNetwork(network('0x0002'))).toBe('chain-0x2');
+    expect(await state.getAllCustomEVMNetworks()).toHaveLength(2);
+    await state.deleteEVMNetwork('0x01');
     expect(await state.getAllCustomEVMNetworks()).toHaveLength(1);
   });
 

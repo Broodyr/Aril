@@ -7,6 +7,7 @@ const { state } = vi.hoisted(() => ({
   state: {
     chainIds: {} as Record<string, Promise<number>>,
     saved: [] as any[],
+    pinned: [] as string[],
   },
 }));
 vi.mock('webextension-polyfill', () => ({ default: {} }));
@@ -21,13 +22,13 @@ vi.mock('@/libs/custom-networks-state', () => ({
     getAllCustomEVMNetworks = async () => state.saved;
     addCustomNetwork = async (options: any) => {
       state.saved.push(options);
-      return options.name;
+      return `chain-${options.chainID}`;
     };
   },
 }));
 vi.mock('@/libs/networks-state', () => ({
   default: class {
-    setNetworkStatus = async () => {};
+    setNetworkStatus = async (name: string) => state.pinned.push(name);
     getPinnedNetworkNames = async () => [];
     getEnabledTestNetworks = async () => [];
   },
@@ -78,7 +79,11 @@ describe('adding a network by hand', () => {
     await vi.waitFor(() => expect(isOn()).toBe(true));
     add();
     await vi.waitFor(() => expect(state.saved).toHaveLength(1));
-    expect(state.saved[0]).toMatchObject({ chainID: '0x9999', name: 'Mine' });
+    await vi.waitFor(() => expect(state.pinned).toEqual(['chain-0x9999']));
+    expect(state.saved[0]).toMatchObject({
+      chainID: '0x9999',
+      name_long: 'Mine',
+    });
 
     const again = await open();
     again.type('RPC Url', 'https://new.example');

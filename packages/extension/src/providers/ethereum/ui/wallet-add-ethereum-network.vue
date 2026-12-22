@@ -93,7 +93,6 @@ const Options = ref<ProviderRequestOptions>({
   tabId: 0,
 });
 const networkOptions = ref<CustomEvmNetworkOptions>({
-  name: '~',
   name_long: '~',
   node: '',
   chainID: '0x0',

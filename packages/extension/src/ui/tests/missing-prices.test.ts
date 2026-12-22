@@ -96,7 +96,6 @@ const account = (address: string, signerType: SignerType) => ({
   basePath: "m/84'/0'",
 });
 const added = new CustomEvmNetwork({
-  name: 'custom-0x9999',
   name_long: 'Added',
   chainID: '0x9999',
   currencyName: 'ADD',

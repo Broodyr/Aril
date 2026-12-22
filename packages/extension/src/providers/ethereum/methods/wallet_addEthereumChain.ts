@@ -72,7 +72,6 @@ const toNetworkOptions = async (
       `the server at rpcUrls has chain ID ${BigInt(chainID)}, not ${params.chainId}`,
     );
   const options: CustomEvmNetworkOptions = {
-    name: currency.symbol,
     node,
     name_long: nameLong,
     chainID,

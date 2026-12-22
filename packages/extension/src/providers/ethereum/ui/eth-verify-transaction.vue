@@ -237,7 +237,6 @@ import {
 } from '../libs/transaction/prepared';
 import { lookUpToken } from '../libs/transaction/token-info';
 import { ProviderRequestOptions } from '@/types/provider';
-import BigNumber from 'bignumber.js';
 import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';

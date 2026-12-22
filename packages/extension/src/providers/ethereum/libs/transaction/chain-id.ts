@@ -22,3 +22,17 @@ export const isActiveChainId = (
 /** A network's chain ID as sites expect it: lowercase hex, no padding. */
 export const toHexChainId = (chainId: string | number): `0x${string}` =>
   `0x${toBN(chainId).toString(16)}`;
+
+/**
+ * The name of a network the user added, under which everything about it is
+ * stored. It follows from the chain ID alone: a name made of the symbol, which
+ * a site chooses, was shared by networks with the same one. Those old names
+ * all began with "custom-", so none can pass for one of these.
+ */
+export const addedNetworkName = (chainId: string | number): string => {
+  try {
+    return `chain-${toHexChainId(chainId)}`;
+  } catch {
+    return `chain-${chainId}`; // not a number: listed, never used
+  }
+};

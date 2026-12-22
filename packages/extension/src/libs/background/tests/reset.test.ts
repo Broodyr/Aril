@@ -87,15 +87,19 @@ describe('A reset', () => {
       .flatMap(file => [
         ...fs
           .readFileSync(path.join(src, file), 'utf8')
-          .matchAll(/new BrowserStorage\(\s*([^,)]+?)\s*[,)]/g),
+          .matchAll(
+            /new (?:BrowserStorage|NetworkNameStorage)\(\s*([^,)]+?)\s*[,)]/g,
+          ),
       ])
       .map(match => match[1])
       .filter(name => !/^(Internal|Polkadot)StorageNamespace\./.test(name));
-    // the note that a reset is due, the loop that clears the others, and one
-    // over some of them (old-approvals.ts)
+    // the note that a reset is due, the loop that clears the others, one over
+    // some of them (old-approvals.ts), and libs/network-names/convert.ts, whose
+    // types only take one of these
     expect([...new Set(names)].sort()).toEqual([
       "'WalletReset'",
       'name',
+      'namespace',
       'store',
     ]);
   });

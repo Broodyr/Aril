@@ -7,19 +7,24 @@ import {
   Page,
   Popup,
   reset,
+  restartBackground,
   settle,
   state,
   unauthorized,
   wallet,
 } from './harness';
 import CustomNetworksState from '@/libs/custom-networks-state';
+import ActivityState from '@/libs/activity-state';
 import DomainState from '@/libs/domain-state';
+import NetworksState from '@/libs/networks-state';
+import { TokensState } from '@/libs/tokens-state';
 import {
   addCustomNetwork,
   getAllNetworks,
   getNetworkByName,
   getProviderNetworkByName,
 } from '@/libs/utils/networks';
+import type { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { ProviderName } from '@/types/provider';
 
 const rpc = vi.hoisted(() => ({
@@ -128,9 +133,8 @@ describe('adding a network', () => {
     state.answer = approveAdding as any;
     expect(await add(NEW_CHAIN)).toBeNull();
     expect(await chainId()).toBe('0x9999');
-    expect(await saved('https://dapp.example')).toBe('custom-NEW');
+    expect(await saved('https://dapp.example')).toBe('chain-0x9999');
     expect(JSON.parse(addPopups()[0].params[0])).toMatchObject({
-      name: 'NEW',
       name_long: 'New chain',
       chainID: '0x9999',
       node: 'https://rpc.example',
@@ -156,21 +160,107 @@ describe('adding a network', () => {
 
   it('never saves or uses one with a built-in network’s chain ID', async () => {
     const fake = (chainID: string) =>
-      ({ name: 'TEST', name_long: 'Test', chainID, node: 'https://x' }) as any;
+      ({ name_long: 'Test', chainID, node: 'https://x' }) as any;
     const networks = new CustomNetworksState();
     for (const id of ['0x1', '0x01', '0xAB5'])
       await expect(addCustomNetwork(fake(id))).rejects.toThrow('already has');
     expect(await networks.getAllCustomEVMNetworks()).toEqual([]);
     // one that was saved before this was checked
     await networks.addCustomNetwork(fake('0x1'));
-    await networks.addCustomNetwork({ ...fake('0x9999'), name: 'OK' });
+    await networks.addCustomNetwork(fake('0x9999'));
     const names = (await getAllNetworks()).map(({ name }) => name as string);
-    expect(names).toContain('custom-OK');
-    expect(names).not.toContain('custom-TEST');
-    expect(await getNetworkByName('custom-TEST')).toBeUndefined();
+    expect(names).toContain('chain-0x9999');
+    expect(names).not.toContain('chain-0x1');
+    expect(await getNetworkByName('chain-0x1')).toBeUndefined();
     expect(
-      await getProviderNetworkByName(ProviderName.ethereum, 'custom-TEST'),
+      await getProviderNetworkByName(ProviderName.ethereum, 'chain-0x1'),
     ).toBeUndefined();
+  });
+
+  // M23
+  it('keeps two with the same symbol apart', async () => {
+    state.answer = approveAdding as any;
+    const second = await openPage('https://second.example/');
+    await connect();
+    await connect(second);
+    expect(await add(NEW_CHAIN)).toBeNull();
+    rpc.getChainId.mockResolvedValue(0x8888);
+    const twin = {
+      ...NEW_CHAIN,
+      chainId: '0x8888',
+      chainName: 'Its twin',
+      rpcUrls: ['https://twin.example'],
+    };
+    expect(await add(twin, second)).toBeNull();
+
+    // each site is on its own, also after a restart
+    await restartBackground();
+    const pages = [
+      { p: await openPage('https://dapp.example/'), id: '0x9999' },
+      { p: await openPage('https://second.example/'), id: '0x8888' },
+    ];
+    const { from, to } = {
+      from: wallet.evmDapp.address,
+      to: wallet.evm.address,
+    };
+    for (const { p, id } of pages) {
+      expect(await chainId(p)).toBe(id);
+      // what a popup shows, asks the node and signs with is one network
+      await ask('eth_sendTransaction', [{ from, to, value: '0x1' }], p);
+      const [tx, , name] = state.popups.at(-1).params;
+      expect(tx.chainId).toBe(id);
+      const network = (await getNetworkByName(name)) as EvmNetwork;
+      expect(network.chainID).toBe(id);
+      expect(network.node).toBe(
+        id === '0x8888' ? 'https://twin.example' : 'https://rpc.example',
+      );
+      await ask('personal_sign', ['0x00', from], p);
+      expect(state.popups.at(-1).params.at(-1)).toBe(name);
+    }
+
+    // so is what is stored about them
+    const [one, two] = ['chain-0x9999', 'chain-0x8888'] as any[];
+    const token: any = {
+      type: 'ERC20',
+      name: 'T',
+      address: `0x${'1'.repeat(40)}`,
+    };
+    await new TokensState().addErc20Token(one, token);
+    expect(await new TokensState().getTokensByNetwork(two)).toEqual([]);
+    const activity = { transactionHash: '0x1', timestamp: 1 } as any;
+    await new ActivityState().addActivities([activity], {
+      address: from,
+      network: one,
+    });
+    const activities = (network: any) =>
+      new ActivityState().getAllActivities({ address: from, network });
+    expect(await activities(one)).toHaveLength(1);
+    expect(await activities(two)).toEqual([]);
+    expect(await new NetworksState().getPinnedNetworkNames()).toEqual([
+      one,
+      two,
+    ]);
+
+    // deleting one, however its chain ID is written, leaves the other
+    await new CustomNetworksState().deleteEVMNetwork('0x09999');
+    expect(await getNetworkByName(one)).toBeUndefined();
+    expect(await getNetworkByName(two)).toBeTruthy();
+    expect(await switchTo('0x8888', pages[0].p)).toBeNull();
+  });
+
+  it('gives sites a chain ID without padding, however it was saved', async () => {
+    const page = await openPage('https://padded.example/');
+    await connect(page);
+    await new CustomNetworksState().addCustomNetwork({
+      name_long: 'Padded',
+      chainID: '0x0ABCDEF',
+      node: 'https://rpc.example',
+      currencyName: 'PAD',
+      currencyNameLong: 'Padded',
+    });
+    expect(await switchTo('0xabcdef', page)).toBeNull();
+    expect(await chainId(page)).toBe('0xabcdef');
+    expect(await saved('https://padded.example')).toBe('chain-0xabcdef');
   });
 
   it('answers when repeated', async () => {

@@ -1,73 +1,62 @@
 import { CustomEvmNetworkOptions } from '@/providers/ethereum/types/custom-evm-network';
+import {
+  addedNetworkName,
+  isActiveChainId,
+  toHexChainId,
+} from '@/providers/ethereum/libs/transaction/chain-id';
 import { InternalStorageNamespace } from '@/types/provider';
-import BrowserStorage from '../common/browser-storage';
-import { IState, StorageKeys } from './types';
+import { NetworkNameStorage, networkNamesReady } from '../network-names';
+import { IState, StorageKeys, StoredNetwork } from './types';
 
+/** The networks the user added, by chain ID. */
 export default class CustomNetworksState {
-  private storage: BrowserStorage;
+  private storage = new NetworkNameStorage(
+    InternalStorageNamespace.customNetworksState,
+  );
 
-  constructor() {
-    this.storage = new BrowserStorage(
-      InternalStorageNamespace.customNetworksState,
-    );
-  }
-
+  /** Keeps the one there is, if any, and returns the network's name. */
   async addCustomNetwork(options: CustomEvmNetworkOptions): Promise<string> {
-    options.name = `custom-${options.name}`;
-    const state = await this.storage.update<IState>(
+    const chainID = toHexChainId(options.chainID);
+    const name = addedNetworkName(chainID);
+    // the conversion goes by this list, so it mustn't change before that
+    await networkNamesReady();
+    await this.storage.update<IState>(
       StorageKeys.customNetworksInfo,
       stored => {
         const networks = stored?.customEvmNetworks ?? [];
-        if (networks.some(net => net.chainID === options.chainID))
+        if (networks.some(net => isActiveChainId(chainID, net.chainID)))
           return undefined;
-        return { ...stored, customEvmNetworks: [...networks, options] };
+        return {
+          ...stored,
+          customEvmNetworks: [...networks, { ...options, chainID, name }],
+        };
       },
     );
-    return state!.customEvmNetworks.find(
-      net => net.chainID === options.chainID,
-    )!.name;
+    return name;
   }
 
-  async getCustomEVMNetwork(
-    chainId: `0x${string}`,
-  ): Promise<CustomEvmNetworkOptions | null> {
-    const state: IState = await this.storage.get(
+  /** One for each chain ID, the first that was added. */
+  async getAllCustomEVMNetworks(): Promise<StoredNetwork[]> {
+    const state: IState | null = await this.storage.get(
       StorageKeys.customNetworksInfo,
     );
-
-    if (state && state.customEvmNetworks) {
-      const networkOptions = state.customEvmNetworks.find(
-        option => option.chainID === chainId,
-      );
-
-      if (networkOptions) {
-        return networkOptions;
-      }
+    const byName = new Map<string, StoredNetwork>();
+    for (const network of state?.customEvmNetworks ?? []) {
+      const name = addedNetworkName(network.chainID);
+      if (!byName.has(name)) byName.set(name, { ...network, name });
     }
-
-    return null;
-  }
-
-  async getAllCustomEVMNetworks(): Promise<CustomEvmNetworkOptions[]> {
-    const state: IState = await this.storage.get(
-      StorageKeys.customNetworksInfo,
-    );
-
-    if (state && state.customEvmNetworks) {
-      return state.customEvmNetworks;
-    }
-
-    return [];
+    return [...byName.values()];
   }
 
   async deleteEVMNetwork(chainID: string): Promise<void> {
+    await networkNamesReady();
     await this.storage.update<IState>(
       StorageKeys.customNetworksInfo,
       stored =>
         stored?.customEvmNetworks && {
           ...stored,
           customEvmNetworks: stored.customEvmNetworks.filter(
-            net => net.chainID !== chainID,
+            net => addedNetworkName(net.chainID) !== addedNetworkName(chainID),
           ),
         },
     );

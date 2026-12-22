@@ -62,6 +62,14 @@ export class Storage {
     return this.read(this.entry(key));
   }
 
+  /** Everything that has something stored. */
+  async keys(): Promise<string[]> {
+    await this.ready();
+    return (await this.entries()).map((entry) =>
+      entry.slice(this.entry("").length),
+    );
+  }
+
   async set(key: string, val: any): Promise<void> {
     await this.write(key, () => this.storage.set({ [this.entry(key)]: val }));
   }

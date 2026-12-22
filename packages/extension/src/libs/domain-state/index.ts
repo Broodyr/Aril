@@ -3,14 +3,16 @@ import {
   ProviderRequestOptions,
 } from '@/types/provider';
 import Browser from 'webextension-polyfill';
-import BrowserStorage from '../common/browser-storage';
+import { NetworkNameStorage } from '@/libs/network-names';
 import tabInfo from '../utils/tab-info';
 import { IState, StorageKeys } from './types';
 /** What was picked for each site, by its origin; '' when there is none. */
 class DomainState {
-  #storage: BrowserStorage;
+  #storage: NetworkNameStorage;
   constructor() {
-    this.#storage = new BrowserStorage(InternalStorageNamespace.domainState);
+    this.#storage = new NetworkNameStorage(
+      InternalStorageNamespace.domainState,
+    );
   }
   // Fork: callers say which site, so a request only changes the choice of the
   // site it came from.

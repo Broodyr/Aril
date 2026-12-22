@@ -134,7 +134,6 @@ import {
   getNetworkByName,
 } from '@/libs/utils/networks';
 import { ProviderRequestOptions } from '@/types/provider';
-import BigNumber from 'bignumber.js';
 import MarketData from '@/libs/market-data';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { Activity, ActivityStatus, ActivityType } from '@/types/activity';

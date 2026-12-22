@@ -6,6 +6,7 @@ import BitcoinNetworks from '@/providers/bitcoin/networks';
 import SolanaNetworks from '@/providers/solana/networks';
 import { BaseNetwork } from '@/types/base-network';
 import CustomNetworksState from '../custom-networks-state';
+import { knowBuiltInNetworks } from '../network-names';
 import {
   CustomEvmNetwork,
   CustomEvmNetworkOptions,
@@ -27,8 +28,9 @@ const findBuiltInNetwork = (chainId: string): BaseNetwork | undefined =>
   Object.values(EthereumNetworks).find(({ chainID }) =>
     isActiveChainId(chainId, chainID),
   );
+knowBuiltInNetworks(chainId => !!findBuiltInNetwork(chainId));
 /**
- * Fork: saves a network the user added. One with a built-in network's chain ID
+ * Fork: saves a network the user added, and returns its name. One with a built-in network's chain ID
  * would be that network under another name, so it is refused.
  */
 const addCustomNetwork = async (
@@ -41,10 +43,14 @@ const addCustomNetwork = async (
     );
   return new CustomNetworksState().addCustomNetwork(options);
 };
-/** The added networks. Leaves out any that were saved before the check above. */
+/** The added networks. Leaves out any that were saved before the check above,
+ * and any whose chain ID isn't a number. */
 const getCustomNetworks = async (): Promise<CustomEvmNetwork[]> =>
   (await new CustomNetworksState().getAllCustomEVMNetworks())
-    .filter(({ chainID }) => !findBuiltInNetwork(chainID))
+    .filter(
+      ({ chainID }) =>
+        isActiveChainId(chainID, chainID) && !findBuiltInNetwork(chainID),
+    )
     .map(options => new CustomEvmNetwork(options));
 const getAllNetworks = async (
   includeCustom: boolean = true,

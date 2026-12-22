@@ -1,10 +1,10 @@
 import { NetworkNames } from '@enkryptcom/types';
 import { EvmNetwork, EvmNetworkOptions } from './evm-network';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
+import { addedNetworkName } from '../libs/transaction/chain-id';
 import icon from '../networks/icons/eth.webp';
 
 export interface CustomEvmNetworkOptions {
-  name: string;
   name_long: string;
   chainID: `0x${string}`;
   currencyName: string;
@@ -18,8 +18,6 @@ export class CustomEvmNetwork extends EvmNetwork {
   public isCustomNetwork = true;
 
   constructor(options: CustomEvmNetworkOptions) {
-    const networkName = options.name as NetworkNames;
-
     const evmNetworkOptions: EvmNetworkOptions = {
       ...options,
       icon,
@@ -29,7 +27,7 @@ export class CustomEvmNetwork extends EvmNetwork {
       blockExplorerTX: options.blockExplorerTX ?? 'https://www.enkrypt.com/',
       homePage: 'https://www.enkrypt.com/',
       isTestNetwork: false,
-      name: networkName,
+      name: addedNetworkName(options.chainID) as NetworkNames,
     };
     super(evmNetworkOptions);
   }

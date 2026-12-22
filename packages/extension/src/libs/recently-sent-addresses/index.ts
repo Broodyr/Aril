@@ -1,14 +1,14 @@
 import { InternalStorageNamespace } from '@/types/provider';
-import BrowserStorage from '../common/browser-storage';
+import { NetworkNameStorage } from '@/libs/network-names';
 import { IState } from './types';
 import { NetworkNames } from '@enkryptcom/types';
 import { BaseNetwork } from '@/types/base-network';
 
 class RecentlySentAddressesState {
-  #storage: BrowserStorage;
+  #storage: NetworkNameStorage;
 
   constructor() {
-    this.#storage = new BrowserStorage(
+    this.#storage = new NetworkNameStorage(
       InternalStorageNamespace.recentlySentAddresses,
     );
   }

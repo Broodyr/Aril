@@ -93,8 +93,7 @@ import {
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import openOnboard from '@/libs/utils/open-onboard';
 import { switchSiteAccount } from '@/libs/utils/switch-site-account';
-import { MessageMethod } from '@/providers/ethereum/types';
-import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
+import { switchSiteNetwork } from '@/libs/utils/switch-site-network';
 import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount } from '@enkryptcom/types';
@@ -108,7 +107,6 @@ import { AccountsHeaderData } from './types/account';
 import AddNetwork from './views/add-network/index.vue';
 import Settings from './views/settings/index.vue';
 import Restricted from './views/restricted/index.vue';
-import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
 import { trackNetwork } from '@/libs/metrics';
 import { useNetworksStore } from './store/networks-store';
@@ -301,49 +299,7 @@ const setNetwork = async (
       params: { id: network.name },
       query: open.asset ? { asset: open.asset } : undefined,
     });
-  const { tabId, origin } = await domainState.getCurrentTabInfo();
-  const siteInTab = { provider: network.provider, tabId, origin };
-  const curSavedNetwork = await domainState.getSelectedNetWork(origin);
-
-  if (curSavedNetwork !== network.name && (network as EvmNetwork).chainID) {
-    await sendUsingInternalMessengers(
-      { method: InternalMethods.changeNetwork, params: [network.name] },
-      siteInTab,
-    );
-    await sendUsingInternalMessengers(
-      {
-        method: InternalMethods.sendToTab,
-        params: [
-          {
-            method: MessageMethod.changeChainId,
-            params: [(network as EvmNetwork).chainID],
-          },
-        ],
-      },
-      siteInTab,
-    );
-  }
-  // Fork: the tab's site follows the network picked here. It used to be told
-  // to ask for the switch itself, which only a connected site may.
-  if (network.provider === ProviderName.bitcoin)
-    await sendUsingInternalMessengers(
-      { method: InternalMethods.changeNetwork, params: [network.name] },
-      siteInTab,
-    );
-
-  await sendUsingInternalMessengers(
-    {
-      method: InternalMethods.sendToTab,
-      params: [
-        {
-          method: EnkryptProviderEventMethods.chainChanged,
-          params: [network.name],
-        },
-      ],
-    },
-    siteInTab,
-  );
-  domainState.setSelectedNetwork(network.name, origin);
+  await switchSiteNetwork(network);
 
   await updateActiveBalances(network, activeAccounts);
 };

@@ -1,4 +1,4 @@
-import BrowserStorage from '../common/browser-storage';
+import { NetworkNameStorage } from '@/libs/network-names';
 import { InternalStorageNamespace } from '@/types/provider';
 import {
   IState,
@@ -14,10 +14,10 @@ const isErc20 = (token: CustomToken, address: string): boolean =>
   (token as CustomErc20Token).address.toLowerCase() === address.toLowerCase();
 
 export class TokensState {
-  private storage: BrowserStorage;
+  private storage: NetworkNameStorage;
 
   constructor() {
-    this.storage = new BrowserStorage(InternalStorageNamespace.tokensState);
+    this.storage = new NetworkNameStorage(InternalStorageNamespace.tokensState);
   }
 
   /**

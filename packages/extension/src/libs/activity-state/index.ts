@@ -1,5 +1,5 @@
 import { InternalStorageNamespace } from '@/types/provider';
-import BrowserStorage from '@/libs/common/browser-storage';
+import { NetworkNameStorage } from '@/libs/network-names';
 import { ActivityOptions } from './types';
 import { Activity, ActivityStatus } from '@/types/activity';
 const STORAGE_KEY = 'activity';
@@ -17,9 +17,11 @@ export const isKept = (a: Activity, now: number): boolean =>
   (!!a.signedTx && !!a.nonce);
 
 class ActivityState {
-  #storage: BrowserStorage;
+  #storage: NetworkNameStorage;
   constructor() {
-    this.#storage = new BrowserStorage(InternalStorageNamespace.activityState);
+    this.#storage = new NetworkNameStorage(
+      InternalStorageNamespace.activityState,
+    );
   }
   getActivityId(options: ActivityOptions) {
     return `${options.address.toLowerCase()}-${options.network}`;

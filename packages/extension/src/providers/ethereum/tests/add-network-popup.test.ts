@@ -31,7 +31,6 @@ import AddNetworkPopup from '../ui/wallet-add-ethereum-network.vue';
 const open = async (chainID: string) => {
   state.answers.length = 0;
   state.options = {
-    name: 'TEST',
     name_long: 'Test\u202Ework',
     node: 'https://rpc.example/v1',
     chainID,

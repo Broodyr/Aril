@@ -8,7 +8,7 @@
         />
         <img
           :src="network.icon"
-          :alt="`Active network: ${network.name}`"
+          :alt="`Active network: ${network.name_long}`"
           class="account__info-images__active-network"
         />
       </div>

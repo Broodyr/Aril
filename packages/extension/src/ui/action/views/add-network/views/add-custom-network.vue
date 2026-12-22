@@ -283,7 +283,6 @@ const sendAction = async () => {
   }
 
   const customNetworkOptions: CustomEvmNetworkOptions = {
-    name: nameValue.value.trim().split(' ').join(''),
     name_long: nameValue.value,
     currencyName: symbolValue.value,
     currencyNameLong: nameValue.value,
@@ -293,12 +292,12 @@ const sendAction = async () => {
     blockExplorerTX,
   };
 
-  await addCustomNetwork(customNetworkOptions);
-  await networksStore.setIsPinnedNetwork(customNetworkOptions.name, true);
+  const name = await addCustomNetwork(customNetworkOptions);
+  await networksStore.setIsPinnedNetwork(name, true);
 
   trackNetwork(NetworkChangeEvents.NetworkCustomNetworkAdded, {
     customRpcUrl: customNetworkOptions.node,
-    customNetworkName: customNetworkOptions.name,
+    customNetworkName: name,
     customNetworkNameLong: customNetworkOptions.name_long,
     customChainId: customNetworkOptions.chainID,
     customNetworkCurrency: customNetworkOptions.currencyName,
