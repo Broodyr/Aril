@@ -109,9 +109,7 @@ import {
 import ModalNewVersion from './views/modal-new-version/index.vue';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import openOnboard from '@/libs/utils/open-onboard';
-import BTCAccountState from '@/providers/bitcoin/libs/accounts-state';
-import EVMAccountState from '@/providers/ethereum/libs/accounts-state';
-import SolAccountState from '@/providers/solana/libs/accounts-state';
+import { switchSiteAccount } from '@/libs/utils/switch-site-account';
 import { MessageMethod } from '@/providers/ethereum/types';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 import { MessageMethod as KadenaMessageMethod } from '@/providers/kadena/types';
@@ -522,36 +520,8 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
   await checkAddress(newAccount);
   if (!isAddressRestricted.value.isRestricted) {
-    const accountStates = {
-      [ProviderName.ethereum]: EVMAccountState,
-      [ProviderName.bitcoin]: BTCAccountState,
-      [ProviderName.solana]: SolAccountState,
-    };
-    if (Object.keys(accountStates).includes(currentNetwork.value.provider)) {
-      const AccountState = new accountStates[
-        currentNetwork.value.provider as keyof typeof accountStates
-      ]();
-      const domain = await domainState.getCurrentDomain();
-      // Fork: switch the account a connected site sees, but never connect a
-      // site this way. Upstream approved whatever tab was open, so a site you
-      // never connected could read the account (and a BTC public key).
-      if (domain && (await AccountState.isConnected(domain)))
-        await AccountState.addApprovedAddress(newAccount.address, domain);
-    }
     await domainState.setSelectedAddress(newAccount.address);
-    await sendToBackgroundFromAction({
-      message: JSON.stringify({
-        method: InternalMethods.sendToTab,
-        params: [
-          {
-            method: MessageMethod.changeAddress,
-            params: [currentNetwork.value.displayAddress(newAccount.address)],
-          },
-        ],
-      }),
-      provider: currentNetwork.value.provider,
-      tabId: await domainState.getCurrentTabId(),
-    });
+    await switchSiteAccount(currentNetwork.value, newAccount);
   }
 };
 const showNetworkMenu = computed(() => {
