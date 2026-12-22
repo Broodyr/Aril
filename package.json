@@ -9,7 +9,6 @@
       "packages/types",
       "packages/utils",
       "packages/keyring",
-      "packages/extension-bridge",
       "packages/extension",
       "packages/storage",
       "packages/request",
