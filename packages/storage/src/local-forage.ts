@@ -37,6 +37,10 @@ export class LocalForage implements BrowserStorageArea {
     return this.storage.clear();
   }
 
+  keys(): Promise<string[]> {
+    return this.storage.keys();
+  }
+
   get(key: string): Promise<Record<string, any>> {
     return this.storage.getItem(key).then((item) => {
       if (!item) return {};

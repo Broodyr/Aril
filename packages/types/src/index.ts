@@ -128,6 +128,7 @@ interface BrowserStorageArea {
   set(items: Record<string, any>): Promise<void>;
   remove(keys: string | string[]): Promise<void>;
   clear(): Promise<void>;
+  keys(): Promise<string[]>;
 }
 
 interface RPCRequestType {
