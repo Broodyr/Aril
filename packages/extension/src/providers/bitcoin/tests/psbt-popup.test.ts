@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createApp, ref } from 'vue';
+import { createPinia } from 'pinia';
 import { payments, Psbt } from 'bitcoinjs-lib';
 import { sign } from '@noble/secp256k1';
-import { SignerType } from '@enkryptcom/types';
+import { SignerType, WalletType } from '@enkryptcom/types';
+import * as filters from '@action/utils/filters';
 import { toAnswer } from '@/libs/window-promise/handler';
 import networks from '../networks';
 import PsbtPopup from '../ui/btc-verify-transaction.vue';
+import { magicHash } from '../libs/sign-message-utils';
+import MessagePopup from '../ui/btc-sign-message.vue';
 
 const { state } = vi.hoisted(() => ({
   state: {
@@ -13,6 +17,8 @@ const { state } = vi.hoisted(() => ({
     resolve: (() => {}) as (answer: any) => void,
     sign: vi.fn(),
     recorded: [] as any[],
+    coin: async (): Promise<any> => null,
+    prices: (): any => [{ current_price: 100_000 }],
   },
 }));
 vi.mock('webextension-polyfill', () => ({ default: {} }));
@@ -23,13 +29,9 @@ vi.mock('@/libs/window-promise', () => ({
     options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
   }),
 }));
-// importing it never finishes in this environment
-vi.mock('@/libs/json-tree-view', () => ({
-  JsonTreeView: { render: () => null },
-}));
 vi.mock('@/libs/market-data', () => ({
   default: class {
-    getTokenValue = async () => '100000';
+    getMarketData = async () => state.prices();
   },
 }));
 vi.mock('@/libs/dapp-accounts', () => ({
@@ -63,15 +65,15 @@ const psbtHex = () =>
     .addOutput({ script: output!, value: 9_000 })
     .toHex();
 
-const answer = async (psbt: string, autoFinalized = true) => {
+const open = (popup: any, params: any[]) => {
   state.request = {
     params: [
-      psbt,
-      { autoFinalized },
+      ...params,
       {
         name: 'Bitcoin 1',
         address: `0x${pubkey.toString('hex')}`,
         signerType: SignerType.secp256k1btc,
+        walletType: WalletType.mnemonic,
       },
       'BTC',
     ],
@@ -80,30 +82,47 @@ const answer = async (psbt: string, autoFinalized = true) => {
     state.resolve = value => resolve(toAnswer(value));
     setTimeout(() => reject(new Error('never answered')), 3000);
   });
+  answered.catch(() => {});
   const page = document.createElement('div');
-  const app = createApp(PsbtPopup);
-  app.config.globalProperties.$filters = {
-    replaceWithEllipsis: (text: string) => text,
-    formatFloatingPointValue: () => ({ value: '' }),
-    parseCurrency: () => '',
-  } as any;
-  app.mount(page);
-  const click = () => {
-    const target = Array.from(page.querySelectorAll('a, button')).find(el =>
-      /^(Sign|Send|Approve)$/.test(el.textContent!.trim()),
-    );
-    if (!target || target.classList.contains('disabled'))
-      throw new Error('loading');
-    target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  const app = createApp(popup);
+  app.config.globalProperties.$filters = filters as any;
+  app.use(createPinia()).mount(page);
+  const button = (name: string) =>
+    Array.from(page.querySelectorAll('a, button')).find(
+      el => el.textContent!.trim() === name,
+    )!;
+  const isOn = (name: string) => !button(name).classList.contains('disabled');
+  const press = (name: string) =>
+    button(name).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  return {
+    page,
+    answered,
+    isOn,
+    press,
+    pressWhenOn: (name: string) =>
+      vi.waitFor(() => {
+        if (!isOn(name)) throw new Error('disabled');
+        press(name);
+      }),
   };
-  vi.waitFor(click).catch(() => {});
-  return answered;
+};
+const answer = async (psbt: string, autoFinalized = true) => {
+  const popup = open(PsbtPopup, [psbt, { autoFinalized }]);
+  await popup.pressWhenOn('Sign');
+  return popup.answered;
 };
 
 beforeEach(() => {
   state.recorded.length = 0;
   networks.bitcoin.api = async () =>
-    ({ getBalance: async () => '10000' }) as any;
+    ({
+      getBalance: async () => '10000',
+      getTransaction: async () => state.coin(),
+    }) as any;
+  state.prices = () => [{ current_price: 100_000 }];
+  state.coin = async () => ({
+    outputs: [{ pkscript: output!.toString('hex'), value: 10_000 }],
+  });
   state.sign.mockReset().mockImplementation(async ({ params: [hash] }) => {
     const signature = await sign(
       hash.replace('0x', ''),
@@ -130,8 +149,49 @@ describe('Bitcoin PSBT popup', () => {
     expect(state.recorded).toHaveLength(2);
   });
 
-  it('answers with an error, not a result, when it can’t be read', async () => {
-    const { result, error } = await answer('70736274ff00');
+  it('shows what it signs', async () => {
+    const popup = open(PsbtPopup, [psbtHex(), { autoFinalized: true }]);
+    await popup.pressWhenOn('Sign');
+    const text = popup.page.textContent!;
+    const { result } = await popup.answered;
+    const signed = Psbt.fromHex(JSON.parse(result));
+    // everything comes back, so only the fee is spent
+    expect(text).toContain('0.00001 BTC');
+    for (const { value, address } of signed.txOutputs) {
+      expect(text).toContain(`${value / 1e8} BTC`);
+      expect(text).toContain(address!);
+    }
+  });
+
+  it('works without a price or balance', async () => {
+    state.prices = () => {
+      throw new Error('down');
+    };
+    networks.bitcoin.api = async () =>
+      ({
+        getBalance: () => Promise.reject(new Error('down')),
+        getTransaction: () => state.coin(),
+      }) as any;
+    expect((await answer(psbtHex())).error).toBeUndefined();
+  });
+
+  it('can’t sign while it loads, or what it can’t read', async () => {
+    state.coin = () => new Promise(() => {});
+    const loading = open(PsbtPopup, [psbtHex(), { autoFinalized: true }]);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(loading.isOn('Sign')).toBe(false);
+    loading.press('Sign');
+
+    const broken = open(PsbtPopup, ['70736274ff00', { autoFinalized: true }]);
+    await vi.waitFor(() =>
+      expect(broken.page.textContent).toContain('Try again'),
+    );
+    expect(broken.isOn('Sign')).toBe(false);
+    broken.press('Sign');
+    expect(state.sign).not.toHaveBeenCalled();
+    // the site is told why
+    broken.press('Decline');
+    const { result, error } = await broken.answered;
     expect(result).toBeUndefined();
     expect(error).toMatchObject({ code: -32603 });
   });
@@ -160,4 +220,20 @@ describe('Bitcoin PSBT popup', () => {
       expect(state.recorded).toEqual([]);
     },
   );
+});
+
+describe('Bitcoin message popup', () => {
+  it('shows every line, and signs what it shows', async () => {
+    const message = 'First\nSecond \u202Eline';
+    const popup = open(MessagePopup, [message, 'ecdsa']);
+    await vi.waitFor(() =>
+      expect(popup.page.textContent).toContain('First\nSecond \\u{202E}line'),
+    );
+    popup.press('Sign');
+    expect((await popup.answered).result).toBeTruthy();
+    const [{ params }] = state.sign.mock.calls[0];
+    expect(params[0]).toBe(
+      `0x${magicHash(Buffer.from(message)).toString('hex')}`,
+    );
+  });
 });

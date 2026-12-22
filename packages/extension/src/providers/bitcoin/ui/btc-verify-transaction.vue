@@ -17,11 +17,7 @@
             <h4>{{ account.name }}</h4>
             <div>
               <p>
-                {{
-                  $filters.formatFloatingPointValue(
-                    fromBase(TokenBalance, network.decimals),
-                  ).value
-                }}
+                {{ TokenBalance === '~' ? '~' : format(TokenBalance) }}
                 <span>{{ network.currencyName }}</span>
               </p>
               <p>
@@ -48,77 +44,39 @@
           </div>
         </div>
 
-        <div class="provider-verify-transaction__amount">
+        <div
+          v-if="shown && !shown.refusal"
+          class="provider-verify-transaction__amount"
+        >
           <img :src="network.icon" />
 
           <div class="provider-verify-transaction__amount-info">
+            <p>
+              {{ shown.spent < 0 ? 'You receive' : 'You spend, fee included' }}
+            </p>
             <h4>
-              {{
-                $filters.formatFloatingPointValue(
-                  fromBase(getTotalOut.toString(), network.decimals),
-                ).value
-              }}
+              {{ format(Math.abs(shown.spent)) }}
               <span>{{ network.currencyName }}</span>
             </h4>
-            <p>
-              {{
-                fiatValue !== '~'
-                  ? $filters.parseCurrency(fiatValue)
-                  : fiatValue
-              }}
-            </p>
+            <p>{{ fiatOf(Math.abs(shown.spent)) }}</p>
           </div>
         </div>
+      </div>
 
-        <div
-          v-if="!hasEnoughBalance && !isPreLoading"
-          class="provider-verify-transaction__error"
-        >
-          <alert-icon />
-          <p>You don't have enough balance for this transaction</p>
-        </div>
-        <div v-if="hasUnsafeSighash" class="provider-verify-transaction__error">
-          <alert-icon />
-          <p>{{ UNSAFE_SIGHASH_MESSAGE }}</p>
-        </div>
-        <div
-          v-if="changeToSpender > 0"
-          class="provider-verify-transaction__note"
-        >
-          <p>
-            {{
-              $filters.formatFloatingPointValue(
-                fromBase(changeToSpender.toString(), network.decimals),
-              ).value
-            }}
-            {{ network.currencyName }} goes back to
-            {{
-              $filters.replaceWithEllipsis(
-                network.displayAddress(account.address),
-                6,
-                4,
-              )
-            }}, the address this transaction spends from. Its public key is out
-            once you sign, so that change sits behind a published key.
-            Afterwards, move it from the {{ network.name_long }} assets view:
-            Move to a fresh address.
-          </p>
-        </div>
-      </div>
-      <div class="provider-verify-transaction__message">
-        <JsonTreeView
-          v-if="psbtJSON !== ''"
-          :data="psbtJSON"
-          :max-depth="1"
-          :root-key-string="'Transaction Data'"
-        />
-      </div>
-      <send-fee-select
-        :in-swap="true"
-        :selected="selectedFee"
-        :fee="gasCostValues[selectedFee]"
-        @open-popup="() => {}"
+      <signing-status
+        v-if="!shown"
+        :error="loadError"
+        loading="Loading transaction..."
+        @retry="reload"
       />
+      <template v-else>
+        <signing-notices :notices="notices" />
+        <h3 class="provider-verify-transaction__list">Comes from</h3>
+        <signing-rows :rows="shown.inputs" />
+        <h3 class="provider-verify-transaction__list">Goes to</h3>
+        <signing-rows :rows="shown.outputs" />
+        <signing-rows :rows="feeRows" />
+      </template>
     </template>
 
     <template #button-left>
@@ -131,33 +89,25 @@
     </template>
 
     <template #button-right>
-      <base-button
-        title="Sign"
-        :click="approve"
-        :disabled="
-          isProcessing || !hasEnoughBalance || isPreLoading || hasUnsafeSighash
-        "
-      />
+      <base-button title="Sign" :click="approve" :disabled="!canSign" />
     </template>
   </common-popup>
 </template>
 
 <script setup lang="ts">
-import { ref, ComponentPublicInstance, onBeforeMount } from 'vue';
+import { ref, computed, ComponentPublicInstance, onBeforeMount } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
-import AlertIcon from '@action/icons/send/alert-icon.vue';
-import { getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import SigningRows from '@action/views/common-popup/signing-rows.vue';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
+import { formatFloatingPointValue, parseCurrency } from '@action/utils/filters';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
-import { fromBase, hexToBuffer, bufferToHex } from '@enkryptcom/utils';
+import { fromBase } from '@enkryptcom/utils';
 import { ProviderRequestOptions } from '@/types/provider';
-import { GasFeeType } from './types';
 import MarketData from '@/libs/market-data';
-import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { PSBTSigner } from './libs/signer';
 import { recordExposedKey } from '@/libs/exposed-keys';
@@ -166,40 +116,28 @@ import {
   getDappAccount,
   isDappAccount,
 } from '@/libs/dapp-accounts';
-import {
-  unsafeSighashInputs,
-  UNSAFE_SIGHASH_MESSAGE,
-} from '../libs/psbt-sighash';
+import { DetailRow, Notice } from '@/libs/signing/types';
+import { useDescription } from '@/libs/signing/use-description';
+import { describePsbt } from '../libs/describe-psbt';
+import type BitcoinAPI from '../libs/api';
 import { BitcoinNetwork } from '../types/bitcoin-network';
-import { GasPriceTypes } from '@/providers/common/types';
 import { SignPSBTOptions } from '../types';
-import { computed } from 'vue';
-import { toBN } from 'web3-utils';
-import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { Transaction } from 'bitcoinjs-lib';
 import BigNumber from 'bignumber.js';
-import { JsonTreeView } from '@/libs/json-tree-view';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 
 const isProcessing = ref(false);
-const isPreLoading = ref(true);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
-const TokenBalance = ref<string>('0');
-const fiatValue = ref<string>('~');
-const nativePrice = ref<string>('0');
+const TokenBalance = ref<string>('~');
+const nativePrice = ref<number>();
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
-const marketdata = new MarketData();
-const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
 const account = ref<EnkryptAccount>({
   name: '',
   address: '',
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const windowPromise = WindowPromiseHandler(4);
-const psbtHex = ref<string>('');
-const psbtOptions = ref<SignPSBTOptions>({
-  autoFinalized: true,
-});
 const Options = ref<ProviderRequestOptions>({
   domain: '',
   faviconURL: '',
@@ -207,172 +145,112 @@ const Options = ref<ProviderRequestOptions>({
   url: '',
   tabId: 0,
 });
-const selectedFee = ref<GasPriceTypes>(GasPriceTypes.ECONOMY);
-const PSBT = ref<Psbt | null>(null);
-
-defineExpose({ providerVerifyTransactionScrollRef });
-
-onBeforeMount(async () => {
-  const { Resolve } = await windowPromise;
-  // Fork: the site is told when its transaction can't be read
-  await loadRequest().catch(Resolve.value);
-});
-const loadRequest = async () => {
-  const { Request, options } = await windowPromise;
-  network.value = (await getNetworkByName(
-    Request.value.params![3],
-  )) as BitcoinNetwork;
-  account.value = Request.value.params![2] as EnkryptAccount;
-  const dappKey = dappAccountKey(network.value);
-  isDappAccountSigning.value =
-    !!dappKey &&
-    isDappAccount(await getDappAccount(dappKey), account.value.address);
-  psbtHex.value = Request.value.params![0];
-  PSBT.value = Psbt.fromHex(psbtHex.value);
-  psbtOptions.value = Request.value.params![1] as SignPSBTOptions;
-  identicon.value = network.value.identicon(account.value.address);
-  Options.value = options;
-  if (network.value.api) {
-    const api = await network.value.api();
-    TokenBalance.value = await api
-      .getBalance(account.value.address)
-      .catch(() => '0');
-  }
-  if (network.value.coingeckoID) {
-    await marketdata
-      .getTokenValue('1', network.value.coingeckoID, 'USD')
-      .then(val => (nativePrice.value = val));
-    fiatValue.value = new BigNumber(
-      fromBase(getTotalOut.value.toString(), network.value.decimals),
-    )
-      .times(nativePrice.value)
-      .toString();
-  }
-  setBaseCosts();
-  isPreLoading.value = false;
-};
-
-const getFees = computed(() => {
-  if (!PSBT.value) return 0;
-  let totalIn = 0;
-  PSBT.value.data.inputs.forEach(i => {
-    totalIn += i.witnessUtxo ? i.witnessUtxo.value : 0;
-  });
-  let totalOuts = 0;
-  PSBT.value.txOutputs.forEach(i => {
-    totalOuts += i.value;
-  });
-  return totalIn - totalOuts;
-});
-
-const getTotalIn = computed(() => {
-  if (!PSBT.value) return 0;
-  let total = 0;
-  PSBT.value.data.inputs.forEach((i, idx) => {
-    if (PSBT.value!.inputHasPubkey(idx, hexToBuffer(account.value.address))) {
-      total += i.witnessUtxo ? i.witnessUtxo.value : 0;
-    }
-  });
-  return total;
-});
-
-const getTotalOut = computed(() => {
-  if (!PSBT.value) return 0;
-  let total = 0;
-  PSBT.value.txOutputs.forEach(i => {
-    if (i.address !== network.value.displayAddress(account.value.address)) {
-      total += i.value;
-    }
-  });
-  return total;
-});
-
 // Fork (WP12): sites only know the account's first address, so their PSBTs
 // usually send change back to it: the address whose key signing publishes.
 // The account set aside for dApps expects this; no note there.
 const isDappAccountSigning = ref(false);
-const changeToSpender = computed(() => {
-  if (!PSBT.value || !getTotalIn.value || isDappAccountSigning.value) return 0;
-  const own = network.value.displayAddress(account.value.address);
-  return PSBT.value.txOutputs
-    .filter(o => o.address === own)
-    .reduce((sum, o) => sum + Number(o.value), 0);
-});
 
-const psbtJSON = computed(() => {
-  if (!PSBT.value) return '';
-  const val = {
-    inputs: [] as { address: string; value: string }[],
-    outputs: [] as { address?: string; script?: string; value: string }[],
-  };
-  PSBT.value.data.inputs.forEach((i, idx) => {
-    if (PSBT.value!.inputHasPubkey(idx, hexToBuffer(account.value.address))) {
-      val.inputs.push({
-        address: network.value.displayAddress(account.value.address),
-        value: `${fromBase(
-          i.witnessUtxo!.value.toString(),
-          network.value.decimals,
-        )} ${network.value.currencyName}`,
-      });
-    }
+defineExpose({ providerVerifyTransactionScrollRef });
+
+const {
+  description: shown,
+  loadError,
+  reload,
+  refusal,
+} = useDescription(async () => {
+  const { Request, options } = await windowPromise;
+  Options.value = options;
+  network.value = (await getNetworkByName(
+    Request.value.params![3],
+  )) as BitcoinNetwork;
+  account.value = Request.value.params![2] as EnkryptAccount;
+  identicon.value = network.value.identicon(account.value.address);
+  loadBalanceAndPrice();
+  const dappKey = dappAccountKey(network.value);
+  isDappAccountSigning.value =
+    !!dappKey &&
+    isDappAccount(await getDappAccount(dappKey), account.value.address);
+  return describePsbt(Request.value.params![0], {
+    network: network.value,
+    account: account.value,
+    getTransaction: async txid =>
+      ((await network.value.api()) as BitcoinAPI).getTransaction(txid),
   });
-  PSBT.value.txOutputs.forEach(i => {
-    val.outputs.push({
-      address: i.address || undefined,
-      script: i.script ? bufferToHex(i.script).replace('0x', '') : undefined,
-      value: `${fromBase(i.value.toString(), network.value.decimals)} ${
-        network.value.currencyName
-      }`,
-    });
-  });
-  return JSON.stringify(val);
 });
-// Fork: the input's sighash type used to be signed as the site set it, and
-// was never shown.
-const hasUnsafeSighash = computed(
-  () =>
-    !!PSBT.value &&
-    unsafeSighashInputs(PSBT.value, hexToBuffer(account.value.address)).length >
-      0,
+onBeforeMount(reload);
+
+// Nice to have: neither is waited for, and both can fail.
+const loadBalanceAndPrice = () => {
+  network.value
+    .api()
+    .then(api => api.getBalance(account.value.address))
+    .then(balance => (TokenBalance.value = balance))
+    .catch(console.error);
+  if (network.value.coingeckoID)
+    new MarketData()
+      .getMarketData([network.value.coingeckoID])
+      .then(([market]) => {
+        nativePrice.value = market?.current_price ?? undefined;
+      })
+      .catch(console.error);
+};
+
+const canSign = computed(
+  () => !!shown.value && !shown.value.refusal && !isProcessing.value,
 );
-const hasEnoughBalance = computed(() => {
-  if (!PSBT.value) return false;
-  return toBN(TokenBalance.value).gte(toBN(getTotalIn.value));
+const format = (amount: number | string) =>
+  formatFloatingPointValue(fromBase(amount.toString(), network.value.decimals))
+    .value;
+const fiatOf = (amount: number) =>
+  nativePrice.value === undefined
+    ? '~'
+    : parseCurrency(
+        new BigNumber(fromBase(amount.toString(), network.value.decimals))
+          .times(nativePrice.value)
+          .toFixed(2),
+      );
+const feeRows = computed<DetailRow[]>(() => {
+  const fee = shown.value?.fee;
+  return [
+    {
+      label: 'Network fee',
+      value:
+        fee === undefined || fee < 0
+          ? 'Unknown'
+          : `${format(fee)} ${network.value.currencyName}`,
+      note: fee && fee > 0 ? fiatOf(fee) : undefined,
+    },
+  ];
 });
-
-const setTransactionFees = () => {
-  gasCostValues.value.ECONOMY.nativeSymbol = 'BTC';
-  gasCostValues.value.ECONOMY.nativeValue = fromBase(
-    getFees.value.toString(),
-    network.value.decimals,
-  );
-  gasCostValues.value.ECONOMY.fiatValue = new BigNumber(
-    gasCostValues.value.ECONOMY.nativeValue,
-  )
-    .times(nativePrice.value)
-    .toString();
-};
-
-const setBaseCosts = () => {
-  if (!PSBT.value) return;
-  setTransactionFees();
-};
+const notices = computed<Notice[]>(() => {
+  if (!shown.value) return [];
+  const { refusal: why, notices: found, change, spent } = shown.value;
+  if (why) return [{ level: 'danger', text: why }, ...found];
+  if (!change || spent + change <= 0 || isDappAccountSigning.value)
+    return found;
+  return [
+    ...found,
+    {
+      level: 'warning',
+      text: `${format(change)} ${network.value.currencyName} goes back to ${network.value.displayAddress(account.value.address)}, the address this transaction spends from. Its public key is out once you sign, so that change sits behind a published key. Afterwards, move it from the ${network.value.name_long} assets view: Move to a fresh address.`,
+    },
+  ];
+});
 
 const approve = async () => {
-  if (hasUnsafeSighash.value) return;
+  if (!canSign.value) return;
   isProcessing.value = true;
+  const { psbt, toSign } = shown.value!;
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value.name,
   });
-  const { Resolve } = await windowPromise;
-  isProcessing.value = true;
+  const { Request, Resolve } = await windowPromise;
+  const { autoFinalized } = Request.value.params![1] as SignPSBTOptions;
   const signer = PSBTSigner(account.value, network.value as BitcoinNetwork);
   try {
-    for (let i = 0; i < PSBT.value!.data.inputs.length; i++) {
-      if (PSBT.value!.inputHasPubkey(i, hexToBuffer(account.value.address))) {
-        await PSBT.value!.signInputAsync(i, signer, [Transaction.SIGHASH_ALL]);
-        if (psbtOptions.value.autoFinalized) PSBT.value!.finalizeInput(i);
-      }
+    for (const i of toSign) {
+      await psbt.signInputAsync(i, signer, [Transaction.SIGHASH_ALL]);
+      if (autoFinalized) psbt.finalizeInput(i);
     }
     trackSendEvents(SendEventType.SendAPIComplete, {
       network: network.value.name,
@@ -385,7 +263,7 @@ const approve = async () => {
       Options.value.domain,
     );
     Resolve.value({
-      result: JSON.stringify(PSBT.value!.toHex()),
+      result: JSON.stringify(psbt.toHex()),
     });
   } catch (e: any) {
     trackSendEvents(SendEventType.SendAPIComplete, {
@@ -400,13 +278,23 @@ const deny = async () => {
     network: network.value.name,
   });
   const { Resolve } = await windowPromise;
-  Resolve.value({
-    error: getError(ErrorCodes.userRejected),
-  });
+  Resolve.value(refusal());
 };
 </script>
 
 <style lang="less">
 @import '@action/styles/theme.less';
 @import './styles/verify-transaction.less';
+</style>
+<style lang="less" scoped>
+@import '@action/styles/theme.less';
+
+.provider-verify-transaction__list {
+  width: 100%;
+  margin: 4px 0 -4px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: @secondaryLabel;
+}
 </style>
