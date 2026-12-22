@@ -194,13 +194,18 @@ describe('sol_signInMessage', () => {
     expect(popup).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, '{', 'null', JSON.stringify({ address: {} })])(
-    'answers with an error for %s',
-    async param => {
-      await expect(ask('sol_signInMessage', param)).rejects.toMatchObject({
-        message: expect.stringContaining('invalid params'),
-      });
-      expect(popup).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    undefined,
+    '{',
+    'null',
+    JSON.stringify({ domain: SITE, address: {} }),
+    // the message has to name what is signed in to
+    '{}',
+    JSON.stringify({ domain: '' }),
+  ])('answers with an error for %s', async param => {
+    await expect(ask('sol_signInMessage', param)).rejects.toMatchObject({
+      message: expect.stringContaining('invalid params'),
+    });
+    expect(popup).not.toHaveBeenCalled();
+  });
 });

@@ -42,10 +42,12 @@ export const signIn: DappMethod<
   needs: 'nothing',
   parse: params => {
     const json = asText(asList(params, 1)[0], 'request');
-    const { address } = asObject<Record<string, unknown>>(
+    const { address, domain } = asObject<Record<string, unknown>>(
       JSON.parse(json),
       'request',
     );
+    // the message has to say what is signed in to
+    asText(domain, 'domain');
     return { json, address: address ? asText(address, 'address') : undefined };
   },
   run: async ({ provider, method, params, site, network, popup }) => {

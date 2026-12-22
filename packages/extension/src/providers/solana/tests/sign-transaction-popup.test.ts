@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createApp, ref } from 'vue';
+import { createPinia } from 'pinia';
 import bs58 from 'bs58';
 import nacl from 'tweetnacl';
 import {
@@ -12,6 +13,7 @@ import {
 } from '@solana/web3.js';
 import { SignerType } from '@enkryptcom/types';
 import { bufferToHex, hexToBuffer } from '@enkryptcom/utils';
+import * as filters from '@action/utils/filters';
 import { toAnswer } from '@/libs/window-promise/handler';
 import TransactionPopup from '../ui/sol-verify-transaction.vue';
 
@@ -32,6 +34,7 @@ const { state } = vi.hoisted(() => ({
     sign: vi.fn(),
     send: vi.fn(),
     getBalance: vi.fn(),
+    simulate: vi.fn(),
     getLatestBlockhash: vi.fn(),
     activities: [] as any[],
   },
@@ -47,6 +50,13 @@ vi.mock('@/libs/window-promise', () => ({
 vi.mock('@/libs/utils/networks', () => {
   const web3 = {
     getFeeForMessage: async () => ({ value: 5000 }),
+    getMultipleAccountsInfo: async (keys: PublicKey[]) =>
+      keys.map(() => ({
+        lamports: 1_000_000_000,
+        owner: SystemProgram.programId,
+        data: Buffer.alloc(0),
+      })),
+    simulateTransaction: (...args: any[]) => state.simulate(...args),
     getLatestBlockhash: () => state.getLatestBlockhash(),
     sendRawTransaction: (...args: any[]) => state.send(...args),
   };
@@ -66,7 +76,7 @@ vi.mock('@/libs/utils/networks', () => {
 });
 vi.mock('@/libs/market-data', () => ({
   default: class {
-    getTokenValue = async () => '100';
+    getMarketData = async () => [{ current_price: 100 }];
   },
 }));
 vi.mock('@/libs/activity-state', () => ({
@@ -75,7 +85,6 @@ vi.mock('@/libs/activity-state', () => ({
       state.activities.push(...activities);
   },
 }));
-vi.mock('../ui/libs/decode-tx', () => ({ default: async () => [] }));
 vi.mock('../ui/libs/get-priority-fees', () => ({
   default: async () => ({ high: 0 }),
 }));
@@ -103,8 +112,7 @@ const versioned = (payerKey: PublicKey) =>
     }).compileToV0Message(),
   ).serialize();
 
-/** Opens the popup, presses a button, and gives what the site gets. */
-const answer = async (method: string, bytes: Uint8Array, button = 'Send') => {
+const open = (method: string, bytes: Uint8Array) => {
   state.request = {
     params: [
       method,
@@ -124,22 +132,44 @@ const answer = async (method: string, bytes: Uint8Array, button = 'Send') => {
   });
   const page = document.createElement('div');
   const app = createApp(TransactionPopup);
-  app.config.globalProperties.$filters = {
-    replaceWithEllipsis: (text: string) => text,
-    formatFiatValue: () => ({ value: '' }),
-    formatFloatingPointValue: () => ({ value: '' }),
-    parseCurrency: () => '',
-  } as any;
-  app.mount(page);
-  await vi.waitFor(() => {
-    const target = Array.from(page.querySelectorAll('a, button')).find(
-      el => el.textContent!.trim() === button,
+  app.config.globalProperties.$filters = filters as any;
+  app.use(createPinia()).mount(page);
+  answered.catch(() => {});
+  const button = (name: string) =>
+    Array.from(page.querySelectorAll('a, button')).find(
+      el => el.textContent!.trim() === name,
     )!;
-    if (target.classList.contains('disabled')) throw new Error('loading');
-    target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  });
-  return answered;
+  const isOn = (name: string) =>
+    !!button(name) && !button(name).classList.contains('disabled');
+  const press = (name: string) =>
+    button(name).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  return { page, answered, isOn, press };
 };
+/** Opens the popup, presses a button, and gives what the site gets. */
+const answer = async (method: string, bytes: Uint8Array, button = 'Send') => {
+  const popup = open(method, bytes);
+  await vi.waitFor(() => {
+    if (!popup.isOn(button) || popup.page.textContent!.includes('Working out'))
+      throw new Error('loading');
+    popup.press(button);
+  });
+  return popup.answered;
+};
+const ownTransfer = () =>
+  new Transaction({ feePayer: own, recentBlockhash: BLOCKHASH })
+    .add(transfer(own))
+    .serialize({ requireAllSignatures: false });
+/** the trial run leaves this account with so many lamports */
+const leaves = (lamports: number) => async (_tx: unknown, config: any) => ({
+  value: {
+    err: null,
+    accounts: config.accounts.addresses.map((address: string) => ({
+      lamports: address === own.toBase58() ? lamports : 1_000_000_000,
+      owner: SystemProgram.programId.toBase58(),
+      data: ['', 'base64'],
+    })),
+  },
+});
 
 beforeEach(() => {
   state.activities.length = 0;
@@ -149,6 +179,7 @@ beforeEach(() => {
       signWith(ownKeys, transaction),
     );
   state.send.mockReset().mockResolvedValue(TX_ID);
+  state.simulate.mockReset().mockImplementation(leaves(999_000_000));
   state.getBalance.mockReset().mockResolvedValue('1000000000');
   state.getLatestBlockhash
     .mockReset()
@@ -242,17 +273,72 @@ describe('Solana transaction popup', () => {
     expect(error.code).not.toBe(4001);
   });
 
-  it('says why, not "rejected", when it could not be loaded', async () => {
-    state.getBalance.mockRejectedValue(new Error('node is down'));
-    const { error } = await answer(
-      'sol_signTransaction',
-      legacy(own),
-      'Decline',
+  it('shows and signs the same message', async () => {
+    const popup = open('sol_signTransaction', ownTransfer());
+    await vi.waitFor(() =>
+      expect(popup.page.textContent!.replace(/\s+/g, ' ')).toContain(
+        '-0.001 SOL',
+      ),
     );
+    popup.press('Send');
+    const { result } = await popup.answered;
+    const { message } = VersionedTransaction.deserialize(
+      hexToBuffer(JSON.parse(result)),
+    );
+    const [[simulated]] = state.simulate.mock.calls;
+    const signed = state.sign.mock.calls[0][0].transaction;
+    expect(Buffer.from(message.serialize())).toEqual(signed);
+    expect(Buffer.from(simulated.message.serialize())).toEqual(signed);
+  });
+
+  it.each([
+    ['fails', async () => ({ value: { err: 'InsufficientFundsForRent' } })],
+    [
+      'can’t be tried out',
+      async () => {
+        throw new Error('429 Too Many Requests');
+      },
+    ],
+  ])('asks once more before signing one that %s', async (_name, simulate) => {
+    state.simulate.mockImplementation(simulate);
+    const popup = open('sol_signTransaction', ownTransfer());
+    await vi.waitFor(() =>
+      expect(popup.page.textContent).toContain("Couldn't work out"),
+    );
+    expect(popup.isOn('Send')).toBe(false);
+    popup.press('Send');
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(state.sign).not.toHaveBeenCalled();
+
+    const box = popup.page.querySelector<HTMLInputElement>('input')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(popup.isOn('Send')).toBe(true));
+    popup.press('Send');
+    expect((await popup.answered).error).toBeUndefined();
+  });
+
+  it('works without the balance', async () => {
+    state.getBalance.mockRejectedValue(new Error('node is down'));
+    expect(
+      (await answer('sol_signTransaction', legacy(own))).error,
+    ).toBeUndefined();
+  });
+
+  it('says why, not "rejected", when it could not be loaded', async () => {
+    const popup = open('sol_signTransaction', Buffer.of(1, 2, 3));
+    await vi.waitFor(() =>
+      expect(popup.page.textContent).toContain('Try again'),
+    );
+    expect(popup.isOn('Send')).toBe(false);
+    popup.press('Send');
+    popup.press('Decline');
+    const { error } = await popup.answered;
     expect(error).toMatchObject({
       code: -32603,
-      message: expect.stringContaining('node is down'),
+      message: expect.stringContaining('end of buffer'),
     });
+    expect(state.sign).not.toHaveBeenCalled();
   });
 
   it('says it was declined when it was', async () => {

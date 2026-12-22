@@ -67,11 +67,11 @@ const open = (method: string, request: unknown) =>
       () => resolve({ page }),
     );
   });
-const clickSign = (page: HTMLElement) =>
+const clickSign = (page: HTMLElement, button = 'Sign') =>
   new Promise<any>(resolve => {
     state.resolve = resolve;
     Array.from(page.querySelectorAll('a, button'))
-      .find(el => el.textContent!.trim() === 'Sign')!
+      .find(el => el.textContent!.trim() === button)!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
 
@@ -100,6 +100,47 @@ describe('Solana sign message popup', () => {
     });
   });
 
+  it.each([
+    ['bank.example wants you to sign in with your Solana account:\nabc', true],
+    ['Hi!\nhttps://bank.example wants you to sign in with your account', true],
+    ['dapp.example@bank.example wants you to sign in with your key', true],
+    ['dapp.example wants you to sign in with your Solana account:\nabc', false],
+    ['https://dapp.example:8080 wants you to sign in with your key', false],
+    ['nothing to do with signing in', false],
+  ])('warns if a plain message signs in elsewhere: %s', async (text, warns) => {
+    const { page } = await open('sol_signMessage', {
+      address: toAddress(solana.address),
+      message: utf8ToHex(text),
+    });
+    expect(page.textContent.includes('is asking you to sign in to')).toBe(
+      warns,
+    );
+    expect(page.textContent).toContain(text);
+  });
+
+  it('signs the very bytes it shows as hex', async () => {
+    const { page } = await open('sol_signMessage', {
+      address: toAddress(solana.address),
+      message: 'ff00ff',
+    });
+    expect(page.textContent).toContain('0xff00ff');
+    expect(page.textContent).toContain("isn't readable text");
+    const { result } = await clickSign(page);
+    expect(state.sign.mock.calls[0][0].payload).toBe('0xff00ff');
+    expect(JSON.parse(result).signedMessage).toBe('0xff00ff');
+  });
+
+  it('never signs what could be a transaction', async () => {
+    const { page } = await open('sol_signMessage', {
+      address: toAddress(solana.address),
+      message: `0x010001${solana.address.slice(2)}00`,
+    });
+    expect(page.textContent).toContain('It is refused');
+    clickSign(page);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(state.sign).not.toHaveBeenCalled();
+  });
+
   it('refuses an account of another chain', async () => {
     const { answer } = await open('sol_signMessage', {
       address: toAddress(ethereum.address),
@@ -117,8 +158,15 @@ describe('Solana sign message popup', () => {
   });
 
   it('answers when a sign-in cannot be shown', async () => {
-    const { answer } = await open('sol_signInMessage', { resources: 5 });
-    expect(answer.error.message).toBeTruthy();
+    const { page } = await open('sol_signInMessage', {
+      domain: 'dapp.example',
+      resources: 5,
+    });
+    expect(page.textContent).toContain('Try again');
+    clickSign(page);
+    expect(state.sign).not.toHaveBeenCalled();
+    const answer = await clickSign(page, 'Cancel');
+    expect(answer.message).toContain('iterable');
   });
 
   it('answers when signing is refused', async () => {
