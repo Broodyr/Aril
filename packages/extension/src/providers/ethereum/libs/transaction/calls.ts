@@ -1,7 +1,9 @@
 /**
  * Fork: reads the contract calls this wallet explains. A call is only read if
- * it is encoded exactly as the standard says: a node would run other bytes too,
- * but then what is shown and what runs could differ.
+ * its arguments are encoded exactly as the standard says: a node would run
+ * other bytes too, but then what is shown and what runs could differ. Bytes
+ * after the arguments don't count: the standard's contracts ignore them, and
+ * sites put tags there to track where a transaction came from.
  */
 import { has } from 'lodash';
 
@@ -54,7 +56,12 @@ type Value<W> = W extends 'address'
     ? boolean
     : bigint;
 type KnownCall<L = Layout> = L extends Layout
-  ? { kind: L['kind']; signature: string } & {
+  ? {
+      kind: L['kind'];
+      signature: string;
+      /** what comes after the arguments */
+      extra?: string;
+    } & {
       [F in keyof L['fields']]: Value<L['fields'][F]>;
     }
   : never;
@@ -89,7 +96,8 @@ export const decodeCall = (data: string): ContractCall => {
   const { kind, signature, fields } = layout;
   const args = hex.slice(10);
   const types = Object.entries(fields) as [string, Word][];
-  if (args.length !== types.length * WORD || !/^[0-9a-f]*$/.test(args))
+  const size = types.length * WORD;
+  if (args.length < size || !/^([0-9a-f]{2})*$/.test(args))
     return { kind: 'malformed', signature };
   try {
     return {
@@ -101,6 +109,7 @@ export const decodeCall = (data: string): ContractCall => {
           readWord(type, args.slice(i * WORD, (i + 1) * WORD)),
         ]),
       ),
+      ...(args.length > size && { extra: `0x${args.slice(size)}` }),
     } as KnownCall;
   } catch {
     return { kind: 'malformed', signature };

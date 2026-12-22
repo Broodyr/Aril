@@ -8,6 +8,7 @@ import type {
   FeeMarketEIP1559Transaction,
   LegacyTransaction,
 } from '@ethereumjs/tx';
+import { BigNumber } from 'bignumber.js';
 import { formatDeadline } from '@/libs/signing/deadline';
 import { DetailRow, Notice } from '@/libs/signing/types';
 import type { EvmNetwork } from '../../types/evm-network';
@@ -75,6 +76,18 @@ const tokenRow = (token: TokenInfo, address: string): DetailRow => ({
       ? "The wallet doesn't know this token."
       : `Not on the token list: "${token.name}" is only what the contract calls itself.`,
 });
+
+/** What a site put after a call's arguments. */
+const extraRow = (extra: string): DetailRow => {
+  const MOST = 2 + 2 * 64;
+  const count = new BigNumber((extra.length - 2) / 2).toFormat();
+  return {
+    label: 'Extra data',
+    value: extra.length > MOST ? `${extra.slice(0, MOST)}…` : extra,
+    note: `The site added ${count} bytes after the call, often a tag to track where it came from. Token contracts ignore it.`,
+    isCode: true,
+  };
+};
 
 const describeNonce = (nonce: bigint, next: bigint): Notice | undefined => {
   if (nonce === next) return undefined;
@@ -188,10 +201,14 @@ export const describeTransaction = async (
 
   const contract = call.kind === 'permit2Approve' ? call.token : to;
   const token = await lookUpToken(contract);
-  const rows: DetailRow[] = [tokenRow(token, show(contract)), ...common.rows];
+  const rows: DetailRow[] = [
+    tokenRow(token, show(contract)),
+    ...(call.extra ? [extraRow(call.extra)] : []),
+    ...common.rows,
+  ];
   const about = { ...common, token, rows };
   const tokenName =
-    token.decimals === undefined ? 'an unknown token' : token.symbol;
+    token.decimals === undefined ? 'of an unknown token' : token.symbol;
 
   if (call.kind === 'transfer' || call.kind === 'transferFrom') {
     const isOthers =
@@ -239,6 +256,33 @@ export const describeTransaction = async (
             amount: 'your items',
             after: 'in the collection below',
           },
+    };
+
+  // An NFT is approved with the same call, by its number. Its contract gives no
+  // decimals, or 0.
+  if (
+    call.kind === 'approve' &&
+    call.amount === 0n &&
+    !token.decimals &&
+    !token.isListed
+  )
+    return {
+      ...about,
+      title: 'Approval',
+      target,
+      allowance: {
+        before: 'let the spender below',
+        amount: 'take NFT number 0',
+        after:
+          'if this contract holds NFTs. If it is a token, this takes back what they may spend',
+      },
+      notices: [
+        ...common.notices,
+        {
+          level: 'warning',
+          text: "The wallet can't tell whether this contract is a token or a collection of NFTs, and this request means opposite things for the two.",
+        },
+      ],
     };
 
   const amount = describeAmount(call.amount, token);

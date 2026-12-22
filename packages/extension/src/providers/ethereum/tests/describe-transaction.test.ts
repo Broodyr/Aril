@@ -69,8 +69,6 @@ describe('strict decoding', () => {
 
   it.each([
     ['cut short', `${APPROVE}${words(SPENDER)}ff`],
-    ['with bytes added', `${call(APPROVE, SPENDER, MAX)}00`],
-    ['with a word added', call(APPROVE, SPENDER, 1n, MAX)],
     ['without arguments', APPROVE],
     [
       'with dirty address padding',
@@ -84,6 +82,17 @@ describe('strict decoding', () => {
   ])('does not guess at a known call %s', (_name, data) => {
     expect(decodeCall(data).kind).toBe('malformed');
   });
+
+  it.each(['00', '80218021', words(MAX)])(
+    'reads a known call with %s after it, and says so',
+    extra => {
+      const plain = call(APPROVE, SPENDER, 5n);
+      expect(decodeCall(`${plain}${extra}`)).toEqual({
+        ...decodeCall(plain),
+        extra: `0x${extra}`,
+      });
+    },
+  );
 
   it('tells unknown calls from plain sends', () => {
     expect(decodeCall('0x')).toEqual({ kind: 'none' });
@@ -173,6 +182,46 @@ describe('Ethereum transaction description', () => {
     expect(shown.refusal).toContain('approve(address,uint256)');
     expect(shown.isDataOpen).toBe(true);
   });
+
+  it('shows what a site adds after a call, and lets it be sent', async () => {
+    const tag = '62635f7461678021';
+    const data = `${call(APPROVE, SPENDER, MAX)}${tag}` as const;
+    const shown = await read({ to: TOKEN, data });
+    expect(sentence(shown.allowance)).toBe(
+      'let the spender below spend unlimited WETH',
+    );
+    expect(shown.refusal).toBeUndefined();
+    expect(shown.data).toBe(data);
+    expect(shown.rows).toContainEqual(
+      expect.objectContaining({ label: 'Extra data', value: `0x${tag}` }),
+    );
+    const long = await read({
+      to: TOKEN,
+      data: `${call(TRANSFER, SPENDER, 1n)}${'ab'.repeat(5000)}`,
+    });
+    const row = long.rows.find(({ label }) => label === 'Extra data')!;
+    expect(row.value.length).toBeLessThan(200);
+    expect(row.note).toContain('5,000 bytes');
+  });
+
+  it.each([
+    ['has no decimals', { decimals: undefined, symbol: '' }],
+    ['says it has 0', { decimals: 0, symbol: 'NFT' }],
+  ])(
+    'says that approving 0 may hand over an NFT when a contract %s',
+    async (_name, info) => {
+      const data = call(APPROVE, SPENDER, 0n);
+      const shown = await read(
+        { to: TOKEN, data },
+        { ...info, isListed: false },
+      );
+      expect(sentence(shown.allowance)).toContain('take NFT number 0');
+      expect(shown.notices[0]).toMatchObject({ level: 'warning' });
+      const listed = await read({ to: TOKEN, data }, { ...info, decimals: 0 });
+      expect(sentence(listed.allowance)).toContain('take back');
+      expect(listed.notices).toEqual([]);
+    },
+  );
 
   it('keeps the decimals of a token that has none', async () => {
     const data = call(TRANSFER, SPENDER, 100n);
