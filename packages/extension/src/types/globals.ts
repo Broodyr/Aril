@@ -1,11 +1,11 @@
-import { SettingsType } from '@/libs/settings-state/types';
+import { PageSettingsType } from '@/libs/settings-state/types';
 
 export interface EnkryptWindow {
   enkrypt: {
     providers: {
       [key: string]: any;
     };
-    settings: SettingsType;
+    settings: PageSettingsType;
   };
   unisat?: any;
   [key: string]: any;

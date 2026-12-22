@@ -11,7 +11,7 @@ import {
 import { EnkryptWindow } from '@/types/globals';
 import { BitcoinNetworks } from './types';
 import { InternalMethods } from '@/types/messenger';
-import { SettingsType } from '@/libs/settings-state/types';
+import { PageSettingsType } from '@/libs/settings-state/types';
 
 export class Provider extends EventEmitter implements ProviderInterface {
   connected: boolean;
@@ -135,7 +135,7 @@ const injectDocument = (
       ProviderName.enkrypt,
       JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
     )
-    .then((settings: SettingsType) => {
+    .then((settings: PageSettingsType) => {
       if (settings.btc.injectUnisat)
         (document as EnkryptWindow)['unisat'] = provider;
     });

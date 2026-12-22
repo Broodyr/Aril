@@ -6,6 +6,7 @@ import {
   EVMSettingsType,
   SubstrateSettingsType,
   SettingsType,
+  PageSettingsType,
   BtcSettingsType,
   EnkryptSettingsType,
   CurrencySettingsType,
@@ -98,6 +99,16 @@ class SettingsState {
       enkrypt: enkryptState,
       currencySettingsState: currencySettingsState,
       manifestVersion: Browser.runtime.getManifest().manifest_version,
+    };
+  }
+  async getPageSettings(): Promise<PageSettingsType> {
+    const { inject } = await this.getEVMSettings();
+    const { injectPolkadotjs } = await this.getSubstrateSettings();
+    const { injectUnisat } = await this.getBtcSettings();
+    return {
+      evm: { inject: { disabled: inject.disabled } },
+      substrate: { injectPolkadotjs },
+      btc: { injectUnisat },
     };
   }
   async getStateByKey(key: string): Promise<any> {

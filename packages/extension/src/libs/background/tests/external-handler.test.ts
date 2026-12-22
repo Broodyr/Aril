@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProviderName, ProviderRequestOptions } from '@/types/provider';
+import { InternalMethods } from '@/types/messenger';
+import SettingsState from '@/libs/settings-state';
 import BackgroundHandler from '..';
 
 const { tab, requests } = vi.hoisted(() => ({
@@ -8,11 +10,26 @@ const { tab, requests } = vi.hoisted(() => ({
   requests: [] as { options: ProviderRequestOptions }[],
 }));
 vi.mock('webextension-polyfill', () => ({
-  default: { tabs: { get: async () => ({ ...tab }) } },
+  default: {
+    tabs: { get: async () => ({ ...tab }) },
+    runtime: { getManifest: () => ({ manifest_version: 3 }) },
+  },
 }));
 vi.mock('@/libs/messenger/extension', () => ({ sendToWindow: vi.fn() }));
 vi.mock('@/libs/keyring/keyring', () => ({ default: class {} }));
 vi.mock('@/libs/persistent-events', () => ({ default: class {} }));
+vi.mock('@/libs/common/browser-storage', async () => {
+  const { Storage } = await import('@enkryptcom/storage');
+  const { MemoryStorage } = await import('@enkryptcom/utils');
+  const storage = new MemoryStorage();
+  return {
+    default: class extends Storage {
+      constructor(namespace: string) {
+        super(namespace, { storage });
+      }
+    },
+  };
+});
 vi.mock('@/libs/domain-state', () => ({
   default: class {
     getStateByDomain = async () => ({});
@@ -72,5 +89,31 @@ describe('site of a dApp request', () => {
 
   it('is empty when the sender is unknown', async () => {
     expect((await request()).domain).toBe('');
+  });
+});
+
+describe('wallet settings a page can read', () => {
+  it('are only the ones its page scripts use', async () => {
+    const settings = new SettingsState();
+    await settings.setEnkryptSettings({
+      installedTimestamp: 123,
+      randomUserID: 'id',
+      isMetricsEnabled: true,
+    });
+    await settings.setEVMSettings({
+      inject: { disabled: true, timestamp: Date.now() },
+    });
+    await settings.setBtcSettings({ injectUnisat: true });
+    await settings.setCurrencySettings({ value: 'EUR' });
+    const { result } = await new BackgroundHandler().externalHandler({
+      provider: ProviderName.enkrypt,
+      message: JSON.stringify({ method: InternalMethods.getSettings }),
+      sender: { context: 'window', tabId: 7 },
+    });
+    expect(JSON.parse(result!)).toEqual({
+      evm: { inject: { disabled: true } },
+      substrate: { injectPolkadotjs: false },
+      btc: { injectUnisat: true },
+    });
   });
 });

@@ -15,7 +15,7 @@ import {
   EIP6963ProviderInfo,
   EIP6963Events,
 } from '@/types/provider';
-import { SettingsType } from '@/libs/settings-state/types';
+import { PageSettingsType } from '@/libs/settings-state/types';
 import { EnkryptWindow } from '@/types/globals';
 import { v4 as randomUUID } from 'uuid';
 import { InternalMethods } from '@/types/messenger';
@@ -163,7 +163,7 @@ const injectDocument = (
       ProviderName.enkrypt,
       JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
     )
-    .then((settings: SettingsType) => {
+    .then((settings: PageSettingsType) => {
       if (!settings.evm.inject.disabled)
         (document as EnkryptWindow)[options.name] = proxiedProvider; //proxy is needed due to web3js 1.3.0 callbackify issue. Used in superrare
     });

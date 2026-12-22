@@ -12,7 +12,7 @@ import { SubstrateInjectedProvider } from './types';
 import MessageRouter from './libs/message-router';
 import { InjectedSendMessageHandler } from './types';
 import { OnMessageResponse, RPCRequestType } from '@enkryptcom/types';
-import { SettingsType } from '@/libs/settings-state/types';
+import { PageSettingsType } from '@/libs/settings-state/types';
 import { EnkryptWindow } from '@/types/globals';
 import { InternalMethods } from '@/types/messenger';
 let sendMessageHandler: InjectedSendMessageHandler;
@@ -96,7 +96,7 @@ const injectDocument = (
       ProviderName.enkrypt,
       JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
     )
-    .then((settings: SettingsType) => {
+    .then((settings: PageSettingsType) => {
       if (settings.substrate.injectPolkadotjs)
         document.injectedWeb3['polkadot-js'] = new Proxy(
           provider,

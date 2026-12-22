@@ -98,7 +98,7 @@ class BackgroundHandler {
           result: JSON.stringify(true),
         };
       } else if (method === InternalMethods.getSettings) {
-        return this.#settingsState.getAllSettings().then(settings => {
+        return this.#settingsState.getPageSettings().then(settings => {
           return {
             result: JSON.stringify(settings),
           };

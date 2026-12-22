@@ -27,6 +27,12 @@ export interface EnkryptSettingsType {
 export interface CurrencySettingsType {
   value: string;
 }
+/** Fork: the settings that any page can read, only what our page scripts use */
+export interface PageSettingsType {
+  evm: { inject: Pick<EVMInjectSettings, 'disabled'> };
+  substrate: SubstrateSettingsType;
+  btc: BtcSettingsType;
+}
 export interface SettingsType {
   evm: EVMSettingsType;
   substrate: SubstrateSettingsType;

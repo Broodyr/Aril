@@ -10,7 +10,6 @@ const defaultSettings = {
   evm: {
     inject: {
       disabled: false,
-      timestamp: 0,
     },
   },
   substrate: {
@@ -19,15 +18,6 @@ const defaultSettings = {
   btc: {
     injectUnisat: false,
   },
-  enkrypt: {
-    installedTimestamp: 0,
-    randomUserID: '',
-    isMetricsEnabled: true,
-  },
-  currencySettingsState: {
-    value: '',
-  },
-  manifestVersion: 3,
 };
 const providerSendMessage = async (
   provider: ProviderName,
