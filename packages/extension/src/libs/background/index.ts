@@ -117,7 +117,10 @@ class BackgroundHandler {
         ),
       };
     }
-    const tabInfo = TabInfo(await Browser.tabs.get(_tabid));
+    const tabInfo = TabInfo(
+      await Browser.tabs.get(_tabid),
+      msg.sender.url || '',
+    );
     if (!this.#tabProviders[_provider][_tabid]) {
       const toWindow = (message: string) => {
         sendToWindow(

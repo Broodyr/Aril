@@ -13,6 +13,8 @@ export type Endpoint = {
   context: RuntimeContext;
   tabId: number;
   frameId?: number;
+  /** The sending page, set by the background from its port */
+  url?: string;
 };
 
 export interface IBridgeMessage<T extends JsonValue> {

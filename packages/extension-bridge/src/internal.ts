@@ -194,6 +194,7 @@ const initIntercoms = () => {
         portId = `new-window@${incomingPort.sender.tab.id}`;
 
       const portFrame = incomingPort.sender.frameId;
+      const portUrl = incomingPort.sender?.url;
 
       if (portFrame) portId = `${portId}.${portFrame}`;
 
@@ -232,6 +233,8 @@ const initIntercoms = () => {
         if (message?.origin?.context) {
           // origin tab ID is resolved from the port identifier (also prevent "MITM attacks" of extensions)
           message.origin.tabId = linkedTabId;
+          // Fork: likewise the page's URL, as of when it connected
+          message.origin.url = portUrl;
           if (portFrame) message.origin.frameId = portFrame;
           routeMessage(message);
         }
@@ -328,7 +331,9 @@ const assertInternalMessage: (x: unknown) => asserts x = (
   // todo
 };
 
-async function handleWindowOnMessage({ data, ports }: MessageEvent) {
+async function handleWindowOnMessage({ data, ports, source }: MessageEvent) {
+  // Fork: only this window's own messages count, not those of other windows
+  if (source !== window || !data) return;
   if (context === "content-script" && !isWindowMessagingAllowed) return;
 
   if (

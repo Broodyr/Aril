@@ -196,7 +196,9 @@ const assertInternalMessage: (x: unknown) => asserts x = (
   // todo
 };
 
-async function handleWindowOnMessage({ data, ports }: MessageEvent) {
+async function handleWindowOnMessage({ data, ports, source }: MessageEvent) {
+  // Fork: only this window's own messages count, not those of other windows
+  if (source !== window || !data) return;
   if (context === "content-script" && !isWindowMessagingAllowed) return;
 
   if (
