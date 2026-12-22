@@ -153,6 +153,75 @@ describe('PSBT description', () => {
     ]);
   });
 
+  describe('coins at the key’s older addresses', () => {
+    const net = bitcoin.networkInfo;
+    const segwitScript = payments.p2wpkh({ pubkey: own, network: net });
+    const nested = coin(
+      payments.p2sh({ redeem: segwitScript, network: net }).output!,
+      70_000,
+    );
+    const legacy = coin(
+      payments.p2pkh({ pubkey: own, network: net }).output!,
+      70_000,
+    );
+    const bare = coin(
+      payments.p2pk({ pubkey: own, network: net }).output!,
+      70_000,
+    );
+
+    it.each([
+      ['1…', legacy, whole(legacy)],
+      ['3…', nested, { ...segwit(nested), redeemScript: segwitScript.output! }],
+      ['bare key', bare, whole(bare)],
+    ])('count as yours: %s', async (_name, from, input) => {
+      const shown = await read(
+        bitcoin,
+        build(
+          bitcoin,
+          [input],
+          [{ script: scriptOf(bitcoin, other), value: 69_000 }],
+        ),
+        nodeWith(from),
+      );
+      expect(shown).toMatchObject({
+        toSign: [0],
+        spent: 70_000,
+        fee: 1_000,
+        notices: [],
+        refusal: undefined,
+      });
+      expect(shown.inputs[0].label).toBe('Yours');
+    });
+
+    it('but not coins that take another key as well', async () => {
+      const redeem = payments.p2ms({
+        m: 1,
+        pubkeys: [own, other],
+        network: net,
+      });
+      const shared = coin(
+        payments.p2wsh({ redeem, network: net }).output!,
+        50_000,
+      );
+      const mine = coin(scriptOf(bitcoin, own), 10_000);
+      const shown = await read(
+        bitcoin,
+        build(
+          bitcoin,
+          [segwit(mine), { ...segwit(shared), witnessScript: redeem.output! }],
+          [{ script: scriptOf(bitcoin, other), value: 59_000 }],
+        ),
+        nodeWith(mine, shared),
+      );
+      expect(shown).toMatchObject({ toSign: [0, 1], spent: 10_000 });
+      expect(shown.inputs.map(({ label }) => label)).toEqual([
+        'Yours',
+        'Shared',
+      ]);
+      expect(shown.notices[0].text).toContain('several keys');
+    });
+  });
+
   it('says when the fee can’t be known', async () => {
     const mine = coin(scriptOf(bitcoin, own), 10_000);
     const shown = await read(
@@ -246,11 +315,6 @@ describe('PSBT description', () => {
 
     it.each([
       ['unknown there', nodeWith(), "isn't on this network"],
-      [
-        'worth something else there',
-        nodeWith({ ...onBitcoin, value: 5 }),
-        'described differently',
-      ],
       ['spent', spent, 'already spent'],
     ])(
       'an imported key signs for no coin that is %s',
@@ -262,6 +326,19 @@ describe('PSBT description', () => {
         const seed = await read(litecoin, psbt, node);
         expect(seed.refusal).toBeUndefined();
         expect(seed.notices[0].text).toContain(reason);
+      },
+    );
+
+    it.each([
+      ['amount', { ...onBitcoin, value: 5 }],
+      ['script', { ...onBitcoin, script: scriptOf(bitcoin, other) }],
+    ])(
+      'nobody signs for a coin with another %s there',
+      async (_name, found) => {
+        for (const type of [WalletType.mnemonic, WalletType.privkey]) {
+          const shown = await read(bitcoin, psbt, nodeWith(found), type);
+          expect(shown.refusal).toContain('described differently');
+        }
       },
     );
 

@@ -46,7 +46,26 @@ interface Input {
   isOwn: boolean;
 }
 
-const readInput = (psbt: Psbt, index: number, own: Buffer): Input => {
+/**
+ * Every script that this key alone can spend. The wallet only uses the first,
+ * but a key can hold coins at its older addresses too (1… and 3…), and it signs
+ * for those just the same.
+ */
+const ownScripts = (
+  pubkey: Buffer,
+  { networkInfo: network }: Pick<BitcoinNetwork, 'networkInfo'>,
+): Buffer[] => {
+  const segwit = payments.p2wpkh({ network, pubkey });
+  return [
+    payments[network.paymentType]({ network, pubkey }),
+    segwit,
+    payments.p2pkh({ network, pubkey }),
+    payments.p2sh({ network, redeem: segwit }),
+    payments.p2pk({ network, pubkey }),
+  ].map(({ output }) => output!);
+};
+
+const readInput = (psbt: Psbt, index: number, own: Buffer[]): Input => {
   const { hash, index: output } = psbt.txInputs[index];
   const { witnessUtxo, nonWitnessUtxo } = psbt.data.inputs[index];
   const txid = Buffer.from(hash).reverse().toString('hex');
@@ -70,25 +89,34 @@ const readInput = (psbt: Psbt, index: number, own: Buffer): Input => {
     output,
     script: spent?.script,
     value: spent?.value,
-    isOwn: !!spent?.script.equals(own),
+    isOwn: !!spent && own.some(script => script.equals(spent!.script)),
   };
 };
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
-/** undefined: found; otherwise what is wrong with it */
+interface CoinProblem {
+  text: string;
+  /** a coin never changes, so what the site says about it is wrong */
+  isFalse?: boolean;
+}
+/** undefined: found, and as described */
 const checkCoin = async (
-  { txid, output, value, script }: Input,
+  { index, txid, output, value, script }: Input,
   getTransaction: Context['getTransaction'],
-): Promise<string | undefined> => {
+): Promise<CoinProblem | undefined> => {
+  const name = `Input ${index + 1}`;
   const coin = (await getTransaction(txid))?.outputs[output];
-  if (!coin) return "isn't on this network";
+  if (!coin) return { text: `${name} isn't on this network.` };
   if (
     coin.value !== value ||
     coin.pkscript.toLowerCase() !== script!.toString('hex')
   )
-    return 'is described differently from what is on this network';
-  return coin.spent ? 'is already spent' : undefined;
+    return {
+      text: `${name} is described differently from what is on this network.`,
+      isFalse: true,
+    };
+  return coin.spent ? { text: `${name} is already spent.` } : undefined;
 };
 
 /** Fork: what a PSBT does, read with the network it is signed under. */
@@ -99,10 +127,9 @@ export const describePsbt = async (
   const { networkInfo } = network;
   const psbt = Psbt.fromHex(psbtHex, { network: networkInfo });
   const pubkey = hexToBuffer(account.address);
-  const { output: ownScript } = payments[networkInfo.paymentType]({
-    network: networkInfo,
-    pubkey,
-  });
+  const own = ownScripts(pubkey, network);
+  // the only one whose coins the wallet shows
+  const [walletScript] = own;
   const addressOf = (script: Buffer): string | undefined => {
     try {
       // the library only reads Taproot scripts with a curve library loaded
@@ -116,7 +143,7 @@ export const describePsbt = async (
   const format = (value: number) =>
     `${new BigNumber(fromBase(value.toString(), network.decimals)).toFormat()} ${network.currencyName}`;
 
-  const inputs = psbt.txInputs.map((_, i) => readInput(psbt, i, ownScript!));
+  const inputs = psbt.txInputs.map((_, i) => readInput(psbt, i, own));
   // scripts of several keys name this one too
   const toSign = inputs
     .filter(({ index, script }) => {
@@ -131,7 +158,7 @@ export const describePsbt = async (
   const outputs = psbt.txOutputs.map(({ script, value }) => ({
     script,
     value,
-    isOwn: script.equals(ownScript!),
+    isOwn: script.equals(walletScript),
     recipient: addressOf(script),
   }));
 
@@ -142,7 +169,7 @@ export const describePsbt = async (
   const totalOut = sum(outputs.map(({ value }) => value));
   const change = sum(outputs.filter(o => o.isOwn).map(({ value }) => value));
   const fee = totalIn === undefined ? undefined : totalIn - totalOut;
-  const isShared = toSign.length > ownInputs.length;
+  const isShared = toSign.some(index => !inputs[index].isOwn);
 
   const notices: Notice[] = [];
   let refusal: string | undefined;
@@ -175,14 +202,13 @@ export const describePsbt = async (
       return known.get(txid)!;
     };
     try {
-      const problems = await Promise.all(
-        signed.map(async input => {
-          const problem = await checkCoin(input, lookUp);
-          return problem && `Input ${input.index + 1} ${problem}.`;
-        }),
-      );
-      const found = problems.filter(Boolean).join(' ');
-      if (found && isImported)
+      const problems = (
+        await Promise.all(signed.map(input => checkCoin(input, lookUp)))
+      ).filter(problem => problem !== undefined);
+      const found = problems.map(({ text }) => text).join(' ');
+      if (problems.some(({ isFalse }) => isFalse))
+        refusal = `${found} You could lose more than is shown here, so it can't be signed.`;
+      else if (found && isImported)
         refusal = `${found} This account's key is imported, so it is the same on every Bitcoin-type network: only coins that exist on ${network.name_long} can be signed for.`;
       else if (found)
         notices.push({
