@@ -29,6 +29,10 @@
         @update:value="resetChanged"
       />
 
+      <p v-if="isError" class="reset-wallet__error">
+        The wallet could not be reset. Please try again.
+      </p>
+
       <base-button
         title="Reset wallet"
         :click="resetAction"
@@ -45,15 +49,11 @@ import SettingsInnerHeader from '@action/views/settings/components/settings-inne
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import BaseInput from '@action/components/base-input/index.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
-import openOnboard from '@/libs/utils/open-onboard';
-
-const emit = defineEmits<{
-  (e: 'action:lock'): void;
-}>();
+import { resetWallet } from '@/libs/keyring/client';
 
 const reset = ref('');
 const isProcessing = ref(false);
+const isError = ref(false);
 
 const resetChanged = (newVal: string) => {
   reset.value = newVal;
@@ -65,12 +65,15 @@ const isDisabled = computed(() => {
 
 const resetAction = async () => {
   isProcessing.value = true;
-  const keyring = new KeyRingBase();
-  await keyring.reset();
-  emit('action:lock');
-  openOnboard().then(() => {
-    window.close();
-  });
+  isError.value = false;
+  try {
+    // closes this page and opens the setup page
+    await resetWallet();
+  } catch (e) {
+    console.error(e);
+    isError.value = true;
+    isProcessing.value = false;
+  }
 };
 </script>
 
@@ -137,6 +140,13 @@ const resetAction = async () => {
 
   &__input {
     margin: 0 0 92px 0;
+  }
+
+  &__error {
+    font-size: 14px;
+    line-height: 20px;
+    color: @error;
+    margin: 0 0 12px 0;
   }
 }
 </style>

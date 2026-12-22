@@ -6,6 +6,9 @@ import changeNetwork from './change-network';
 import sendToTab from './send-to-tab';
 import newAccount from './new-account';
 import lock from './lock';
+import createWallet from './create-wallet';
+import manageAccounts from './manage-accounts';
+import respond from './respond';
 export {
   sign,
   getEthereumPubKey,
@@ -15,4 +18,7 @@ export {
   sendToTab,
   newAccount,
   lock,
+  createWallet,
+  manageAccounts,
+  respond,
 };

@@ -26,6 +26,7 @@ import PasswordInput from '@action/components/password-input/index.vue';
 import { useRouter } from 'vue-router';
 import { routes } from './routes';
 import { useRestoreStore } from './store';
+import { normalizePassword } from '@/libs/keyring/password';
 const store = useRestoreStore();
 const router = useRouter();
 
@@ -42,7 +43,7 @@ const nextAction = () => {
 };
 
 const passwordUpdated = (info: { password: string; strength: number }) => {
-  password.value = info.password.trim();
+  password.value = normalizePassword(info.password);
   isDisabled.value = true;
   if (info.strength > 1) isDisabled.value = false;
 };

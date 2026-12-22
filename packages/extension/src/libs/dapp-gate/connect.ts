@@ -43,8 +43,11 @@ export const connectSite = async <P extends GatedProvider>(
     const refusal = refusals.get(key);
     if (refusal && Date.now() - refusal.at < REFUSAL_MS) throw refusal.error;
     refusals.delete(key);
+    // A new wallet has no accounts until it is unlocked for the first time, so
+    // there would be nothing to connect. Otherwise connecting needs no password.
+    const isNew = !(await provider.KeyRing.getAccounts()).length;
     try {
-      await popup(route, popupParams, { unlock: false });
+      await popup(route, popupParams, { unlock: isNew });
     } catch (error) {
       if ((error as { code?: number })?.code === ErrorCodes.userRejected)
         refusals.set(key, { at: Date.now(), error });

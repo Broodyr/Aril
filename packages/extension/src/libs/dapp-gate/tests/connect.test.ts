@@ -72,6 +72,20 @@ describe.each(CONNECT)('connecting on %s', (provider, ask) => {
     expect(state.popups[0].domain).toBe('dapp.example');
   });
 
+  it('unlocks a wallet that has no accounts yet, and no other', async () => {
+    const page = await openPage('https://dapp.example/');
+    const { accounts } = state;
+    state.accounts = [];
+    state.answer = async popup => {
+      state.accounts = accounts; // made by the first unlock
+      return agreeable(popup);
+    };
+    expect(await settle(ask(page))).toEqual(EXPECTED[provider]);
+    const other = await openPage('https://other.example/');
+    expect(await settle(ask(other))).toEqual(EXPECTED[provider]);
+    expect(state.popups.map((p: Popup) => p.unlock)).toEqual([true, false]);
+  });
+
   it('gives a refusal as 4001, also to the requests behind it', async () => {
     state.answer = async () => declined;
     const page = await openPage(`https://refused-${provider}.example/`);
@@ -109,13 +123,15 @@ describe.each(CONNECT)('connecting on %s', (provider, ask) => {
     const second = await openPage('https://second.example/');
     const third = await openPage('https://third.example/');
     const answers = [first, second, third].map(page => settle(ask(page)));
-    (await next(0))(false);
-    (await next(1))(true);
-    (await next(2))(false);
+    // they asked at once, so any of them may come first
+    for (const index of [0, 1, 2]) {
+      const answer = await next(index);
+      answer(state.popups[index].domain === 'second.example');
+    }
     expect(await answers[0]).toMatchObject({ code: 4001 });
     expect(await answers[1]).toEqual(EXPECTED[provider]);
     expect(await answers[2]).toMatchObject({ code: 4001 });
-    expect(state.popups.map((p: Popup) => p.domain)).toEqual([
+    expect(state.popups.map((p: Popup) => p.domain).sort()).toEqual([
       'first.example',
       'second.example',
       'third.example',

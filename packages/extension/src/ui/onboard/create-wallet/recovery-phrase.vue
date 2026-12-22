@@ -48,7 +48,6 @@ const password = store.password;
 const mnemonic = ref('');
 
 const nextAction = () => {
-  store.setMnemonic(mnemonic.value);
   router.push({
     name: routes.checkPhrase.name,
   });
@@ -66,7 +65,9 @@ const checkForPassword = () => {
 };
 
 const createMnemonic = () => {
-  mnemonic.value = generateMnemonic(128);
+  // coming back from the check shows the same phrase, not another
+  mnemonic.value = store.mnemonic || generateMnemonic(128);
+  store.setMnemonic(mnemonic.value);
 };
 
 const firstSet = computed(() => {

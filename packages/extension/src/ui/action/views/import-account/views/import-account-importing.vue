@@ -33,8 +33,8 @@
       @update:value="updateKeyringPassword"
     />
 
-    <p v-show="keyringError" class="import-account-importing__error">
-      Invalid Keyring password
+    <p v-show="error" class="import-account-importing__error">
+      {{ error }}
     </p>
 
     <base-button
@@ -64,24 +64,23 @@ import { EnkryptAccount, KeyPairAdd } from '@enkryptcom/types';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { fromBase } from '@enkryptcom/utils';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
-import KeyRingBase from '@/libs/keyring/keyring';
+import { importAccount } from '@/libs/keyring/client';
+import { accountChangeError } from '@action/views/accounts/account-change-error';
 import BaseInput from '@action/components/base-input/index.vue';
-import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
-import { InternalMethods } from '@/types/messenger';
 
 const isProcessing = ref(false);
 const isDone = ref(false);
 const balance = ref('0.00');
 const nodeAPI = ref<API>();
 const pubKeyRing = new PublicKeyRing();
-const keyringBase = new KeyRingBase();
 const allAccounts = ref<EnkryptAccount[]>([]);
 const nameValue = ref('');
-const keyringError = ref(false);
+const error = ref('');
 const keyringPassword = ref('');
 
 const emit = defineEmits<{
   (e: 'update:init'): void;
+  (e: 'imported'): void;
 }>();
 
 const props = defineProps({
@@ -127,38 +126,31 @@ const nameUpdated = (name: string) => {
 
 const importAction = async () => {
   isProcessing.value = true;
-  keyringBase
-    .unlock(keyringPassword.value)
-    .then(() => {
-      keyringBase
-        .addKeyPair(
-          {
-            address: props.keypair.address!,
-            name: nameValue.value,
-            privateKey: props.keypair.privateKey,
-            publicKey: props.keypair.publicKey,
-            signerType: props.keypair.signerType,
-          },
-          keyringPassword.value,
-        )
-        .then(() => {
-          emit('update:init');
-          sendToBackgroundFromAction({
-            message: JSON.stringify({
-              method: InternalMethods.unlock,
-              params: [keyringPassword.value, false],
-            }),
-          }); // needed to reinitialize background keyring with new vals
-          isDone.value = true;
-        });
-    })
-    .catch(() => {
-      isProcessing.value = false;
-      keyringError.value = true;
-    });
+  error.value = '';
+  try {
+    await importAccount(
+      {
+        address: props.keypair.address!,
+        name: nameValue.value,
+        privateKey: props.keypair.privateKey,
+        publicKey: props.keypair.publicKey,
+        signerType: props.keypair.signerType,
+      },
+      keyringPassword.value,
+    );
+  } catch (e) {
+    error.value = accountChangeError(e);
+    isProcessing.value = false;
+    return;
+  }
+  keyringPassword.value = '';
+  isDone.value = true;
+  emit('imported');
+  emit('update:init');
 };
 
 const updateKeyringPassword = (password: string) => {
+  error.value = '';
   keyringPassword.value = password;
 };
 </script>

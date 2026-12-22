@@ -21,6 +21,9 @@
       >
         Passwords don't match
       </div>
+      <div v-if="isError" class="type-password__error">
+        The wallet could not be restored. Please try again.
+      </div>
 
       <base-button title="Next" :click="nextAction" :disabled="isDisabled" />
     </div>
@@ -32,38 +35,43 @@ import BaseButton from '@action/components/base-button/index.vue';
 import BaseInput from '@action/components/base-input/index.vue';
 import { useRouter } from 'vue-router';
 import { routes } from '../restore-wallet/routes';
-import { onboardInitializeWallets } from '@/libs/utils/initialize-wallet';
+import { normalizePassword } from '@/libs/keyring/password';
+import { useWalletState } from '../wallet-state';
 import { useRestoreStore } from './store';
 const store = useRestoreStore();
 const router = useRouter();
 
 const typePassword = ref('');
 const isInitializing = ref(false);
-const nextAction = () => {
-  if (!isDisabled.value) {
-    isInitializing.value = true;
-    onboardInitializeWallets({
-      mnemonic: unref(store.mnemonic),
-      password: unref(store.password),
-      extraWord: unref(store.extraWord),
-    })
-      .then(() => {
-        isInitializing.value = false;
-        router.push({
-          name: routes.walletReady.name,
-        });
+const isError = ref(false);
+const walletState = useWalletState();
+const nextAction = async () => {
+  if (isDisabled.value) return;
+  isInitializing.value = true;
+  isError.value = false;
+  try {
+    if (
+      await walletState.create({
+        mnemonic: unref(store.mnemonic),
+        password: unref(store.password),
+        extraWord: unref(store.extraWord),
       })
-      .catch(error => {
-        isInitializing.value = false;
-        console.error('Wallet initialization failed:', error);
-      });
+    )
+      await router.push({ name: routes.walletReady.name });
+  } catch (e) {
+    console.error('Restoring the wallet failed', e);
+    isError.value = true;
   }
+  isInitializing.value = false;
 };
 const isDisabled = computed(() => {
-  return typePassword.value !== unref(store.password) || isInitializing.value;
+  return (
+    normalizePassword(typePassword.value) !== unref(store.password) ||
+    isInitializing.value
+  );
 });
 const passwordUpdated = (value: string) => {
-  typePassword.value = value.trim();
+  typePassword.value = value;
 };
 
 const checkMnemonicAndPassword = () => {

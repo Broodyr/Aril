@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { MemoryStorage } from '@enkryptcom/utils';
 import { SignerType } from '@enkryptcom/types';
-import KeyRingBase from './keyring';
+import KeyRingBase from '../keyring';
 
 vi.mock('@/libs/common/browser-storage', async () => {
   const { Storage } = await import('@enkryptcom/storage');

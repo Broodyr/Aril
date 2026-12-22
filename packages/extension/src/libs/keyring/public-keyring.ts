@@ -4,12 +4,16 @@ import {
   WalletType,
   EnkryptAccount,
 } from '@enkryptcom/types';
-import { KeyRingBase } from './keyring';
+import { KeyRingReader } from '@enkryptcom/keyring';
+import { InternalStorageNamespace } from '@/types/provider';
+import BrowserStorage from '../common/browser-storage';
 
 class PublicKeyRing {
-  #keyring: KeyRingBase;
+  #keyring: KeyRingReader;
   constructor() {
-    this.#keyring = new KeyRingBase();
+    this.#keyring = new KeyRingReader(
+      new BrowserStorage(InternalStorageNamespace.keyring),
+    );
   }
   private async getKeysObject(): Promise<{ [key: string]: EnkryptAccount }> {
     const allKeys = await this.#keyring.getKeysObject();
@@ -122,9 +126,6 @@ class PublicKeyRing {
       throw new Error(Errors.KeyringErrors.AddressDoesntExists);
     }
     return allKeys[address];
-  }
-  isLocked(): boolean {
-    return this.#keyring.isLocked();
   }
   isInitialized(): Promise<boolean> {
     return this.#keyring.isInitialized();

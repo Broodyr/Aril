@@ -99,7 +99,7 @@ const approve = async () => {
   const { sendToBackground, Resolve } = await windowPromise;
   sendToBackground({
     method: InternalMethods.unlock,
-    params: [password.value, false],
+    params: [password.value],
   }).then(res => {
     if (res.error) {
       errorMsg.value = res.error.message;

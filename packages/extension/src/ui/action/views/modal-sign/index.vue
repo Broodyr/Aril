@@ -40,7 +40,7 @@ import { ref, computed } from 'vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import LockScreenPasswordInput from '@action/views/lock-screen/components/lock-screen-password-input.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
+import { revealPhrase } from '@/libs/keyring/client';
 import { MnemonicWithExtraWord } from '@enkryptcom/types';
 
 const emit = defineEmits<{
@@ -71,10 +71,9 @@ const passwordChanged = (text: string) => {
 
 const unlock = () => {
   isProcessing.value = true;
-  const keyring = new KeyRingBase();
-  keyring
-    .getMnemonic(password.value)
+  revealPhrase(password.value)
     .then(mnemonic => {
+      password.value = '';
       emit('action:recoveryPhrase', mnemonic);
     })
     .catch(() => {

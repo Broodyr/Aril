@@ -117,6 +117,7 @@ const unlock = async () => {
 
       if (await keyring.accountAlreadyAdded(newAddress)) {
         error.value = 'This account has already been added';
+        isProcessing.value = false;
         return;
       }
 
@@ -140,6 +141,7 @@ const unlock = async () => {
 
       if (await keyring.accountAlreadyAdded(account.address)) {
         error.value = 'This account has already been added';
+        isProcessing.value = false;
         return;
       }
 

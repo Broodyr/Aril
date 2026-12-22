@@ -34,6 +34,7 @@ import { useRouter } from 'vue-router';
 import { onMounted } from 'vue';
 import { routes } from './routes';
 import { useOnboardStore } from './store';
+import { normalizePassword } from '@/libs/keyring/password';
 
 const router = useRouter();
 const store = useOnboardStore();
@@ -53,8 +54,8 @@ const nextAction = () => {
 
 const passwordUpdated = (value: string) => {
   isDisabled.value = true;
-  typePassword.value = value.trim();
-  if (value.trim() === password) isDisabled.value = false;
+  typePassword.value = value;
+  if (normalizePassword(value) === password) isDisabled.value = false;
 };
 
 onMounted(() => {

@@ -1,4 +1,4 @@
-import KeyRingBase from '@/libs/keyring/keyring';
+import type KeyRingBase from '@/libs/keyring/keyring';
 import { InternalOnMessageResponse } from '@/types/messenger';
 
 const lock = (keyring: KeyRingBase): Promise<InternalOnMessageResponse> => {

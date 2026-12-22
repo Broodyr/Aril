@@ -18,18 +18,10 @@ vi.mock('webextension-polyfill', () => ({
 vi.mock('@/libs/messenger/extension', () => ({ sendToWindow: vi.fn() }));
 vi.mock('@/libs/keyring/keyring', () => ({ default: class {} }));
 vi.mock('@/libs/persistent-events', () => ({ default: class {} }));
-vi.mock('@/libs/common/browser-storage', async () => {
-  const { Storage } = await import('@enkryptcom/storage');
-  const { MemoryStorage } = await import('@enkryptcom/utils');
-  const storage = new MemoryStorage();
-  return {
-    default: class extends Storage {
-      constructor(namespace: string) {
-        super(namespace, { storage });
-      }
-    },
-  };
-});
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 vi.mock('@/libs/domain-state', () => ({
   default: class {
     getStateByDomain = async () => ({});

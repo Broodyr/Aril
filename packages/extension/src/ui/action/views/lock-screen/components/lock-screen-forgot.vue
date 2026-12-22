@@ -28,6 +28,10 @@
       @update:value="resetChanged"
     />
 
+    <p v-if="isError" class="lock-screen-forgot__error">
+      The wallet could not be reset. Please try again.
+    </p>
+
     <base-button
       title="Reset wallet"
       :click="resetAction"
@@ -48,11 +52,11 @@ import CloseIcon from '@action/icons/common/close-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import BaseInput from '@action/components/base-input/index.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
-import openOnboard from '@/libs/utils/open-onboard';
+import { resetWallet } from '@/libs/keyring/client';
 
 const reset = ref('');
 const isProcessing = ref(false);
+const isError = ref(false);
 defineEmits<{
   (e: 'toggle:forgot'): void;
 }>();
@@ -67,9 +71,15 @@ const isDisabled = computed(() => {
 
 const resetAction = async () => {
   isProcessing.value = true;
-  const keyring = new KeyRingBase();
-  await keyring.reset();
-  openOnboard();
+  isError.value = false;
+  try {
+    // closes this page and opens the setup page
+    await resetWallet();
+  } catch (e) {
+    console.error(e);
+    isError.value = true;
+    isProcessing.value = false;
+  }
 };
 </script>
 
@@ -112,6 +122,9 @@ const resetAction = async () => {
     line-height: 24px;
     color: @secondaryLabel;
     margin: 0 0 8px 0;
+  }
+  p&__error {
+    color: @error;
   }
   &__reset {
     width: 100%;

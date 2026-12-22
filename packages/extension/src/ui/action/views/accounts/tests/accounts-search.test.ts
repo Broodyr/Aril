@@ -9,13 +9,15 @@ const { state } = vi.hoisted(() => ({
   state: { calls: [] as string[][] },
 }));
 vi.mock('webextension-polyfill', () => ({ default: {} }));
-vi.mock('@/libs/keyring/keyring', () => ({
+vi.mock('@/libs/keyring/client', () => ({
+  deleteAccount: async (address: string) =>
+    state.calls.push(['delete', address]),
+  renameAccount: async (address: string, name: string) =>
+    state.calls.push(['rename', address, name]),
+}));
+vi.mock('@/libs/keyring/public-keyring', () => ({
   default: class {
-    getKeysArray = async () => [];
-    deleteAccount = async (address: string) =>
-      state.calls.push(['delete', address]);
-    renameAccount = async (address: string, name: string) =>
-      state.calls.push(['rename', address, name]);
+    getAccounts = async () => [];
   },
 }));
 vi.mock('@/libs/dapp-accounts', () => ({

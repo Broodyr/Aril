@@ -31,6 +31,13 @@ export enum InternalMethods {
   getNewAccount = 'enkrypt_getNewAccount',
   saveNewAccount = 'enkrypt_saveNewAccount',
   changeNetwork = 'enkrypt_changeNetwork',
+  createWallet = 'enkrypt_createWallet',
+  resetWallet = 'enkrypt_resetWallet',
+  revealPhrase = 'enkrypt_revealPhrase',
+  importAccount = 'enkrypt_importAccount',
+  renameAccount = 'enkrypt_renameAccount',
+  deleteAccount = 'enkrypt_deleteAccount',
+  waitForFoundAccounts = 'enkrypt_waitForFoundAccounts',
 }
 export interface SendMessage {
   [key: string]: any;

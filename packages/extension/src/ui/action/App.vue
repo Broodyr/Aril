@@ -50,7 +50,7 @@
           <transition :name="transitionName" mode="out-in">
             <component
               :is="Component"
-              :key="route.fullPath"
+              :key="`${route.fullPath} ${viewVersion}`"
               :network="currentNetwork"
               :account-info="accountHeaderData"
               @update:init="init"
@@ -84,6 +84,7 @@
 <script setup lang="ts">
 import DomainState from '@/libs/domain-state';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
+import { waitForFoundAccounts } from '@/libs/keyring/client';
 import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
 import {
   getAccountsByNetworkName,
@@ -197,6 +198,30 @@ const init = async () => {
   }
   await networksStore.setActiveNetworks();
   isLoading.value = false;
+  if (open.portfolio) showFoundAccounts().catch(console.error);
+};
+
+/** goes up when a list of accounts is out of date, to load the view anew */
+const viewVersion = ref(0);
+
+// Fork: after the first unlock the scan for more Bitcoin-family accounts goes
+// on by itself. What it finds appears without changing the view or network.
+const showFoundAccounts = async () => {
+  if (!(await waitForFoundAccounts())) return;
+  const network = currentNetwork.value;
+  const activeAccounts = await getAccountsByNetworkName(network.name);
+  const inactiveAccounts = await kr.getAccounts(
+    getOtherSigners(network.signer),
+  );
+  if (network !== currentNetwork.value) return;
+  accountHeaderData.value = {
+    ...accountHeaderData.value,
+    activeAccounts,
+    inactiveAccounts,
+    activeBalances: activeAccounts.map(() => '~'),
+  };
+  if (route.name === 'portfolio') viewVersion.value++;
+  await updateActiveBalances(network, activeAccounts);
 };
 
 const fetchAndSetRates = async () => {

@@ -39,8 +39,9 @@
         :is-keystore="isKeyStoreImport"
         :is-priv-key="isPrivKeyImport"
         v-bind="$attrs"
+        @imported="forgetKey"
         @close="close"
-        @back="enterPasswordAction"
+        @back="backFromImporting"
       />
 
       <import-account-private-key
@@ -69,7 +70,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, PropType } from 'vue';
+import { ref, watch, PropType } from 'vue';
 import AppDialog from '@action/components/app-dialog/index.vue';
 import ImportAccountStart from './views/import-account-start.vue';
 import ImportAccountKeystoreFile from './views/import-account-keystore-file.vue';
@@ -94,13 +95,14 @@ const keystorePassword = ref('');
 const keystorePassError = ref(false);
 const keystoreFile = ref<File>();
 const keystoreJSON = ref({});
-const keyPair = ref<KeyPairAdd>({
+const noKeyPair = (): KeyPairAdd => ({
   address: '',
   privateKey: '',
   publicKey: '',
   name: '',
   signerType: SignerType.secp256k1,
 });
+const keyPair = ref<KeyPairAdd>(noKeyPair());
 
 defineProps({
   network: {
@@ -123,6 +125,24 @@ const allVars = [
 const close = () => {
   model.value = false;
 };
+
+/** Once it is imported, the page has no more use for the key itself. */
+const forgetKey = () => {
+  keyPair.value = { ...keyPair.value, privateKey: '' };
+  keystoreJSON.value = {};
+  keystorePassword.value = '';
+};
+
+// This component stays when its dialog closes, so what it holds is cleared,
+// however it was closed.
+watch(model, () => {
+  startAction();
+  forgetKey();
+  keyPair.value = noKeyPair();
+  keystoreFile.value = undefined;
+  keystorePassError.value = false;
+  inputFileError.value = false;
+});
 
 const startAction = () => {
   allVars.forEach(val => (val.value = false));
@@ -148,6 +168,12 @@ const enterPasswordAction = () => {
   isEnterPassword.value = true;
 };
 
+const backFromImporting = () => {
+  keyPair.value = noKeyPair();
+  if (isPrivKeyImport.value) privateKeyAction();
+  else enterPasswordAction();
+};
+
 const importingAccountAction = () => {
   allVars.forEach(val => (val.value = false));
   isImportingAccount.value = true;
@@ -159,6 +185,7 @@ const updateKeystorePassword = (password: string) => {
 const fileSelected = (file: File) => {
   const reader = new FileReader();
   reader.addEventListener('load', event => {
+    if (!model.value) return; // closed meanwhile
     try {
       keystoreJSON.value = JSON.parse(event.target!.result as string);
       inputFileError.value = false;
@@ -172,6 +199,7 @@ const fileSelected = (file: File) => {
 };
 
 const walletUpdate = (wallet: KeyPairAdd) => {
+  if (!model.value) return; // closed meanwhile
   keyPair.value = wallet;
   importingAccountAction();
 };

@@ -27,6 +27,8 @@
         account, yolo account, etc.
       </p>
 
+      <p v-if="error" class="rename-account-form__error">{{ error }}</p>
+
       <div class="rename-account-form__buttons">
         <div class="rename-account-form__buttons-cancel">
           <base-button
@@ -52,8 +54,10 @@ import { PropType, ref, onMounted, computed } from 'vue';
 import AppDialog from '@action/components/app-dialog/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import { NodeType } from '@/types/provider';
+import { accountChangeError } from '../account-change-error';
 import { EnkryptAccount } from '@enkryptcom/types';
-import KeyRing from '@/libs/keyring/keyring';
+import { renameAccount as rename } from '@/libs/keyring/client';
+import PublicKeyRing from '@/libs/keyring/public-keyring';
 
 const model = defineModel<boolean>();
 const closeWindow = () => {
@@ -79,7 +83,7 @@ const props = defineProps({
   },
 });
 const currentNames: string[] = [];
-const keyring = new KeyRing();
+const error = ref('');
 
 const isValidName = computed(() => {
   if (accountName.value === props.account.name) return true;
@@ -93,19 +97,24 @@ onMounted(() => {
     (renameAccountInput.value as HTMLInputElement).focus();
   }
   accountName.value = props.account.name;
-  keyring.getKeysArray().then(accounts => {
+  new PublicKeyRing().getAccounts().then(accounts => {
     accounts.forEach(acc => currentNames.push(acc.name));
   });
 });
 const changeFocus = () => {
   isFocus.value = !isFocus.value;
 };
-const renameAccount = () => {
+const renameAccount = async () => {
   isProcessing.value = true;
-  keyring.renameAccount(props.account.address, accountName.value).then(() => {
-    closeWindow();
-    emit('update:init');
-  });
+  try {
+    await rename(props.account.address, accountName.value);
+  } catch (e) {
+    error.value = accountChangeError(e);
+    isProcessing.value = false;
+    return;
+  }
+  closeWindow();
+  emit('update:init');
 };
 </script>
 
@@ -130,6 +139,9 @@ const renameAccount = () => {
     letter-spacing: 0.5px;
     color: @tertiaryLabel;
     margin: 0 0 20px 0;
+  }
+  .rename-account-form__error {
+    color: @error;
   }
   &__input {
     width: 312px;

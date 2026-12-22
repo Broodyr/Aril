@@ -11,6 +11,10 @@
       @update:phrasevalidity="updateSelection(index, $event)"
     />
 
+    <p v-if="isError" class="double-check-phrase__error">
+      The wallet could not be created. Please try again.
+    </p>
+
     <base-button title="Next" :click="nextAction" :disabled="isDisabled" />
   </div>
 </template>
@@ -22,7 +26,7 @@ import { useOnboardStore } from './store';
 import { useRouter } from 'vue-router';
 import { ref, computed } from 'vue';
 import { chunk, shuffle, sample } from 'lodash';
-import { onboardInitializeWallets } from '@/libs/utils/initialize-wallet';
+import { useWalletState } from '../wallet-state';
 
 const router = useRouter();
 const store = useOnboardStore();
@@ -55,15 +59,19 @@ const updateSelection = (idx: number, val: boolean) => {
   validSelection.value[idx] = val;
 };
 
-const nextAction = () => {
+const walletState = useWalletState();
+const isError = ref(false);
+const nextAction = async () => {
   isInitializing.value = true;
-  onboardInitializeWallets({
-    mnemonic: phrase,
-    password,
-  }).then(() => {
-    isInitializing.value = false;
-    router.push({ name: routes.walletReady.name });
-  });
+  isError.value = false;
+  try {
+    if (await walletState.create({ mnemonic: phrase, password }))
+      await router.push({ name: routes.walletReady.name });
+  } catch (e) {
+    console.error('Creating the wallet failed', e);
+    isError.value = true;
+  }
+  isInitializing.value = false;
 };
 </script>
 
@@ -80,6 +88,13 @@ const nextAction = () => {
     line-height: 40px;
     letter-spacing: 0.25px;
     color: @primaryLabel;
+    margin: 0 0 16px 0;
+  }
+
+  &__error {
+    font-size: 14px;
+    line-height: 20px;
+    color: @error;
     margin: 0 0 16px 0;
   }
 }

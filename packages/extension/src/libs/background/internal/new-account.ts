@@ -1,5 +1,5 @@
 import { getCustomError } from '@/libs/error';
-import KeyRingBase from '@/libs/keyring/keyring';
+import type KeyRingBase from '@/libs/keyring/keyring';
 import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { KeyRecordAdd, RPCRequestType } from '@enkryptcom/types';
 

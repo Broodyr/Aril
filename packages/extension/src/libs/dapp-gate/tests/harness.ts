@@ -10,6 +10,7 @@ import { hexToBuffer } from '@enkryptcom/utils';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { ProviderName, ProviderType } from '@/types/provider';
+import { clearStored } from '@/libs/common/tests/memory-browser-storage';
 
 // Runs pages against the real background: the real page scripts, message
 // handler, providers and stored state. Only the edges are stand-ins: the
@@ -20,6 +21,8 @@ export interface Popup {
   method: string;
   domain: string;
   params: any[];
+  /** whether a locked wallet is unlocked first */
+  unlock: boolean;
 }
 type PopupAnswer = { result?: string; error?: unknown } | undefined;
 
@@ -52,19 +55,10 @@ vi.mock('webextension-polyfill', () => ({
     runtime: { getManifest: () => ({ manifest_version: 3 }) },
   },
 }));
-vi.mock('@/libs/common/browser-storage', async () => {
-  const { Storage } = await import('@enkryptcom/storage');
-  const { MemoryStorage } = await import('@enkryptcom/utils');
-  const storage = new MemoryStorage();
-  (globalThis as any).__clearStorage = () => storage.clear();
-  return {
-    default: class extends Storage {
-      constructor(namespace: string) {
-        super(namespace, { storage });
-      }
-    },
-  };
-});
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 vi.mock('@/libs/keyring/keyring', () => ({ default: class {} }));
 vi.mock('@/libs/keyring/public-keyring', () => ({
   default: class {
@@ -83,13 +77,14 @@ vi.mock('@/libs/utils/open-onboard', () => ({
 }));
 vi.mock('@/libs/window-promise', () => ({
   WindowPromise: class {
-    getResponse = async (path: string, message: string) => {
+    getResponse = async (path: string, message: string, unlock: boolean) => {
       const { method, options, params } = JSON.parse(message);
       const popup = {
         path: path.replace(/^.*\//, ''),
         method,
         domain: options?.domain,
         params,
+        unlock,
       };
       state.popups.push(popup);
       return state.answer!(popup);
@@ -265,7 +260,7 @@ export const restartBackground = async () => {
 };
 
 export const reset = async () => {
-  await (globalThis as any).__clearStorage?.();
+  await clearStored();
   Object.assign(state, {
     accounts: Object.values(wallet),
     isInitialized: true,

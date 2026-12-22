@@ -1,6 +1,7 @@
 import KeyRing from '@enkryptcom/keyring';
 import { InternalStorageNamespace } from '@/types/provider';
 import BrowserStorage from '../common/browser-storage';
+import { normalizePassword } from './password';
 import {
   EnkryptAccount,
   KeyPairAdd,
@@ -15,6 +16,9 @@ import {
 // minutes. Counted from the last unlock or use of a key.
 const LOCK_TIME = 8 * 60 * 60 * 1000;
 
+/** Fork: the background's, and only its: whoever has one can change the wallet.
+ * Pages ask it through `libs/keyring/client`, and read the list of accounts
+ * with `PublicKeyRing`. */
 export class KeyRingBase {
   #keyring: KeyRing;
   constructor() {
@@ -26,16 +30,14 @@ export class KeyRingBase {
     password: string;
     extraWord?: string;
   }): Promise<void> {
-    return this.#keyring.init(options.password, {
+    return this.#keyring.init(normalizePassword(options.password), {
       mnemonic: options.mnemonic,
       extraWord: options.extraWord,
     });
   }
-  async reset(): Promise<void> {
-    const resetPromises = Object.values(InternalStorageNamespace).map(name =>
-      new BrowserStorage(name).clear(),
-    );
-    await Promise.all(resetPromises);
+  /** Locks and forgets the seed at once, then removes the wallet. */
+  reset(): Promise<void> {
+    return this.#keyring.reset();
   }
   getNewAccount(options: {
     basePath: string;
@@ -75,19 +77,19 @@ export class KeyRingBase {
     return this.#keyring.getKeysObject();
   }
   addKeyPair(account: KeyPairAdd, password: string): Promise<EnkryptAccount> {
-    return this.#keyring.addKeyPair(account, password);
+    return this.#keyring.addKeyPair(account, normalizePassword(password));
   }
   isLocked(): boolean {
     return this.#keyring.isLocked();
   }
   unlock(password: string): Promise<void> {
-    return this.#keyring.unlockMnemonic(password);
+    return this.#keyring.unlockMnemonic(normalizePassword(password));
   }
   lock(): void {
     return this.#keyring.lock();
   }
   getMnemonic(password: string): Promise<MnemonicWithExtraWord> {
-    return this.#keyring.getMnemonic(password);
+    return this.#keyring.getMnemonic(normalizePassword(password));
   }
   isInitialized(): Promise<boolean> {
     return this.#keyring.isInitialized();

@@ -48,8 +48,7 @@ import BaseButton from '@action/components/base-button/index.vue';
 import LockScreenPasswordInput from './components/lock-screen-password-input.vue';
 import LockScreenForgot from './components/lock-screen-forgot.vue';
 import LockScreenTimer from './components/lock-screen-timer.vue';
-import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
-import { InternalMethods } from '@/types/messenger';
+import { unlock } from '@/libs/keyring/client';
 import { computed } from 'vue';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
 import { trackGenericEvents } from '@/libs/metrics';
@@ -71,23 +70,19 @@ const isUnlocking = ref(false);
 const unlockAction = async () => {
   if (isUnlocking.value) return;
   isUnlocking.value = true;
-  const unlockStatus = await sendToBackgroundFromAction({
-    message: JSON.stringify({
-      method: InternalMethods.unlock,
-      params: [password.value.trim(), true],
-    }),
-  });
-  if (unlockStatus.error) {
+  try {
+    await unlock(password.value);
+  } catch {
     isError.value = true;
     isUnlocking.value = false;
     trackGenericEvents(GenericEvents.login_error);
-  } else {
-    isError.value = false;
-    password.value = '';
-    emit('update:init');
-    setTimeout(() => (isUnlocking.value = false), 750);
-    trackGenericEvents(GenericEvents.login_success);
+    return;
   }
+  isError.value = false;
+  password.value = '';
+  emit('update:init');
+  setTimeout(() => (isUnlocking.value = false), 750);
+  trackGenericEvents(GenericEvents.login_success);
 };
 const forgotAction = () => {
   toggleForgot();

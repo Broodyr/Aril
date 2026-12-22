@@ -11,6 +11,8 @@
         To add it again, you need its private key or keystore file.
       </p>
 
+      <p v-if="error" class="delete-account-form__error">{{ error }}</p>
+
       <div class="delete-account-form__buttons">
         <div class="delete-account-form__buttons-cancel">
           <base-button
@@ -23,7 +25,7 @@
           <base-button
             title="Delete account"
             :click="deleteAccount"
-            :disabled="false"
+            :disabled="isProcessing"
             :red="true"
           />
         </div>
@@ -34,11 +36,12 @@
 
 <script setup lang="ts">
 import AppDialog from '@action/components/app-dialog/index.vue';
-import KeyRingBase from '@/libs/keyring/keyring';
+import { deleteAccount as remove } from '@/libs/keyring/client';
 import BaseButton from '@action/components/base-button/index.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { NodeType } from '@/types/provider';
-import { PropType } from 'vue';
+import { PropType, ref } from 'vue';
+import { accountChangeError } from '../account-change-error';
 
 const model = defineModel<boolean>();
 const closeWindow = () => {
@@ -58,12 +61,19 @@ const props = defineProps({
     default: () => ({}),
   },
 });
-const deleteAccount = () => {
-  const keyring = new KeyRingBase();
-  keyring.deleteAccount(props.account.address).then(() => {
-    closeWindow();
-    emit('update:init');
-  });
+const isProcessing = ref(false);
+const error = ref('');
+const deleteAccount = async () => {
+  isProcessing.value = true;
+  try {
+    await remove(props.account.address);
+  } catch (e) {
+    error.value = accountChangeError(e);
+    isProcessing.value = false;
+    return;
+  }
+  closeWindow();
+  emit('update:init');
 };
 </script>
 
@@ -92,6 +102,9 @@ const deleteAccount = () => {
   .delete-account-form__address {
     color: @primaryLabel;
     overflow-wrap: anywhere;
+  }
+  .delete-account-form__error {
+    color: @error;
   }
   &__buttons {
     display: flex;

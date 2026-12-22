@@ -26,7 +26,12 @@ import {
   sendToTab,
   newAccount,
   lock,
+  createWallet,
+  manageAccounts,
+  respond,
 } from './internal';
+import { finishReset, resetWallet } from './reset';
+import { waitForFoundAccounts } from '../utils/initialize-wallet';
 import { handlePersistentEvents } from './external';
 import SettingsState from '../settings-state';
 import { isGeoRestricted } from '../utils/screening';
@@ -41,8 +46,13 @@ class BackgroundHandler {
   #domainState: DomainState;
   #settingsState: SettingsState;
   #geoRestricted: boolean | undefined;
+  /** once a reset that was due is complete: nothing is read before that */
+  #ready: Promise<void>;
+  /** set by a reset, until the add-on has restarted */
+  #isResetting = false;
 
   constructor() {
+    this.#ready = finishReset();
     this.#keyring = new KeyRingBase();
     this.#persistentEvents = new PersistentEvents();
     this.#domainState = new DomainState();
@@ -60,22 +70,18 @@ class BackgroundHandler {
     });
   }
   async init(): Promise<void> {
+    await this.#ready;
     await handlePersistentEvents.bind(this)();
-    const enkryptSettings = await this.#settingsState.getEnkryptSettings();
-    if (!enkryptSettings.installedTimestamp) {
-      await this.#settingsState.setEnkryptSettings({
-        ...enkryptSettings,
-        ...{
-          installedTimestamp: new Date().getTime(),
-          randomUserID: randomUUID(),
-        },
-      });
-    } else {
-      await this.#settingsState.setEnkryptSettings({
-        ...enkryptSettings,
-        randomUserID: randomUUID(),
-      });
-    }
+    const { installedTimestamp } =
+      await this.#settingsState.getEnkryptSettings();
+    await this.#settingsState.setEnkryptSettings({
+      installedTimestamp: installedTimestamp || new Date().getTime(),
+      randomUserID: randomUUID(),
+    });
+  }
+  async #canServe(): Promise<void> {
+    await this.#ready;
+    if (this.#isResetting) throw new Error('The wallet is being reset');
   }
   /** Answers a page's request, always: with a result or with an error. */
   async externalHandler(
@@ -83,6 +89,7 @@ class BackgroundHandler {
     options: ExternalMessageOptions = { savePersistentEvents: true },
   ): Promise<OnMessageResponse> {
     try {
+      await this.#canServe();
       return await this.#handleExternal(msg, options);
     } catch (e) {
       console.error(e);
@@ -199,9 +206,29 @@ class BackgroundHandler {
     const network = await getProviderNetworkByName(name, selectedNetwork);
     if (network) provider.setRequestProvider(network);
   }
-  internalHandler(msg: Message): Promise<InternalOnMessageResponse> {
+  async internalHandler(msg: Message): Promise<InternalOnMessageResponse> {
+    await this.#canServe();
     const message = JSON.parse(msg.message) as RPCRequestType;
     switch (message.method) {
+      case InternalMethods.createWallet:
+        return createWallet(this.#keyring, message);
+      case InternalMethods.resetWallet:
+        return respond(async () => {
+          this.#isResetting = true;
+          try {
+            await resetWallet(this.#keyring);
+          } catch (e) {
+            this.#isResetting = false;
+            throw e;
+          }
+        });
+      case InternalMethods.revealPhrase:
+      case InternalMethods.importAccount:
+      case InternalMethods.renameAccount:
+      case InternalMethods.deleteAccount:
+        return manageAccounts(this.#keyring, message);
+      case InternalMethods.waitForFoundAccounts:
+        return respond(waitForFoundAccounts);
       case InternalMethods.sign:
         return sign(this.#keyring, message);
       case InternalMethods.getEthereumEncryptionPublicKey:

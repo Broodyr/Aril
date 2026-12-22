@@ -5,16 +5,14 @@
       <a v-if="isShowBackButton()" class="onboard__back" @click="router.go(-1)">
         <arrow-back />
       </a>
-      <router-view />
+      <wallet-exists
+        v-if="walletState.exists && !isReady"
+        :has-unused-phrase="walletState.hasUnusedPhrase"
+      />
+      <router-view v-else />
     </div>
 
-    <div
-      v-if="
-        route.name == 'create-wallet-wallet-ready' ||
-        route.name == 'restore-wallet-wallet-ready'
-      "
-      class="onboard__info"
-    >
+    <div v-if="isReady" class="onboard__info">
       <h4>Pin the Enkrypt extension</h4>
       <p>Click on <extension-icon /> in your browser</p>
       <p>
@@ -31,12 +29,35 @@ import ArrowBack from '@action/icons/common/arrow-back.vue';
 import ExtensionIcon from '@action/icons/tip/extension-icon.vue';
 import OnlineIcon from '@action/icons/tip/online-icon.vue';
 import PinIcon from '@action/icons/tip/pin-icon.vue';
-import { onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { isGeoRestricted } from '@/libs/utils/screening';
+import WalletExists from './wallet-exists.vue';
+import { useWalletState } from './wallet-state';
 
 const route = useRoute();
 const router = useRouter();
+const walletState = useWalletState();
+
+const isReady = computed(
+  () =>
+    route.name == 'create-wallet-wallet-ready' ||
+    route.name == 'restore-wallet-wallet-ready',
+);
+
+// Another tab may finish at any time: look whenever this one is used.
+const checkWallet = () => {
+  walletState.check().catch(console.error);
+};
+watch(() => route.name, checkWallet, { immediate: true });
+onMounted(() => {
+  window.addEventListener('focus', checkWallet);
+  document.addEventListener('visibilitychange', checkWallet);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', checkWallet);
+  document.removeEventListener('visibilitychange', checkWallet);
+});
 
 onMounted(async () => {
   isGeoRestricted().then(restricted => {
@@ -54,16 +75,14 @@ const isShowBackButton = () => {
   return (
     route.name &&
     route.name != 'new-wallet' &&
-    route.name != 'create-wallet-wallet-ready' &&
-    route.name != 'restore-wallet-wallet-ready'
+    !isReady.value &&
+    !walletState.exists
   );
 };
 
 const wrapClassObject = () => {
   return {
-    'onboard__wrap--ready':
-      route.name == 'create-wallet-wallet-ready' ||
-      route.name == 'restore-wallet-wallet-ready',
+    'onboard__wrap--ready': isReady.value,
   };
 };
 </script>
