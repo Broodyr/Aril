@@ -69,6 +69,7 @@ onMounted(async () => {
   margin: 0;
   padding-top: 0;
   box-sizing: border-box;
+  position: relative;
 }
 
 .network-dapps {

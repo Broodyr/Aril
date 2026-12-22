@@ -255,6 +255,11 @@ const closeSolanaStakingBanner = () => {
   }
 }
 
+/* :where, so that the absolute .container of the token dialog still wins */
+:where(.container) {
+  position: relative;
+}
+
 .network-assets {
   width: 100%;
   height: 100%;

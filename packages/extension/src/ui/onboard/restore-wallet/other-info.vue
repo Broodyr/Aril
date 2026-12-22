@@ -35,6 +35,7 @@ import scrollSettings from '@/libs/utils/scroll-settings';
 
 <style lang="less">
 @import '@action/styles/theme.less';
+@import '@action/styles/custom-scroll.less';
 
 .restore-wallet-other-info {
   h3 {
@@ -64,6 +65,10 @@ import scrollSettings from '@/libs/utils/scroll-settings';
     max-height: 488px;
     padding-right: 15px;
     box-sizing: border-box;
+
+    &.ps--active-y {
+      padding-right: 20px;
+    }
   }
 }
 </style>

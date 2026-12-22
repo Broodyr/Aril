@@ -277,6 +277,12 @@ const pasteFromClipboard = () => {
       &:first-child {
         flex: 1;
         height: 36px;
+        margin-right: 8px;
+      }
+
+      &:last-child {
+        width: 152px;
+        height: 32px;
       }
     }
 
