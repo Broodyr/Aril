@@ -47,7 +47,7 @@
         <template v-if="shown?.changes">
           <div
             v-for="item in shown.changes"
-            :key="item.mint ?? 'SOL'"
+            :key="item.mint ?? item.symbol"
             class="provider-verify-transaction__amount"
           >
             <img v-if="iconOf(item)" :src="iconOf(item)" />
@@ -65,7 +65,7 @@
             </div>
           </div>
           <p v-if="!shown.changes.length" class="no-changes">
-            None of your balances change.
+            Your SOL, tokens and stake don't change.
           </p>
         </template>
       </div>

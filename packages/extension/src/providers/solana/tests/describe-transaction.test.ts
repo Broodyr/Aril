@@ -5,6 +5,8 @@ import {
   AddressLookupTableProgram,
   Keypair,
   PublicKey,
+  StakeAuthorizationLayout,
+  StakeProgram,
   SystemProgram,
   TransactionInstruction,
   TransactionMessage,
@@ -271,6 +273,133 @@ describe('Solana transaction description', () => {
     ]);
     expect(rows[0].value).toBe(program.toBase58());
     expect(notices[0].text).toContain('whole account');
+  });
+
+  describe('stake accounts', () => {
+    const stake = key();
+    const staked = (
+      lamports: number,
+      { withdrawer = me, staker = me, lockedUntil = 0n, custodian = me } = {},
+    ): Account => {
+      const data = Buffer.alloc(200);
+      data.writeUInt32LE(2, 0);
+      staker.toBuffer().copy(data, 12);
+      withdrawer.toBuffer().copy(data, 44);
+      data.writeBigInt64LE(lockedUntil, 76);
+      custodian.toBuffer().copy(data, 92);
+      return { lamports, owner: StakeProgram.programId, data };
+    };
+    const HAS: Chain = [...BEFORE, [stake, staked(500 * SOL)]];
+
+    it('shows staked SOL that goes to someone else', async () => {
+      const { instructions } = StakeProgram.withdraw({
+        stakePubkey: stake,
+        authorizedPubkey: me,
+        toPubkey: thief,
+        lamports: 500 * SOL,
+      });
+      const { shown, instructions: listed } = await read(instructions, HAS, [
+        [stake, null],
+        [thief, wallet(500 * SOL)],
+      ]);
+      expect(shown).toEqual(['-500 SOL staked']);
+      expect(listed[0].label).toBe('1. Stake');
+    });
+
+    it('shows staked SOL that comes back', async () => {
+      const { shown, notices } = await read([opaque(stake, me)], HAS, [
+        [stake, staked(400 * SOL)],
+        [me, wallet(101 * SOL)],
+      ]);
+      expect(shown).toEqual(['-100 SOL staked', '+100 SOL']);
+      expect(notices).toEqual([]);
+    });
+
+    it('counts a split as staying', async () => {
+      const second = key();
+      const { shown } = await read(
+        [opaque(stake, second)],
+        [...HAS, [second, null]],
+        [
+          [stake, staked(200 * SOL)],
+          [second, staked(300 * SOL)],
+        ],
+      );
+      expect(shown).toEqual([]);
+    });
+
+    it.each([
+      [
+        'withdraw it',
+        { withdrawer: thief, staker: thief },
+        ['-500 SOL staked'],
+        'New owner of your staked SOL',
+      ],
+      ['manage it', { staker: thief }, [], 'May manage your staked SOL'],
+      [
+        'unlock it',
+        { lockedUntil: 4_000_000_000n, custodian: thief },
+        [],
+        'May unlock your staked SOL',
+      ],
+    ])(
+      'warns when someone else may %s',
+      async (_name, control, changes, label) => {
+        const { shown, rows, notices } = await read([opaque(stake)], HAS, [
+          [stake, staked(500 * SOL, control)],
+        ]);
+        expect(shown).toEqual(changes);
+        expect(rows).toMatchObject([{ label, value: thief.toBase58() }]);
+        expect(notices).toMatchObject([
+          { level: 'danger', text: expect.stringContaining('500 SOL') },
+        ]);
+      },
+    );
+
+    it('stays quiet about someone who could already', async () => {
+      const managed = staked(500 * SOL, { staker: thief });
+      const { rows, shown } = await read(
+        [opaque(stake)],
+        [...HAS, [stake, managed]],
+        [[stake, managed]],
+      );
+      expect([...rows, ...shown!]).toEqual([]);
+    });
+
+    it('still notices a plain handover when the effect is unknown', async () => {
+      const { instructions } = StakeProgram.authorize({
+        stakePubkey: stake,
+        authorizedPubkey: me,
+        newAuthorizedPubkey: thief,
+        stakeAuthorizationType: StakeAuthorizationLayout.Withdrawer,
+      });
+      const { notices } = await read(instructions, HAS, [], {
+        connection: {
+          simulateTransaction: () => Promise.reject(new Error()),
+        },
+      });
+      expect(notices).toMatchObject([{ level: 'danger' }]);
+    });
+  });
+
+  it('says what it can’t see when an unknown program seems to do nothing', async () => {
+    const fee: Chain = [[me, wallet(SOL - 5000)]];
+    const quiet = await read([opaque(theirs)], BEFORE, fee);
+    expect(quiet.shown).toEqual(['-0.000005 SOL']);
+    expect(quiet.notices).toMatchObject([
+      { level: 'warning', text: expect.stringContaining("doesn't know") },
+    ]);
+    // it does something, or runs nothing unknown
+    const swap = await read([opaque(mine)], BEFORE, [
+      ...fee,
+      [mine, tokens(me, 1n)],
+    ]);
+    const plain = await read(
+      [createTransferInstruction(mine, mine, me, 1n)],
+      BEFORE,
+      fee,
+    );
+    expect([...swap.notices, ...plain.notices]).toEqual([]);
   });
 
   describe('lookup tables', () => {

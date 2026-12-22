@@ -2,6 +2,7 @@ import {
   ComputeBudgetInstruction,
   ComputeBudgetProgram,
   PublicKey,
+  StakeProgram,
   SystemProgram,
   Transaction,
   TransactionInstruction,
@@ -43,6 +44,15 @@ const SYSTEM_CONTROL = [
   1, // Assign
   10, // AssignWithSeed
 ];
+// Stake program: four bytes.
+const STAKE_CONTROL = [
+  1, // Authorize
+  6, // SetLockup
+  8, // AuthorizeWithSeed
+  10, // AuthorizeChecked
+  11, // AuthorizeCheckedWithSeed
+  12, // SetLockupChecked
+];
 
 const toInstructions = (
   tx: Transaction | VersionedTransaction,
@@ -56,7 +66,7 @@ const toInstructions = (
 };
 
 /**
- * Whether the transaction hands control of tokens or of an account to someone
+ * Whether the transaction hands control of tokens, stake or an account to someone
  * else. Nothing moves when it's simulated, so a list of balance changes looks
  * harmless; this is how wallet drainers work.
  */
@@ -69,9 +79,12 @@ export const changesControl = (
       programId.equals(TOKEN_2022_PROGRAM_ID)
     )
       return TOKEN_CONTROL.includes(data[0]);
+    if (data.length < 4) return false;
+    const number = data.readUInt32LE(0);
     return (
-      programId.equals(SystemProgram.programId) &&
-      data.length >= 4 &&
-      SYSTEM_CONTROL.includes(data.readUInt32LE(0))
+      (programId.equals(SystemProgram.programId) &&
+        SYSTEM_CONTROL.includes(number)) ||
+      (programId.equals(StakeProgram.programId) &&
+        STAKE_CONTROL.includes(number))
     );
   });

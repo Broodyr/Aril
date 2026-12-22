@@ -4,6 +4,7 @@ import {
   AddressLookupTableProgram,
   Connection,
   PublicKey,
+  StakeProgram,
   SystemProgram,
   VersionedMessage,
   VersionedTransaction,
@@ -19,6 +20,7 @@ import {
 } from '@solana/spl-token';
 import { fromBase } from '@enkryptcom/utils';
 import { BigNumber } from 'bignumber.js';
+import { has } from 'lodash';
 import { showHidden } from '@/libs/signing/text';
 import { DetailRow, Notice } from '@/libs/signing/types';
 import { changesControl } from './send-rules';
@@ -27,6 +29,8 @@ import type { SPLTokenInfo } from '../types/sol-token';
 export interface BalanceChange {
   /** undefined: SOL */
   mint?: string;
+  /** SOL in stake accounts */
+  isStaked?: boolean;
   /** in base units, below 0 when it leaves */
   change: bigint;
   decimals: number;
@@ -155,6 +159,33 @@ const readTokens = ({
   };
 };
 
+interface StakeState {
+  /** may take it out, and change who else may do what */
+  withdrawer: string;
+  /** may choose the validator, or stop the staking */
+  staker: string;
+  /** until then, taking it out needs the custodian too */
+  lock?: { until: string; custodian: string };
+}
+const STAKE_PROGRAM = StakeProgram.programId.toBase58();
+const readStake = ({ program, data }: AccountState): StakeState | undefined => {
+  if (program !== STAKE_PROGRAM || data.length < 124) return undefined;
+  // 1: set up, 2: delegated; the others are nobody's
+  if (![1, 2].includes(data.readUInt32LE(0))) return undefined;
+  const keyAt = (at: number) =>
+    new PublicKey(data.subarray(at, at + 32)).toBase58();
+  const time = data.readBigInt64LE(76);
+  const epoch = data.readBigUInt64LE(84);
+  return {
+    staker: keyAt(12),
+    withdrawer: keyAt(44),
+    lock:
+      time > 0n || epoch > 0n
+        ? { until: `${time}:${epoch}`, custodian: keyAt(92) }
+        : undefined,
+  };
+};
+
 /** Something someone else gets a say over. */
 interface Handover {
   mint: string;
@@ -163,8 +194,17 @@ interface Handover {
   amount: bigint;
 }
 
+interface StakeHandover {
+  to: string;
+  kind: 'withdraw' | 'manage' | 'unlock';
+  lamports: bigint;
+}
+
 interface Effect {
   lamports: bigint;
+  /** in the account's stake accounts */
+  staked: bigint;
+  stakeHandovers: StakeHandover[];
   tokens: Map<string, bigint>;
   handovers: Handover[];
   /** the program that takes over the account itself */
@@ -180,6 +220,8 @@ const compare = (
   const mine = keys.indexOf(me);
   const effect: Effect = {
     lamports: mine < 0 ? 0n : after[mine].lamports - before[mine].lamports,
+    staked: 0n,
+    stakeHandovers: [],
     tokens: new Map(),
     handovers: [],
     newProgram:
@@ -189,7 +231,32 @@ const compare = (
         ? after[mine].program
         : undefined,
   };
+  const compareStake = (i: number) => {
+    const was = readStake(before[i]);
+    const is = readStake(after[i]);
+    const wasMine = was?.withdrawer === me;
+    const isMine = is?.withdrawer === me;
+    const { lamports } = after[i];
+    const hand = (kind: StakeHandover['kind'], to: string) =>
+      effect.stakeHandovers.push({ to, kind, lamports });
+    if (wasMine) effect.staked -= before[i].lamports;
+    if (isMine) effect.staked += lamports;
+    if (wasMine && is && !isMine) hand('withdraw', is.withdrawer);
+    if (!isMine) return;
+    if (is.staker !== me && !(wasMine && is.staker === was.staker))
+      hand('manage', is.staker);
+    if (
+      is.lock &&
+      !(
+        wasMine &&
+        is.lock.until === was.lock?.until &&
+        is.lock.custodian === was.lock.custodian
+      )
+    )
+      hand('unlock', is.lock.custodian);
+  };
   keys.forEach((_, i) => {
+    compareStake(i);
     const was = readTokens(before[i]);
     const is = readTokens(after[i]);
     const wasMine = was?.owner === me;
@@ -346,8 +413,38 @@ const describeHandover = (
   };
 };
 
+const describeStakeHandover = ({
+  to,
+  kind,
+  lamports,
+}: StakeHandover): { row: DetailRow; notice: Notice } => {
+  const some = `${format(lamports, 9)} SOL`;
+  const [label, text] = {
+    withdraw: [
+      'New owner of your staked SOL',
+      `hands over ${some} that you have staked. They could take it out later, even if nothing moves now.`,
+    ],
+    manage: [
+      'May manage your staked SOL',
+      `lets someone else decide where ${some} of yours is staked, or stop it from earning.`,
+    ],
+    unlock: [
+      'May unlock your staked SOL',
+      `locks ${some} that you have staked. Until the lock ends, you can only take it out if the address below agrees.`,
+    ],
+  }[kind];
+  return {
+    row: { label, value: to, note: some, isCode: true },
+    notice: {
+      level: 'danger',
+      text: `This ${text} Only continue if you trust this site.`,
+    },
+  };
+};
+
 const PROGRAMS: Record<string, string> = {
   [SystemProgram.programId.toBase58()]: 'System',
+  [STAKE_PROGRAM]: 'Stake',
   [TOKEN_PROGRAMS[0]]: 'Token',
   [TOKEN_PROGRAMS[1]]: 'Token 2022',
   ComputeBudget111111111111111111111111111111: 'Compute budget (fee)',
@@ -366,6 +463,9 @@ const describeInstructions = (message: VersionedMessage): DetailRow[] =>
       isCode: true,
     };
   });
+
+/** In lamports: what fees and small deposits come to. */
+const BARELY_ANYTHING = 10_000_000n;
 
 /**
  * Fork: what a transaction does to this account, read from the message that
@@ -411,8 +511,10 @@ export const describeTransaction = async (
         context,
       );
       const size = (change: bigint) => (change < 0n ? -change : change);
-      for (const handover of effect.handovers) {
-        const { row, notice } = describeHandover(handover, mints);
+      for (const { row, notice } of [
+        ...effect.stakeHandovers.map(describeStakeHandover),
+        ...effect.handovers.map(handover => describeHandover(handover, mints)),
+      ]) {
         rows.push(row);
         notices.push(notice);
       }
@@ -439,6 +541,18 @@ export const describeTransaction = async (
               },
             ]
           : []),
+        ...(effect.staked
+          ? [
+              {
+                isStaked: true,
+                change: effect.staked,
+                decimals: 9,
+                amount: format(size(effect.staked), 9),
+                name: 'Staked SOL',
+                symbol: 'SOL staked',
+              },
+            ]
+          : []),
         ...moved.map(([mint, change]) => {
           const token = mints.get(mint)!;
           return {
@@ -459,7 +573,21 @@ export const describeTransaction = async (
   if (!notices.length && changesControl(new VersionedTransaction(message)))
     notices.push({
       level: 'danger',
-      text: 'This transaction gives someone else control of tokens or of an account (approve, or a change of owner). They could take them later, even if nothing moves now. Only continue if you trust this site.',
+      text: 'This transaction gives someone else control of tokens, stake or an account (approve, or a change of owner). They could take them later, even if nothing moves now. Only continue if you trust this site.',
+    });
+  const instructions = describeInstructions(message);
+  const seemsIdle = changes?.every(
+    ({ mint, isStaked, change }) =>
+      !mint && !isStaked && change <= 0n && change > -BARELY_ANYTHING,
+  );
+  if (
+    seemsIdle &&
+    !notices.length &&
+    instructions.some(({ note }) => !has(PROGRAMS, [note!]))
+  )
+    notices.push({
+      level: 'warning',
+      text: "This hardly changes your SOL, tokens and stake, but it runs a program the wallet doesn't know. If you keep something there, such as a deposit, the wallet can't tell what happens to it. Only continue if you trust this site.",
     });
   if (payer !== me)
     rows.push({ label: 'Fee paid by', value: payer, isCode: true });
@@ -470,6 +598,6 @@ export const describeTransaction = async (
     fee,
     rows,
     notices,
-    instructions: describeInstructions(message),
+    instructions,
   };
 };
