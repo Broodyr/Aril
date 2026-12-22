@@ -83,7 +83,7 @@ Consequences:
 This started by **disabling at the registry level**, so upstream merges stayed easy.
 - ✅ **Unreachable code deleted (2026-12-21).** Upstream made 6 commits in three months, so keeping dead code for easy merges no longer paid. Gone: swap, Kadena, Massa, hardware wallets, NFTs and ordinal sends, cloud backups, the rate, banner, survey, updates and new-version code (upstream's version check with it), the five cut EVM networks, the SID name resolver, the Trezor content script, and files nothing used. The Firefox build went from 14.5 to 7.9 MB of script, `yarn.lock` from 3,042 to 1,364 packages. What stays because older wallets may hold it:
   - `SignerType` and `WalletType` values for deleted chains and devices, and `isHardware`/`HWOptions` on accounts. Such accounts still show; a hardware account's balance shows too, but the keyring refuses to sign for it ("Cannot use keyring for HW wallets").
-  - Every name in `InternalStorageNamespace`, so resetting the wallet still clears the databases of deleted features.
+  - Every name in `InternalStorageNamespace`, so resetting the wallet still clears the databases of deleted features. A test checks that the reset knows every store (`libs/background/tests/reset.test.ts`).
   - Swap rows in Activity: they show with the last status they had.
   - `packages/signers/kadena`: the keyring signs for Solana with it.
   - Still there though nothing uses it: `networks/tac.ts` (upstream waits for a working RPC), and the switched-off screening with its "Restricted" screen.
@@ -180,7 +180,7 @@ Audit of the rest (2026-11-01, Firefox): each page's stylesheets were compared w
 - `providers/bitcoin/libs/hd-account.ts`: gap-limit scan (20) of both chains from the xpub. A failed lookup fails the scan (never treated as "unused"). The cache (`BitcoinHDState`: highest used index per chain) only sizes the first request; losing it costs a longer scan, never coins. Scans are shared for 20 s between callers.
 - Haskoin API: balance, coins and activity cover all of an account's addresses; balances use MEW's multi-address endpoint (100 per request; confirmed working 2026-10-30) with a per-address fallback and one retry on 5xx; history uses 20 addresses per request.
 - Send: change goes to the first unused change address; each input is signed with its own address's key; after a broadcast the change index is marked used so the next send moves on even before the indexer sees it. Deposit shows the first unused receive address (never past the gap limit). Activity merges all addresses; payments between them aren't "incoming".
-- Restore: account discovery (BIP-44) adds Bitcoin Account 2, 3… while each has receive history, stopping at the first unused one; capped at 20 s so unlock can't hang.
+- Restore: account discovery (BIP-44) adds Bitcoin Account 2, 3… while each has receive history, stopping at the first unused one. Since 2026-12-22 the scan goes on after the unlock, at most 60 s per coin, and what it finds appears by itself (WP15).
 - Checked in Firefox with the public `abandon … about` seed (mainnet, real history): discovery added the used accounts; the scan followed account 1 to receive #41 and Deposit showed receive #42 (cross-checked by an independent derivation); with fake coins on receive #3 and change #0, a 0.0008 BTC send picked two of three coins, sent change to change #1, and the signed tx (caught before broadcast) had valid signatures from both keys, RBF, and a fee of exactly 1 sat/vB × 209 vB.
 - Upstream bugs found on the way, fixed: initAccounts could run twice at once (Enter + click on unlock) and create duplicate accounts; now single-flight, and the lock screen ignores a second unlock. An outgoing tx whose only output is OP_RETURN (no address) crashed the activity list; shown as "(no address)".
 - Known gaps: dApps (connect, `signPsbt`) see only the account's own address. A tx that is broadcast but never confirms leaves its change index skipped (harmless unless it happens 20 times in a row). The fix for the duplicate-accounts race is unit-level only: it needs a fresh restore to see live. Cached activity records are never rewritten by upstream's activity cache, only their status.
@@ -378,7 +378,7 @@ EVM, checked and fine or decided:
   - *Connected site:* `wallet_switchEthereumChain`, `wallet_addEthereumChain` for a network the wallet has, `btc_switchNetwork`, `dot_metadata_set` (which asks nothing and changes nothing, see below).
   - *Nothing:* connecting, node calls, `eth_accounts` and the like (an unconnected site gets an empty answer), `wallet_watchAsset` and adding a new network (both ask), and Solana sign-in, which connects the site when approved. `eth_chainId` is answered by the wallet, so a site can connect and switch away while the node is down.
   - A page without a host name (a local file) can't connect.
-  - **Connecting:** one queue for all providers, so there is one connect popup at a time; sites that are connected skip it. A refusal also answers that site's requests of the next 2 seconds. The popup's Connect button waits until the wallet has an account to give, which right after the first unlock can take a while.
+  - **Connecting:** one queue for all providers, so there is one connect popup at a time; sites that are connected skip it. A refusal also answers that site's requests of the next 2 seconds. The popup's Connect button waits until the wallet has an account to give. A new wallet has none until its first unlock, so then connecting asks for the password first (2026-12-22); otherwise it doesn't need one.
   - **Networks:** a site switches only its own tab, and the choice is saved for that site. When a tab moves on to another site, that one starts on its own saved network (or the default), not on the last site's.
   - **Adding a network (2026-12-22):** its server has to have the chain ID that was asked for, and a built-in network's chain ID is never saved, also not from the wallet's own form, which says so (`addCustomNetwork` in `libs/utils/networks.ts`). One that was saved before this stays listed under "My custom networks", to be deleted, but isn't used. The popup shows the server.
   - **Errors:** pages get an `Error` with the wallet's or node's own `code`, message and `data`: 4001 only when the user refuses, 4902 for a network the wallet doesn't have, 4200 for an unknown method, -32602 for parameters it can't use.
@@ -470,7 +470,7 @@ Audit (2026-10-30), by family:
 
 **Status (2026-11-01):** every chain is reviewed and fixed. Live sends are in WP6 and still to run, so don't hold more than test amounts on any of them yet.
 
-**Litecoin and Dogecoin keys, done.** Each coin has its own accounts, full BIP-84/BIP-44 like Bitcoin's: `m/84'/2'/<n>'` and `m/44'/3'/<n>'`, created at the next unlock, with account discovery on the two new coins (one 20-second cap shared with Bitcoin's). Testnet got its own too, `m/84'/1'/<n>'`, without discovery. A seed account now shows only on the coin in its path; imported keys still show on all four. Unit-tested against an independent derivation of three accounts on the public seed and the published first addresses (`ltc1qjmxnz78…`, `DBus3bam…`), and seen in Firefox on the test wallet (accounts created on those paths, no duplicate testnet account). The test coins moved to the new testnet account first (`16708297…`, 110 sats).
+**Litecoin and Dogecoin keys, done.** Each coin has its own accounts, full BIP-84/BIP-44 like Bitcoin's: `m/84'/2'/<n>'` and `m/44'/3'/<n>'`, created at the next unlock, with account discovery on the two new coins, side by side with Bitcoin's (WP15). Testnet got its own too, `m/84'/1'/<n>'`, without discovery. A seed account now shows only on the coin in its path; imported keys still show on all four. Unit-tested against an independent derivation of three accounts on the public seed and the published first addresses (`ltc1qjmxnz78…`, `DBus3bam…`), and seen in Firefox on the test wallet (accounts created on those paths, no duplicate testnet account). The test coins moved to the new testnet account first (`16708297…`, 110 sats).
 
 **Litecoin and Dogecoin sends, done.** `api-ss.ts` now extends the Haskoin API class, so balance, coins, change, activity and sends are the code Bitcoin uses.
 - **Balances always read 0 (fixed):** MEW's node stopped sending `unconfirmedBalance`, and upstream's sum most likely threw on it, and a catch answered 0. From reading the code, not from running the old build.
@@ -606,6 +606,24 @@ The rule: savings sit behind keys no one has seen; anything that has sent, signe
 
 **Process:** run the audit before every release (§5), and at each upstream merge read what changed in `yarn.lock`: a hijacked package arrives through there. The resolutions in the root `package.json` hold these floors through upstream lockfile merges. Drop one once upstream's own ranges reach the fixed version. When a new advisory lands, look it up in a fresh `stats.html` first: if the package isn't bundled, it can't run in the wallet.
 
+### WP15 — The keyring and stored data
+Built 2026-12-22.
+
+**Only the background has the keyring.** Creating, restoring, resetting, importing, renaming, deleting and revealing the phrase are requests to it (`libs/keyring/client.ts` on the page's side, `libs/background/internal` on the other). Pages read the list of accounts and whether there is a wallet (`PublicKeyRing`), nothing else. A test follows every page's imports and fails if one reaches the keyring (`libs/keyring/tests/only-owner.test.ts`).
+- The background checks the password itself for unlocking, revealing the phrase and importing. Renaming and deleting need an unlocked wallet. The 8-hour lock (WP5) and the key types a request names (WP8) are as they were.
+- Changes to the keyring run one after the other. Locking takes effect at once, also during an unlock or an import. An account's number follows from the accounts as well as from the stored counter, and an import that was cut short doesn't block the next.
+- Spaces around a password never count: `libs/keyring/password.ts`, applied by the keyring to every password it gets.
+- **Reset:** the background locks and forgets the seed, notes that a reset is due, clears every store and restarts the add-on. That closes its pages and ends scans, timers and sites' connections. The new background clears every store again before it answers anything, and then opens the setup page. A reset that was interrupted goes on at the next start. The theme and the portfolio's "Show zero balances" stay.
+- **Setup:** there is one wallet. A setup page stops as soon as there is one, also if another tab made it, and says when the phrase it showed is not in use. Asking twice for the very same wallet counts as success, in case the first answer got lost. Going back from the check shows the same phrase.
+- **First unlock:** the lock screen and a site's popup both create every chain's first account, before any scan. The scans for more Bitcoin, Litecoin and Dogecoin accounts then run side by side, and none holds up another or the unlock.
+- **Importing a key:** one that is already added, a wrong password and an invalid key each say so. The page forgets the key when it is imported or the dialog closes.
+
+**Storage** (`packages/storage`): one entry per key (`<store>/<key>`), where upstream rewrote one object with all of a store's keys on every change. `update(key, fn)` reads, changes and writes under a lock that the background and all pages share (Web Locks), and everything that changes what is stored uses it. Don't call the same store inside `fn`.
+- **The move from the old layout** happens per store, the first time it is used. The entries are written and read back, then marked as valid (`<store>:layout`), and only then is the old object removed. Until the mark, the old object is what counts, so an interrupted move starts over. If a store can't be moved (a full disk, say), it is still read from the old object, but nothing is saved to it until a later try works.
+- **Don't go back to an older version.** One from before this shows an empty wallet, since it doesn't know the new layout. The data is still there, and updating again brings it back. What the older version saved meanwhile is left alone and not used.
+- **Checked in Firefox 162** (temporary profiles, public test phrases): a wallet made with `0c44d4ab` (13 seed accounts, an imported Ethereum key, a connected site, an added network and token) and then updated. Every account gave the same signature (Polkadot's differ each time and were verified instead), the site was still connected, and a message and a transaction to a pretend node came out the same. Also: both reset paths while unlocked, with a page that kept writing, followed by another phrase; two setup tabs; a first unlock through a connect popup; importing Bitcoin and Solana keys twice; renaming, deleting and revealing the phrase. Interrupted and simultaneous moves are unit-tested, cut at every step.
+- **Known gaps:** deleting an imported account removes it from the list, but its encrypted key stays in the wallet's storage until a reset, because rewriting the keys takes the password. The restart was checked with the add-on loaded temporarily, not with the signed build or on Android.
+
 ## 3. Open hands-on checks
 
 Settled from source (2026-10-29), see the ✅ notes above: Base USDC detection, BTC add-account path, BTC Max output count, RBF, DOT send-all, dApp injection, Docker on Windows.
@@ -613,6 +631,7 @@ Settled from source (2026-10-29), see the ✅ notes above: Base USDC detection, 
 Still open (with the fork's own signed build, now that it exists; upstream first is no longer needed):
 - [ ] Does Firefox for Android install the signed fork from the file? How does the 800×600 UI render?
 - [ ] Does the wallet stay unlocked across the event page unloading on Android? (Desktop: yes, it never unloads; see WP5 item 3.)
+- [ ] Signed build: does Reset restart the add-on and open the setup page? Also on Android. (WP15)
 - [ ] Optional: confirm upstream's BTC account #1 in Sparrow (P2WPKH, `m/49'/0'/0'`).
 
 ## 4. Recovery map (after the fork's changes)
@@ -639,10 +658,11 @@ Your seed is the only backup required. The fork uses only standard BIP-84 paths,
 1. Tests: `npx vitest run -c ./configs/vitest.config.mts` in `packages/extension`, all passing.
 2. Formatting (`prettier --check` on changed files) and type-check compared with the last release: no new errors in changed files.
 3. Every screen the release changes, checked in Firefox in both themes, with SPEC's status lines updated.
-4. `yarn npm audit --all --recursive`: nothing new in key-handling or parsing code (WP14); `yarn.lock` changes read.
-5. `FORK_RELEASE` bumped in `manifest.firefox.ts` (AMO refuses a version it has seen).
-6. Reproducible Docker build in WSL (WP0 recipe), `release.zip` plus the `git archive` source zip.
-7. Upload; keep using the last signed version until the new one is signed.
+4. If stored data or the keyring changed: make a wallet with the last signed version, update it, and compare its accounts and signatures (WP15).
+5. `yarn npm audit --all --recursive`: nothing new in key-handling or parsing code (WP14); `yarn.lock` changes read.
+6. `FORK_RELEASE` bumped in `manifest.firefox.ts` (AMO refuses a version it has seen).
+7. Reproducible Docker build in WSL (WP0 recipe), `release.zip` plus the `git archive` source zip.
+8. Upload; keep using the last signed version until the new one is signed.
 
 ## 6. Out of scope (for now)
 Swaps, fiat on/off-ramps, NFTs, hardware wallets, WalletConnect, a standalone Android app, Chrome Web Store publishing.
