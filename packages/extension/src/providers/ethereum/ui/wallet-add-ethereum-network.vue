@@ -12,7 +12,7 @@
           <div class="provider-verify-transaction__info info-override">
             <img :src="Options.faviconURL" />
             <div class="provider-verify-transaction__info-info">
-              <h4>{{ Options.domain }}</h4>
+              <h4>{{ Options.site }}</h4>
             </div>
           </div>
         </div>
@@ -85,7 +85,8 @@ import ethIcon from '../networks/icons/eth.webp';
 const windowPromise = WindowPromiseHandler(1);
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

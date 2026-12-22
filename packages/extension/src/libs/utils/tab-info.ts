@@ -1,20 +1,21 @@
 import { ProviderRequestOptions } from '@/types/provider';
 import { Tabs } from 'webextension-polyfill';
-import URL from 'url-parse';
-
-const getDomain = (url?: string): string => (url ? new URL(url).hostname : '');
+import { siteName, toOrigin } from './site';
 
 /** What the wallet shows and checks about a tab's page. Fork: for a request,
- * `url` is the page that sent it, which the tab may have left since. */
+ * `page` is the one that sent it, which the tab may have left since. */
 export default (
   tab: Tabs.Tab,
-  url: string | undefined = tab.url,
+  page: { url: string; origin: string } = {
+    url: tab.url || '',
+    origin: toOrigin(tab.url),
+  },
 ): ProviderRequestOptions => {
-  const domain = getDomain(url);
-  const isInTab = domain === getDomain(tab.url);
+  const isInTab = page.origin === toOrigin(tab.url);
   return {
-    domain,
-    url: url || '',
+    origin: page.origin,
+    site: siteName(page.origin),
+    url: page.url,
     faviconURL: (isInTab && tab.favIconUrl) || '',
     title: (isInTab && tab.title) || '',
     tabId: tab.id || 0,

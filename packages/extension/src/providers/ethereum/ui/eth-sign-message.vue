@@ -14,7 +14,7 @@
         />
         <div class="sign-message__dapp-text">
           <span class="sign-message__dapp-label">Signature request from</span>
-          <h4 class="sign-message__dapp-domain">{{ Options.domain }}</h4>
+          <h4 class="sign-message__dapp-domain">{{ Options.site }}</h4>
         </div>
       </div>
 
@@ -113,7 +113,8 @@ const account = ref<EnkryptAccount>({
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -140,7 +141,7 @@ const {
   )) as EvmNetwork;
   account.value = Request.value.params![1] as EnkryptAccount;
   identicon.value = network.value.identicon(account.value.address);
-  return describeMessage(Request.value.params![0], options.domain);
+  return describeMessage(Request.value.params![0], options.origin);
 });
 onBeforeMount(reload);
 

@@ -1,35 +1,8 @@
-import { SignerType, WalletType } from '@enkryptcom/types';
 import { InternalStorageNamespace } from '@/types/provider';
 import BrowserStorage from '@/libs/common/browser-storage';
-import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { isAccountOfCoin } from '@/libs/utils/accounts';
-import Networks from '../../networks';
-import { IState, StorageKeys, StoredState } from './types';
+import { IState, StorageKeys } from './types';
 
-/** Fork: approvals are kept per network. One from before that carries over
- * only for a seed account, to the coin it belongs to. An imported key shows
- * on every network, so there's no telling which one was meant: the site has
- * to connect again. */
-const toCurrentState = async (stored?: StoredState): Promise<IState> => {
-  if (!stored?.approvedAccounts) return { networks: stored?.networks ?? {} };
-  const old = stored.approvedAccounts;
-  const accounts = (
-    await new PublicKeyRing().getAccounts([SignerType.secp256k1btc])
-  ).filter(account => account.walletType === WalletType.mnemonic);
-  const networks: IState['networks'] = {};
-  Object.values(Networks).forEach(network => {
-    const approved = old.filter(address =>
-      accounts.some(
-        account =>
-          account.address.toLowerCase() === address &&
-          isAccountOfCoin(account, network.basePath),
-      ),
-    );
-    if (approved.length) networks[network.name] = approved;
-  });
-  return { networks };
-};
-
+/** Fork: approvals are kept per network. */
 class AccountState {
   #storage: BrowserStorage;
   constructor() {
@@ -79,7 +52,7 @@ class AccountState {
     return state.networks[network] ?? [];
   }
   async deleteState(domain: string): Promise<void> {
-    await this.#storage.update<Record<string, StoredState>>(
+    await this.#storage.update<Record<string, IState>>(
       StorageKeys.accountsState,
       states => {
         if (!states?.[domain]) return undefined;
@@ -104,20 +77,20 @@ class AccountState {
     domain: string,
     change: (state: IState) => IState,
   ): Promise<void> {
-    await this.#storage.update<Record<string, StoredState>>(
+    await this.#storage.update<Record<string, IState>>(
       StorageKeys.accountsState,
-      async states => ({
+      states => ({
         ...states,
-        [domain]: change(await toCurrentState(states?.[domain])),
+        [domain]: change(states?.[domain] ?? { networks: {} }),
       }),
     );
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates = await this.getAllStates();
-    return toCurrentState(allStates[domain]);
+    return allStates[domain] ?? { networks: {} };
   }
-  async getAllStates(): Promise<Record<string, StoredState>> {
-    const allStates: Record<string, StoredState> = await this.#storage.get(
+  async getAllStates(): Promise<Record<string, IState>> {
+    const allStates: Record<string, IState> = await this.#storage.get(
       StorageKeys.accountsState,
     );
     if (!allStates) return {};

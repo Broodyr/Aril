@@ -25,6 +25,8 @@ import { waitForAccounts } from '@/libs/utils/accounts';
 
 const { Bitcoin, BitcoinTest, Litecoin, Dogecoin } = NetworkNames;
 
+const SITE = 'https://dapp.example';
+
 beforeEach(reset, 60_000);
 
 const CONNECT: [string, (page: Page) => Promise<any>][] = [
@@ -69,7 +71,7 @@ describe.each(CONNECT)('connecting on %s', (provider, ask) => {
     expect(await settle(ask(page))).toEqual(EXPECTED[provider]);
     expect(await settle(ask(page))).toEqual(EXPECTED[provider]);
     expect(state.popups).toHaveLength(1);
-    expect(state.popups[0].domain).toBe('dapp.example');
+    expect(state.popups[0].origin).toBe('https://dapp.example');
   });
 
   it('unlocks a wallet that has no accounts yet, and no other', async () => {
@@ -126,12 +128,12 @@ describe.each(CONNECT)('connecting on %s', (provider, ask) => {
     // they asked at once, so any of them may come first
     for (const index of [0, 1, 2]) {
       const answer = await next(index);
-      answer(state.popups[index].domain === 'second.example');
+      answer(state.popups[index].origin === 'https://second.example');
     }
     expect(await answers[0]).toMatchObject({ code: 4001 });
     expect(await answers[1]).toEqual(EXPECTED[provider]);
     expect(await answers[2]).toMatchObject({ code: 4001 });
-    expect(state.popups.map((p: Popup) => p.domain).sort()).toEqual([
+    expect(state.popups.map((p: Popup) => p.site).sort()).toEqual([
       'first.example',
       'second.example',
       'third.example',
@@ -187,6 +189,7 @@ describe('the connect queue', () => {
     await state.background.internalHandler({
       provider: 'bitcoin',
       tabId: second.tabId,
+      origin: 'https://two.example',
       message: JSON.stringify({
         method: 'enkrypt_changeNetwork',
         params: [Litecoin],
@@ -218,8 +221,8 @@ describe('an approval', () => {
   });
 
   it('of an empty address, stored earlier, counts for nothing', async () => {
-    await new SolState().setState({ approvedAccounts: [''] }, 'dapp.example');
-    expect(await new SolState().isConnected('dapp.example')).toBe(false);
+    await new SolState().setState({ approvedAccounts: [''] }, SITE);
+    expect(await new SolState().isConnected(SITE)).toBe(false);
     const page = await openPage('https://dapp.example/');
     expect(await settle(connect.solana(page))).toEqual(EXPECTED.solana);
     expect(state.popups).toHaveLength(1);
@@ -262,10 +265,10 @@ describe('a Solana sign-in', () => {
 
 describe('Bitcoin-family networks', () => {
   const LTC = 'ltc1q0xcqpzrky6eff2g52qdye53xkk9jxkvrffvf5w';
-  const site = 'dapp.example';
+  const site = SITE;
   let page: Page;
   beforeEach(async () => {
-    page = await openPage(`https://${site}/`);
+    page = await openPage(`${site}/`);
   });
   const PSBT = `70736274ff${'00'.repeat(8)}`;
   const useAccount = () =>
@@ -331,52 +334,6 @@ describe('Bitcoin-family networks', () => {
     picked[BitcoinTest] = wallet.btcImported;
     await connect.bitcoin(page);
     expect(await settle(page.bitcoin.signPsbt(PSBT))).toBe('approved');
-  });
-
-  it('keep a seed account’s old approval, on its own coin only', async () => {
-    await new BtcState().setState(
-      {
-        approvedAccounts: [
-          wallet.btcImported.address,
-          wallet.btc.address,
-          wallet.ltc.address,
-          'gone',
-        ],
-      } as any,
-      site,
-    );
-    const approvals = new BtcState();
-    const approved = (network: string) =>
-      approvals.getApprovedAddresses(site, network);
-    expect(await approved(Bitcoin)).toEqual([wallet.btc.address]);
-    expect(await approved(Litecoin)).toEqual([wallet.ltc.address]);
-    expect(await approved(Dogecoin)).toEqual([]);
-    expect(await approved(BitcoinTest)).toEqual([]);
-    expect(await settle(connect.bitcoin(page))).toEqual(EXPECTED.bitcoin);
-    expect(state.popups).toEqual([]);
-    // a new approval leaves the others as they are
-    await approvals.addApprovedAddress(
-      wallet.btcImported.address,
-      site,
-      Dogecoin,
-    );
-    expect(await approvals.getStateByDomain(site)).toEqual({
-      networks: {
-        [Bitcoin]: [wallet.btc.address],
-        [Litecoin]: [wallet.ltc.address],
-        [Dogecoin]: [wallet.btcImported.address],
-      },
-    });
-  });
-
-  it('drop an old approval of only an imported key', async () => {
-    await new BtcState().setState(
-      { approvedAccounts: [wallet.btcImported.address] } as any,
-      site,
-    );
-    expect(await new BtcState().isConnected(site)).toBe(false);
-    for (const refusal of await useAccount())
-      expect(refusal).toMatchObject(unauthorized);
   });
 
   it('pass a site’s signing options on, and finalize by default', async () => {

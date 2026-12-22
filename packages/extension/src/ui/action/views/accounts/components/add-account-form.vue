@@ -54,7 +54,7 @@
 import { PropType, ref, watch } from 'vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import { NodeType } from '@/types/provider';
-import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
+import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount, KeyRecordAdd, WalletType } from '@enkryptcom/types';
 import Keyring from '@/libs/keyring/public-keyring';
@@ -90,11 +90,9 @@ const setNewAccountInfo = async () => {
     signerType: props.network.signer[0],
     walletType: WalletType.mnemonic,
   };
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
-      method: InternalMethods.getNewAccount,
-      params: [keyReq],
-    }),
+  await sendUsingInternalMessengers({
+    method: InternalMethods.getNewAccount,
+    params: [keyReq],
   }).then(res => {
     if (res.result) {
       newAccount.value = JSON.parse(res.result) as EnkryptAccount;
@@ -131,11 +129,9 @@ const addAccount = async () => {
     signerType: props.network.signer[0],
     walletType: WalletType.mnemonic,
   };
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
-      method: InternalMethods.saveNewAccount,
-      params: [keyReq],
-    }),
+  await sendUsingInternalMessengers({
+    method: InternalMethods.saveNewAccount,
+    params: [keyReq],
   }).then(() => {
     emit('update:init');
     closeWindow();

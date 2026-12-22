@@ -4,6 +4,7 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import routes from './routes';
 import * as filters from '@action/utils/filters';
 import { createPinia } from 'pinia';
+import { connectPopup } from '@/libs/window-promise/popup';
 
 global.WeakMap = WeakMap;
 
@@ -24,3 +25,5 @@ app.use(router).use(pinia);
 app.config.globalProperties.$filters = filters;
 
 app.mount('#app');
+// Fork: a popup has nothing to go back to, so each view replaces the last.
+connectPopup(route => router.replace(route));

@@ -5,11 +5,11 @@ import AccountState from './accounts-state';
 
 const getAccounts: SiteAccess<SolanaProvider>['getAccounts'] = async (
   provider,
-  domain,
+  origin,
   network,
 ) =>
   pickApproved(
-    await new AccountState().getApprovedAddresses(domain),
+    await new AccountState().getApprovedAddresses(origin),
     await provider.KeyRing.getAccounts(network.signer),
   );
 

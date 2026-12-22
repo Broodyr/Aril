@@ -28,14 +28,14 @@ type NetworkOf<P extends GatedProvider> = P['network'];
 export interface SiteAccess<P extends GatedProvider> {
   isConnected(
     provider: P,
-    domain: string,
+    origin: string,
     network: NetworkOf<P>,
   ): Promise<boolean>;
   /** The wallet's accounts approved for the site on this network, the one in
    * use first. Only accounts that can sign on the network. */
   getAccounts(
     provider: P,
-    domain: string,
+    origin: string,
     network: NetworkOf<P>,
   ): Promise<EnkryptAccount[]>;
   /** Whether a site calls this account by this address. */
@@ -57,6 +57,8 @@ export interface GateContext<P extends GatedProvider, Params> {
   isConnected: () => Promise<boolean>;
   /** the site's approved accounts as of now */
   getAccounts: () => Promise<EnkryptAccount[]>;
+  /** whether the page that asked has gone meanwhile */
+  isGone: () => boolean;
   /** Opens a popup; throws its error, the user's refusal included. */
   popup: (
     route: { path: string },
@@ -145,18 +147,19 @@ export const createGate = <P extends GatedProvider>(
     const { network } = provider;
     const site = request.options ?? {
       url: '',
-      domain: '',
+      origin: '',
+      site: '',
       faviconURL: '',
       title: '',
       tabId: 0,
     };
-    // A page without a host name (a local file) can't be told from another,
-    // so it is never connected.
-    const { domain } = site;
+    // A page without an origin (a local file) can't be told from another, so
+    // it is never connected.
+    const { origin } = site;
     const isConnected = async () =>
-      !!domain && (await access.isConnected(provider, domain, network));
+      !!origin && (await access.isConnected(provider, origin, network));
     const getAccounts = async () =>
-      domain ? await access.getAccounts(provider, domain, network) : [];
+      origin ? await access.getAccounts(provider, origin, network) : [];
 
     let params: unknown;
     try {
@@ -172,11 +175,13 @@ export const createGate = <P extends GatedProvider>(
       network,
       isConnected,
       getAccounts,
+      isGone: () => !!request.signal?.aborted,
       popup: async (route, popupParams, { unlock } = { unlock: true }) => {
         const { error, result } = await new WindowPromise().getResponse(
           provider.getUIPath(route.path),
           JSON.stringify({ method, options: site, params: popupParams }),
           unlock,
+          request.signal,
         );
         if (error) throw error;
         return JSON.parse(result as string);

@@ -16,7 +16,7 @@
           <div class="provider-verify-transaction__info info-override">
             <img :src="Options.faviconURL" />
             <div class="provider-verify-transaction__info-info">
-              <h4>{{ Options.domain }}</h4>
+              <h4>{{ Options.site }}</h4>
             </div>
           </div>
         </div>
@@ -148,7 +148,8 @@ const tokenInfo = ref<CustomErc20Token>({
 const userBalance = ref<string>('');
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

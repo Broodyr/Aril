@@ -56,13 +56,13 @@ export const signIn: DappMethod<
       network,
       params.address,
     );
-    if (!account || !site.domain) throw unauthorized();
+    if (!account || !site.origin) throw unauthorized();
     const response: SolSignInResponse = await popup(provider.UIRoutes.solSign, [
       method,
       params.json,
       network.name,
     ]);
-    await new AccountState().addApprovedAddress(response.pubkey, site.domain);
+    await new AccountState().addApprovedAddress(response.pubkey, site.origin);
     return response;
   },
 };

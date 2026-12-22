@@ -23,7 +23,7 @@ const method: DappMethod<EthereumProvider, { chainId: unknown }> = {
         `${method}: provided network ${chainId} not supported`,
         ErrorCodes.unrecognizedChain,
       );
-    await switchSiteNetwork(provider, network, site.domain);
+    await switchSiteNetwork(provider, network, site.origin);
     return null;
   },
 };

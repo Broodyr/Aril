@@ -1,40 +1,17 @@
-import {
-  backgroundOnMessageFromWindow,
-  backgroundOnMessageFromNewWindow,
-  backgroundOnMessageFromAction,
-  backgroundOnMessageFromBackground,
-  backgroundOnMessageFromCS,
-} from '@/libs/messenger/extension';
-import { InternalOnMessageResponse } from '@/types/messenger';
-import { OnMessageResponse } from '@enkryptcom/types';
 import Browser from 'webextension-polyfill';
+import { keepAlive } from '@/libs/background/keep-alive';
+import { listen } from '@/libs/messenger/background';
 import openOnboard from '@/libs/utils/open-onboard';
 
-import(/* webpackChunkName: "background-chunk" */ '@/libs/background').then(
-  ({ default: BackgroundHandler }) => {
+// Everything that listens to the browser comes first, before the rest loads.
+listen(
+  import('@/libs/background').then(({ default: BackgroundHandler }) => {
     const backgroundHandler = new BackgroundHandler();
     backgroundHandler.init();
-    backgroundOnMessageFromNewWindow(
-      (msg): Promise<InternalOnMessageResponse> => {
-        return backgroundHandler.internalHandler(msg);
-      },
-    );
-    backgroundOnMessageFromWindow((msg): Promise<OnMessageResponse> => {
-      return backgroundHandler.externalHandler(msg);
-    });
-    backgroundOnMessageFromAction((msg): Promise<InternalOnMessageResponse> => {
-      return backgroundHandler.internalHandler(msg);
-    });
-    backgroundOnMessageFromBackground(
-      (msg): Promise<InternalOnMessageResponse> => {
-        return backgroundHandler.internalHandler(msg);
-      },
-    );
-    backgroundOnMessageFromCS((msg): Promise<OnMessageResponse> => {
-      return backgroundHandler.externalHandler(msg);
-    });
-  },
+    return backgroundHandler;
+  }),
 );
+keepAlive();
 
 Browser.runtime.onInstalled.addListener(object => {
   if (object.reason === 'install') {

@@ -18,7 +18,7 @@ import {
 import { PageSettingsType } from '@/libs/settings-state/types';
 import { EnkryptWindow } from '@/types/globals';
 import { v4 as randomUUID } from 'uuid';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
 
 export class Provider extends EventEmitter implements ProviderInterface {
   chainId: string | null;
@@ -157,7 +157,7 @@ const injectDocument = (
   options
     .sendMessageHandler(
       ProviderName.enkrypt,
-      JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
+      JSON.stringify({ method: PageMethods.getSettings, params: [] }),
     )
     .then((settings: PageSettingsType) => {
       if (!settings.evm.inject.disabled)

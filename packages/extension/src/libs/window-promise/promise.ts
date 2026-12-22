@@ -1,138 +1,107 @@
-import {
-  sendToBackgroundFromBackground,
-  sendToNewWindowFromBackground,
-} from '@/libs/messenger/extension';
+import Browser, { Runtime } from 'webextension-polyfill';
+import { askBackground } from '@/libs/messenger/background';
+import { forgetPopup, isSigning, popupPort } from '@/libs/messenger/popups';
 import { ProviderName } from '@/types/provider';
-import Browser from 'webextension-polyfill';
 import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { getCustomError, getError } from '../error';
 import getUiPath from '../utils/get-ui-path';
 import UIRoutes from '@/ui/provider-pages/enkrypt/routes/names';
 import { ErrorCodes } from '@/providers/ethereum/types';
+import type { PopupAnswer, PopupRequest } from './popup';
 
 const UNLOCK_PATH = getUiPath(UIRoutes.unlock.path, ProviderName.enkrypt);
+const LOADING_PATH = getUiPath(UIRoutes.loading.path, ProviderName.enkrypt);
+
+const declined = () => ({ error: getError(ErrorCodes.userRejected) });
+/** The page that asked is gone, so nobody waits for the answer. */
+const pageGone = () => ({ error: getError(ErrorCodes.disconnected) });
+
+let lastId = 0;
+/** Shows a view in the popup, and waits for what the user answers there. */
+const show = (
+  port: Runtime.Port,
+  path: string,
+  message: string,
+): Promise<InternalOnMessageResponse> =>
+  new Promise(resolve => {
+    const id = ++lastId;
+    port.onMessage.addListener(function listener(reply: unknown) {
+      if ((reply as PopupAnswer).id !== id) return;
+      port.onMessage.removeListener(listener);
+      resolve((reply as PopupAnswer).answer);
+    });
+    port.postMessage({ id, path, message } satisfies PopupRequest);
+  });
+
+const isLocked = async (): Promise<boolean> => {
+  const { result, error } = await askBackground({
+    message: JSON.stringify({ method: InternalMethods.isLocked }),
+  });
+  if (error) throw error;
+  return JSON.parse(result as string);
+};
+
+/** Fork: each popup has a connection of its own, over which it is told what to
+ * show and gives its answer. It loads one page, once. It used to be sent on to
+ * its view by address, and its answer went missing if the first page's
+ * connection ended after the second's had begun. */
 class WindowPromise {
-  private async getRawResponse(
-    url: string,
-    msg: string,
-    tabInfo: { tabId: number },
-  ): Promise<InternalOnMessageResponse> {
-    return new Promise(resolve => {
-      Browser.tabs.onUpdated.addListener(function listener(_tabId, info, tab) {
-        if (
-          info.status === 'complete' &&
-          _tabId === tabInfo.tabId &&
-          tab.url === url
-        ) {
-          resolve(
-            sendToNewWindowFromBackground(
-              {
-                provider: ProviderName.enkrypt,
-                message: msg,
-              },
-              tabInfo.tabId,
-            ),
-          );
-          Browser.tabs.onUpdated.removeListener(listener);
-        }
-      });
-      Browser.tabs.update(tabInfo.tabId, { url });
-    });
-  }
-
-  private removeTab(tabId: number) {
-    Browser.tabs.get(tabId).then(info => {
-      Browser.windows.remove(info.windowId!);
-    });
-  }
-
+  /** Closed without an answer counts as declined. `signal` says that the page
+   * that asked is gone. */
   async getResponse(
     url: string,
     msg: string,
     unlockKeyring = false,
+    signal?: AbortSignal,
   ): Promise<InternalOnMessageResponse> {
-    const loadingURL = '/index.html#/enkrypt/loading';
-    const tabInfo = {
-      tabId: -1,
-    };
-    const windowInfo = await Browser.windows.create({
-      url: loadingURL,
+    if (signal?.aborted) return pageGone();
+    const { id: windowId, tabs } = await Browser.windows.create({
+      url: Browser.runtime.getURL(LOADING_PATH),
       type: 'popup',
       focused: true,
       height: 600,
       width: 460,
     });
-    const validTabs = await Browser.tabs.query({
-      windowId: windowInfo.id,
+    const tabId = (tabs ?? (await Browser.tabs.query({ windowId })))[0]?.id;
+    if (tabId === undefined)
+      return { error: getCustomError('unknown error, no tabId') };
+
+    const connected = popupPort(tabId);
+    const cleanUp: (() => void)[] = [];
+    const ended = new Promise<InternalOnMessageResponse>(resolve => {
+      const onRemoved = (removed: number) => {
+        if (removed === tabId) resolve(declined());
+      };
+      Browser.tabs.onRemoved.addListener(onRemoved);
+      cleanUp.push(() => Browser.tabs.onRemoved.removeListener(onRemoved));
+      // closed before anyone listened
+      Browser.tabs.get(tabId).catch(() => resolve(declined()));
+      // One that was approved goes on to send and to note what it sent.
+      const onGone = () => {
+        if (!isSigning(tabId)) resolve(pageGone());
+      };
+      signal?.addEventListener('abort', onGone);
+      cleanUp.push(() => signal?.removeEventListener('abort', onGone));
+      if (signal?.aborted) onGone();
+      connected.then(port =>
+        port.onDisconnect.addListener(() => resolve(declined())),
+      );
     });
-    tabInfo.tabId = validTabs.length && validTabs[0].id ? validTabs[0].id : -1;
-    if (typeof tabInfo.tabId === 'undefined' || tabInfo.tabId === -1) {
-      return Promise.resolve({
-        error: getCustomError('unknown error, no tabId'),
-      });
-    }
-    const waitForWindow = async (): Promise<void> => {
-      while ((await Browser.tabs.get(tabInfo.tabId)).status !== 'complete') {}
-    };
-    await waitForWindow();
-    const monitorTabs = (): Promise<InternalOnMessageResponse> => {
-      return new Promise(resolve => {
-        const tabReplacedListener = (addedId: number, replacedId: number) => {
-          if (replacedId === tabInfo.tabId) {
-            tabInfo.tabId = addedId;
-          }
-        };
-        const tabListener = (_tabId: number) => {
-          if (_tabId === tabInfo.tabId) {
-            Browser.tabs.onRemoved.removeListener(tabListener);
-            Browser.tabs.onReplaced.removeListener(tabReplacedListener);
-            resolve({
-              error: getError(ErrorCodes.userRejected),
-            });
-          }
-        };
-        Browser.tabs.onRemoved.addListener(tabListener);
-        Browser.tabs.onReplaced.addListener(tabReplacedListener);
-      });
-    };
-    const executePromise = async (): Promise<InternalOnMessageResponse> => {
-      const isKeyRingLocked = await sendToBackgroundFromBackground({
-        provider: ProviderName.enkrypt,
-        message: JSON.stringify({
-          method: InternalMethods.isLocked,
-          params: [],
-        }),
-      }).then(res => JSON.parse(res.result as string));
-      if (unlockKeyring && isKeyRingLocked) {
-        const unlockKeyring = await this.getRawResponse(
-          Browser.runtime.getURL(UNLOCK_PATH),
-          msg,
-          tabInfo,
-        );
-        if (unlockKeyring.error) {
-          this.removeTab(tabInfo.tabId);
-          return unlockKeyring;
-        } else {
-          return await this.getRawResponse(
-            Browser.runtime.getURL(url),
-            msg,
-            tabInfo,
-          ).then(res => {
-            this.removeTab(tabInfo.tabId);
-            return res;
-          });
-        }
+    const answered = async (): Promise<InternalOnMessageResponse> => {
+      const port = await connected;
+      if (unlockKeyring && (await isLocked())) {
+        const unlocked = await show(port, UNLOCK_PATH, msg);
+        if (unlocked.error) return unlocked;
       }
-      return await this.getRawResponse(
-        Browser.runtime.getURL(url),
-        msg,
-        tabInfo,
-      ).then(res => {
-        this.removeTab(tabInfo.tabId);
-        return res;
-      });
+      return show(port, url, msg);
     };
-    return Promise.race([monitorTabs(), executePromise()]);
+    try {
+      return await Promise.race([ended, answered()]);
+    } finally {
+      cleanUp.forEach(undo => undo());
+      forgetPopup(tabId);
+      Browser.windows.remove(windowId!).catch(() => {}); // it may be closed
+    }
   }
 }
 export default WindowPromise;

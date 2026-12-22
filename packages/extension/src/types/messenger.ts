@@ -1,22 +1,8 @@
-import type { Endpoint } from '@enkryptcom/extension-bridge/dist/types';
 import type { ProviderName } from './provider';
-import type { OnMessageResponse, ProviderError } from '@enkryptcom/types';
+import type { ProviderError } from '@enkryptcom/types';
 
-export enum MessageType {
-  WINDOW_REQUEST = 'enkrypt_window_request',
-  NEWWINDOW_REQUEST = 'enkrypt_new_window_request',
-  ACTION_REQUEST = 'enkrypt_action_request',
-  CS_REQUEST = 'enkrypt_cs_request',
-  BACKGROUND_REQUEST = 'enkrypt_background_request',
-}
-export enum Destination {
-  contentScript = 'content-script',
-  background = 'background',
-  window = 'window',
-  newWindow = 'new-window',
-  popup = 'popup',
-}
-
+/** What the wallet's own pages can ask of the background. Which page may ask
+ * what is in `libs/messenger/allowed-calls.ts`. */
 export enum InternalMethods {
   getEthereumEncryptionPublicKey = 'enkrypt_eth_encryption_pubkey',
   ethereumDecrypt = 'enkrypt_eth_decrypt',
@@ -24,9 +10,6 @@ export enum InternalMethods {
   unlock = 'enkrypt_unlock_keyring',
   lock = 'enkrypt_lock_keyring',
   isLocked = 'enkrypt_is_locked_keyring',
-  newWindowInit = 'enkrypt_newWindowInit',
-  getSettings = 'enkrypt_getAllSettings',
-  newWindowUnload = 'enkrypt_newWindowUnload',
   sendToTab = 'enkrypt_sendToTab',
   getNewAccount = 'enkrypt_getNewAccount',
   saveNewAccount = 'enkrypt_saveNewAccount',
@@ -39,29 +22,24 @@ export enum InternalMethods {
   deleteAccount = 'enkrypt_deleteAccount',
   waitForFoundAccounts = 'enkrypt_waitForFoundAccounts',
 }
-export interface SendMessage {
-  [key: string]: any;
+/** What the wallet's page scripts ask for themselves, on any page. */
+export enum PageMethods {
+  getSettings = 'enkrypt_getAllSettings',
+  resume = 'enkrypt_resume',
+}
+
+/** The page in a tab that a call is about: only that site's, so that nothing
+ * reaches another one the tab has moved on to. */
+export interface SiteInTab {
   provider: ProviderName;
+  tabId: number;
+  origin: string;
+}
+export interface InternalMessage extends Partial<SiteInTab> {
+  /** an RPCRequestType as JSON */
   message: string;
 }
-export interface ActionSendMessage {
-  [key: string]: any;
-  provider?: ProviderName;
-  message: string;
-  tabId?: number;
-}
-export interface Message extends SendMessage {
-  sender: Endpoint;
-}
-
-export type onMessageType = (
-  message: Message,
-) => Promise<OnMessageResponse | void>;
-
 export interface InternalOnMessageResponse {
   result?: string;
   error?: ProviderError;
 }
-export type InternalMessageType = (
-  message: Message,
-) => Promise<InternalOnMessageResponse>;

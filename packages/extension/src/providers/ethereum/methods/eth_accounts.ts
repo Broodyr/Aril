@@ -8,7 +8,7 @@ const method: DappMethod<EthereumProvider> = {
   needs: 'nothing',
   parse: () => undefined,
   run: async ({ provider, method, site, getAccounts }) => {
-    if (site.domain && !(await provider.KeyRing.isInitialized()))
+    if (site.origin && !(await provider.KeyRing.isInitialized()))
       throttledOpenOnboard();
     const addresses = (await getAccounts()).map(account => account.address);
     return method === 'eth_coinbase' ? (addresses[0] ?? '') : addresses;

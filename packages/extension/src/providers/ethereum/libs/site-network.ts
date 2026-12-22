@@ -23,7 +23,7 @@ export const findNetworkByChainId = async (
 export const switchSiteNetwork = async (
   provider: EthereumProvider,
   network: EvmNetwork,
-  domain: string,
+  origin: string,
 ): Promise<void> => {
   trackNetwork(NetworkChangeEvents.NetworkChangeAPI, {
     provider: network.provider,
@@ -37,7 +37,7 @@ export const switchSiteNetwork = async (
       params: [toHexChainId(network.chainID)],
     }),
   );
-  await new DomainState().setSelectedNetwork(network.name, domain);
+  await new DomainState().setSelectedNetwork(network.name, origin);
   // only pins it in the wallet's own list
   await new NetworksState()
     .setNetworkStatus(network.name, true)

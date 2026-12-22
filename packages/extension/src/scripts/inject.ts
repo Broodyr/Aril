@@ -1,17 +1,11 @@
-import {
-  setWindowNamespace,
-  windowOnMessage,
-  providerSendMessage,
-} from '@/libs/messenger/window';
+import { connectToWallet } from '@/libs/messenger/page';
 import { ProviderName, ProviderType } from '@/types/provider';
 import EthereumProvider from '@/providers/ethereum/inject';
 import PolkadotProvider from '@/providers/polkadot/inject';
 import BitcoinProvider from '@/providers/bitcoin/inject';
 import SolanaProvider from '@/providers/solana/inject';
 
-import { InternalMethods } from '@/types/messenger';
-
-setWindowNamespace();
+const { listen, sendMessageHandler } = connectToWallet(window);
 (window as Window).enkrypt = {
   providers: {},
   settings: {},
@@ -20,40 +14,29 @@ const loadInjectedProviders = () => {
   EthereumProvider(window, {
     name: ProviderName.ethereum,
     type: ProviderType.evm,
-    sendMessageHandler: providerSendMessage,
+    sendMessageHandler,
   });
   PolkadotProvider(window, {
     name: ProviderName.polkadot,
     type: ProviderType.substrate,
-    sendMessageHandler: providerSendMessage,
+    sendMessageHandler,
   });
   BitcoinProvider(window, {
     name: ProviderName.bitcoin,
     type: ProviderType.bitcoin,
-    sendMessageHandler: providerSendMessage,
+    sendMessageHandler,
   });
   SolanaProvider(window, {
     name: ProviderName.solana,
     type: ProviderType.solana,
-    sendMessageHandler: providerSendMessage,
+    sendMessageHandler,
   });
 };
 
+// Listens first: the providers ask for the settings right away.
+// After an update of the add-on this script runs again in open pages, each
+// time with providers of its own.
+const { providers } = window.enkrypt;
+listen(({ provider, message }) => providers[provider].handleMessage(message));
 loadInjectedProviders();
-
-windowOnMessage(async (msg): Promise<void> => {
-  window['enkrypt']['providers'][msg.provider].handleMessage(msg.message);
-});
-window.addEventListener('load', () => {
-  providerSendMessage(
-    ProviderName.enkrypt,
-    JSON.stringify({ method: InternalMethods.newWindowInit }),
-  );
-});
-window.addEventListener('beforeunload', () => {
-  providerSendMessage(
-    ProviderName.enkrypt,
-    JSON.stringify({ method: InternalMethods.newWindowUnload }),
-  );
-});
 console.info('Enkrypt: Hello from IN');

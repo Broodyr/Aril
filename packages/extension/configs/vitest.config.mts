@@ -22,16 +22,6 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      // the page script's half of the bridge: test its source, not its build
-      {
-        find: '@enkryptcom/extension-bridge/dist/window',
-        replacement: fileURLToPath(
-          new URL(
-            '../../extension-bridge/src/window/index.ts',
-            import.meta.url,
-          ),
-        ),
-      },
       // for .vue files, whose imports tsconfigPaths leaves alone
       {
         find: '@action',

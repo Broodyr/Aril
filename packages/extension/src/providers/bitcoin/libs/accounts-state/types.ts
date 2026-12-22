@@ -5,7 +5,3 @@ export enum StorageKeys {
 export interface IState {
   networks: Record<string, string[]>;
 }
-/** Fork: approvals used to be one list for all Bitcoin-family networks. */
-export interface StoredState extends Partial<IState> {
-  approvedAccounts?: string[];
-}

@@ -35,11 +35,11 @@ vi.mock('@/providers/solana/libs/accounts-state', () =>
 );
 vi.mock('@/libs/domain-state', () => ({
   default: class {
-    getCurrentTabInfo = async () => ({ domain: '.site', tabId: 7 });
+    getCurrentTabInfo = async () => ({ origin: '.site', tabId: 7 });
   },
 }));
-vi.mock('@/libs/messenger/extension', () => ({
-  sendToBackgroundFromAction: async (message: any) => sent.push(message),
+vi.mock('@/libs/messenger/internal-messenger', () => ({
+  default: async (request: any, site: any) => sent.push({ request, site }),
 }));
 
 const switchOn = (provider: ProviderName) =>
@@ -71,10 +71,13 @@ describe('Switching accounts with a site open', () => {
     await switchOn(name);
     expect(approved[key]).toEqual(['new', 'old']);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ provider: name, tabId: 7 });
-    expect(JSON.parse(sent[0].message).params).toEqual([
-      { method: 'changeAddress', params: ['shown-new'] },
-    ]);
+    expect(sent[0]).toEqual({
+      request: {
+        method: 'enkrypt_sendToTab',
+        params: [{ method: 'changeAddress', params: ['shown-new'] }],
+      },
+      site: { provider: name, tabId: 7, origin: '.site' },
+    });
   });
 
   it('tells a site connected on another Bitcoin-family network nothing', async () => {

@@ -11,15 +11,18 @@ import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { ProviderName, ProviderType } from '@/types/provider';
 import { clearStored } from '@/libs/common/tests/memory-browser-storage';
+import * as fake from '@/libs/messenger/tests/fake-browser';
 
-// Runs pages against the real background: the real page scripts, message
-// handler, providers and stored state. Only the edges are stand-ins: the
-// popup window, the keyring's accounts, and the networks' nodes.
+// Runs pages against the real background: the real page scripts, content
+// script, message handler, providers and stored state. Only the edges are
+// stand-ins: the browser's ports, the popup window, the keyring's accounts,
+// and the networks' nodes.
 
 export interface Popup {
   path: string;
   method: string;
-  domain: string;
+  origin: string;
+  site: string;
   params: any[];
   /** whether a locked wallet is unlocked first */
   unlock: boolean;
@@ -35,25 +38,13 @@ const { state } = vi.hoisted(() => ({
     /** what the node answers, or `down` */
     node: null as null | 'down' | ((method: string, params: any) => any),
     nodeCalls: [] as string[],
-    tabs: {} as Record<number, any>,
-    sender: { tabId: 0, url: '' as string | undefined },
     onboardings: 0,
     background: null as any,
   },
 }));
 
-vi.mock('webextension-polyfill', () => ({
-  default: {
-    tabs: {
-      get: async (id: number) => {
-        if (!state.tabs[id]) throw new Error(`Invalid tab ID: ${id}`);
-        return { id, url: state.tabs[id].url, title: '', favIconUrl: '' };
-      },
-      // the tab in front is another site's
-      query: async () => [{ id: 99, url: 'https://in-front.example/' }],
-    },
-    runtime: { getManifest: () => ({ manifest_version: 3 }) },
-  },
+vi.mock('webextension-polyfill', async () => ({
+  default: (await import('@/libs/messenger/tests/fake-browser')).browser,
 }));
 vi.mock(
   '@/libs/common/browser-storage',
@@ -77,33 +68,25 @@ vi.mock('@/libs/utils/open-onboard', () => ({
 }));
 vi.mock('@/libs/window-promise', () => ({
   WindowPromise: class {
-    getResponse = async (path: string, message: string, unlock: boolean) => {
+    getResponse = async (
+      path: string,
+      message: string,
+      unlock: boolean,
+      signal: AbortSignal,
+    ) => {
       const { method, options, params } = JSON.parse(message);
       const popup = {
         path: path.replace(/^.*\//, ''),
         method,
-        domain: options?.domain,
+        origin: options?.origin,
+        site: options?.site,
         params,
         unlock,
+        signal,
       };
       state.popups.push(popup);
       return state.answer!(popup);
     };
-  },
-}));
-vi.mock('@/libs/messenger/extension', () => ({
-  sendToWindow: async (message: any, tabId: number) =>
-    state.tabs[tabId]?.providers[message.provider]?.handleMessage(
-      message.message,
-    ),
-}));
-// the page's half of the bridge: straight to the background, as text
-vi.mock('@enkryptcom/extension-bridge/dist/window', () => ({
-  setNamespace: () => {},
-  onMessage: () => {},
-  sendMessage: async (_type: string, message: any) => {
-    const sender = { context: 'window', ...state.sender };
-    return state.background.externalHandler({ ...message, sender });
   },
 }));
 vi.mock('isomorphic-ws', () => {
@@ -210,32 +193,32 @@ export const picked: Record<string, EnkryptAccount> = {};
 /** What the connect popups store and answer. */
 const connectPopups: Record<string, (popup: Popup) => Promise<unknown>> = {
   // spelled like this in the routes
-  'eth-conncet-dapp': async ({ domain }) => {
+  'eth-conncet-dapp': async ({ origin }) => {
     const { default: State } =
       await import('@/providers/ethereum/libs/accounts-state');
-    await new State().addApprovedAddress(picked.ethereum.address, domain);
+    await new State().addApprovedAddress(picked.ethereum.address, origin);
     return [picked.ethereum.address];
   },
-  'btc-connect-dapp': async ({ domain, params: [network] }) => {
+  'btc-connect-dapp': async ({ origin, params: [network] }) => {
     const { default: State } =
       await import('@/providers/bitcoin/libs/accounts-state');
     await new State().addApprovedAddress(
       picked[network].address,
-      domain,
+      origin,
       network,
     );
     return [picked[network].address];
   },
-  'sol-connect-dapp': async ({ domain }) => {
+  'sol-connect-dapp': async ({ origin }) => {
     const { default: State } =
       await import('@/providers/solana/libs/accounts-state');
-    await new State().addApprovedAddress(picked.solana.address, domain);
+    await new State().addApprovedAddress(picked.solana.address, origin);
     return [picked.solana.address];
   },
-  'dot-accounts': async ({ domain }) => {
+  'dot-accounts': async ({ origin }) => {
     const { default: State } =
       await import('@/providers/polkadot/libs/accounts-state');
-    await new State().addApprovedDomain(domain);
+    await new State().addApprovedDomain(origin);
     return true;
   },
 };
@@ -255,8 +238,13 @@ export const node = (method: string): any => {
 
 /** Starts the background anew, keeping what is stored. */
 export const restartBackground = async () => {
+  const { listen } = await import('@/libs/messenger/background');
+  fake.endBackground();
+  listen(Promise.resolve(await startBackground()));
+};
+export const startBackground = async () => {
   const { default: BackgroundHandler } = await import('@/libs/background');
-  state.background = new BackgroundHandler();
+  return (state.background = new BackgroundHandler());
 };
 
 export const reset = async () => {
@@ -268,9 +256,10 @@ export const reset = async () => {
     answer: agreeable,
     node,
     nodeCalls: [],
-    tabs: {},
     onboardings: 0,
   });
+  pages.clear();
+  fake.reset();
   Object.assign(picked, {
     ethereum: wallet.evmDapp,
     [NetworkNames.Bitcoin]: wallet.btc,
@@ -293,16 +282,29 @@ export const reset = async () => {
   await restartBackground();
 };
 
-/** A page in a tab, with the wallet's own scripts in it. */
+/** what each tab shows */
+const pages = new Map<number, { window: fake.FakeWindow }>();
+let lastPageTab = 0;
+
+/** A page in a tab, with the wallet's own scripts in it. `sender` is what
+ * the browser says of it besides. */
 export const openPage = async (
   url: string | undefined,
-  tabId = Object.keys(state.tabs).length + 1,
+  tabId = ++lastPageTab,
+  sender: object = {},
 ) => {
-  const { providerSendMessage } = await import('@/libs/messenger/window');
-  const sendMessageHandler = (provider: ProviderName, message: string) => {
-    state.sender = { tabId, url };
-    return providerSendMessage(provider, message);
-  };
+  const { connectToWallet } = await import('@/libs/messenger/page');
+  const { relay } = await import('@/libs/messenger/content');
+  pages.get(tabId)?.window.fire('pagehide');
+  const window = fake.createWindow();
+  pages.set(tabId, { window });
+  const tab = { id: tabId, windowId: 1, title: '', favIconUrl: '' };
+  fake.tabs.set(tabId, { ...tab, url: url ?? '' });
+  const runtime = fake.runtimeOf({ url, frameId: 0, tab, ...sender });
+  window.owner = 'content';
+  relay(window, runtime as any);
+  window.owner = 'page';
+  const { listen, sendMessageHandler } = connectToWallet(window);
   const { Provider: Ethereum } = await import('@/providers/ethereum/inject');
   const { Provider: Bitcoin } = await import('@/providers/bitcoin/inject');
   const { Provider: Solana } = await import('@/providers/solana/inject');
@@ -335,14 +337,18 @@ export const openPage = async (
         }).enable(dappName),
     },
   };
-  state.tabs[tabId] = { url, providers };
+  listen(({ provider, message }) =>
+    (providers as any)[provider].handleMessage(message),
+  );
   /** a raw message, as a page can send around the wallet's scripts */
   const send = (provider: string, method: unknown, params?: unknown) =>
     sendMessageHandler(
       provider as ProviderName,
       JSON.stringify({ method, params }),
     );
-  return { ...providers, send, tabId };
+  const settings = (message: string) =>
+    sendMessageHandler(ProviderName.enkrypt, message);
+  return { ...providers, send, settings, tabId, window, runtime };
 };
 export type Page = Awaited<ReturnType<typeof openPage>>;
 

@@ -6,7 +6,6 @@ import CustomNetworksState from '@/libs/custom-networks-state';
 import DomainState from '@/libs/domain-state';
 import { getExposedKeys, recordExposedKey } from '@/libs/exposed-keys';
 import NetworksState from '@/libs/networks-state';
-import PersistentEvents from '@/libs/persistent-events';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import SettingsState from '@/libs/settings-state';
 import { TokensState } from '@/libs/tokens-state';
@@ -196,16 +195,12 @@ describe('Two changes at once are both kept', () => {
     ]);
   });
 
-  it('for requests to repeat, addresses paid, settings and metadata', async () => {
-    const event = (n: number) => [{ n }, { result: `${n}` }] as any;
+  it('for addresses paid, settings and metadata', async () => {
     const network = {
       name: NetworkNames.Ethereum,
       displayAddress: (address: string) => address,
     };
     await Promise.all([
-      new PersistentEvents().addEvent(1, ...(event(1) as [any, any])),
-      new PersistentEvents().addEvent(1, ...(event(2) as [any, any])),
-      new PersistentEvents().addEvent(2, ...(event(3) as [any, any])),
       new RecentlySentAddressesState().addRecentlySentAddress(network, '0x1'),
       new RecentlySentAddressesState().addRecentlySentAddress(network, '0x2'),
       new SettingsState().setEnkryptSettings({ installedTimestamp: 5 }),
@@ -213,8 +208,6 @@ describe('Two changes at once are both kept', () => {
       new KnownMetadata().add('0x1', 1),
       new KnownMetadata().add('0x2', 2),
     ]);
-    const events = await new PersistentEvents().getAllEvents();
-    expect([events[1].length, events[2].length]).toEqual([2, 1]);
     expect(
       await new RecentlySentAddressesState().getRecentlySentAddresses(
         network.name,

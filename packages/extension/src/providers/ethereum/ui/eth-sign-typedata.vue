@@ -14,7 +14,7 @@
         />
         <div class="sign-typedata__dapp-text">
           <span class="sign-typedata__dapp-label">Signature request from</span>
-          <h4 class="sign-typedata__dapp-domain">{{ Options.domain }}</h4>
+          <h4 class="sign-typedata__dapp-domain">{{ Options.site }}</h4>
         </div>
       </div>
 
@@ -175,7 +175,8 @@ const account = ref<EnkryptAccount>({
 const identicon = ref<string>('');
 const windowPromise = WindowPromiseHandler(4);
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

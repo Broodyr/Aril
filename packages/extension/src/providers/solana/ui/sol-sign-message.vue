@@ -30,7 +30,7 @@
           <img :src="Options.faviconURL || network.icon" />
           <div class="common-popup__info-info">
             <h4>{{ Options.title }}</h4>
-            <p>{{ Options.domain }}</p>
+            <p>{{ Options.site }}</p>
           </div>
         </div>
 
@@ -88,7 +88,8 @@ const account = ref<EnkryptAccount>({
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -129,7 +130,7 @@ const {
         )
       : hexToBuffer(request.message);
   return describeMessage(bytes, {
-    domain: options.domain,
+    origin: options.origin,
     publicKey: hexToBuffer(solAccount.address),
   });
 });

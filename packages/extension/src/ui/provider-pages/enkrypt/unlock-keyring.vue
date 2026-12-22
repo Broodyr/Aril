@@ -84,7 +84,8 @@ const isError = ref(false);
 const isForgot = ref(false);
 const errorMsg = ref('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

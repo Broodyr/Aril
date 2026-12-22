@@ -112,7 +112,7 @@ const method: SiteMethod<EthereumProvider, Partial<AddEthereumChainPayload>> = {
       network = await findNetworkByChainId(options.chainID);
       if (!network) throw new Error(`${method}: the network wasn't added`);
     }
-    await switchSiteNetwork(provider, network, site.domain);
+    await switchSiteNetwork(provider, network, site.origin);
     return null;
   },
 };

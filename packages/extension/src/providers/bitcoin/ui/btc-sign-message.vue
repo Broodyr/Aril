@@ -30,7 +30,7 @@
           <img :src="Options.faviconURL" />
           <div class="common-popup__info-info">
             <h4>{{ Options.title }}</h4>
-            <p>{{ Options.domain }}</p>
+            <p>{{ Options.site }}</p>
           </div>
         </div>
 
@@ -80,7 +80,8 @@ const account = ref<EnkryptAccount>({
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -127,7 +128,7 @@ const approve = async () => {
         await recordExposedKey(
           network.value.displayAddress(account.value.address),
           'message',
-          Options.value.domain,
+          Options.value.site,
         );
       Resolve.value(res);
     })

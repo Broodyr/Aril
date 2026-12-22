@@ -85,7 +85,7 @@
 import DomainState from '@/libs/domain-state';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { waitForFoundAccounts } from '@/libs/keyring/client';
-import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
+import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import {
   getAccountsByNetworkName,
   getOtherSigners,
@@ -170,10 +170,8 @@ const toggleDepositWindow = () => {
 };
 
 const isKeyRingLocked = async (): Promise<boolean> => {
-  return await sendToBackgroundFromAction({
-    message: JSON.stringify({ method: InternalMethods.isLocked, params: [] }),
-    provider: currentNetwork.value.provider,
-    tabId: await domainState.getCurrentTabId(),
+  return await sendUsingInternalMessengers({
+    method: InternalMethods.isLocked,
   }).then(res => JSON.parse(res.result || 'true'));
 };
 
@@ -311,51 +309,38 @@ const setNetwork = async (
       params: { id: network.name },
       query: open.asset ? { asset: open.asset } : undefined,
     });
-  const tabId = await domainState.getCurrentTabId();
-  const curSavedNetwork = await domainState.getSelectedNetWork(
-    await domainState.getCurrentDomain(),
-  );
+  const { tabId, origin } = await domainState.getCurrentTabInfo();
+  const siteInTab = { provider: network.provider, tabId, origin };
+  const curSavedNetwork = await domainState.getSelectedNetWork(origin);
 
-  if (
-    curSavedNetwork !== network.name &&
-    (currentNetwork.value as EvmNetwork).chainID
-  ) {
-    await sendToBackgroundFromAction({
-      message: JSON.stringify({
-        method: InternalMethods.changeNetwork,
-        params: [currentNetwork.value.name],
-      }),
-      provider: currentNetwork.value.provider,
-      tabId,
-    });
-    await sendToBackgroundFromAction({
-      message: JSON.stringify({
+  if (curSavedNetwork !== network.name && (network as EvmNetwork).chainID) {
+    await sendUsingInternalMessengers(
+      { method: InternalMethods.changeNetwork, params: [network.name] },
+      siteInTab,
+    );
+    await sendUsingInternalMessengers(
+      {
         method: InternalMethods.sendToTab,
         params: [
           {
             method: MessageMethod.changeChainId,
-            params: [(currentNetwork.value as EvmNetwork).chainID],
+            params: [(network as EvmNetwork).chainID],
           },
         ],
-      }),
-      provider: currentNetwork.value.provider,
-      tabId,
-    });
+      },
+      siteInTab,
+    );
   }
   // Fork: the tab's site follows the network picked here. It used to be told
   // to ask for the switch itself, which only a connected site may.
   if (network.provider === ProviderName.bitcoin)
-    await sendToBackgroundFromAction({
-      message: JSON.stringify({
-        method: InternalMethods.changeNetwork,
-        params: [network.name],
-      }),
-      provider: network.provider,
-      tabId,
-    });
+    await sendUsingInternalMessengers(
+      { method: InternalMethods.changeNetwork, params: [network.name] },
+      siteInTab,
+    );
 
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
+  await sendUsingInternalMessengers(
+    {
       method: InternalMethods.sendToTab,
       params: [
         {
@@ -363,14 +348,10 @@ const setNetwork = async (
           params: [network.name],
         },
       ],
-    }),
-    provider: currentNetwork.value.provider,
-    tabId,
-  });
-  domainState.setSelectedNetwork(
-    network.name,
-    await domainState.getCurrentDomain(),
+    },
+    siteInTab,
   );
+  domainState.setSelectedNetwork(network.name, origin);
 
   await updateActiveBalances(network, activeAccounts);
 };
@@ -485,11 +466,7 @@ const isLocked = computed(() => {
  * ------------------- */
 
 const lockAction = async () => {
-  sendToBackgroundFromAction({
-    message: JSON.stringify({ method: InternalMethods.lock }),
-    provider: currentNetwork.value.provider,
-    tabId: await domainState.getCurrentTabId(),
-  });
+  sendUsingInternalMessengers({ method: InternalMethods.lock });
   router.push({ name: 'lock-screen' });
 };
 </script>

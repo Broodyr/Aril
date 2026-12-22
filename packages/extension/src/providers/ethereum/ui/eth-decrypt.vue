@@ -22,7 +22,7 @@
           />
           <div class="decrypt-msg__dapp-text">
             <span class="decrypt-msg__dapp-label">Request from</span>
-            <h4 class="decrypt-msg__dapp-domain">{{ Options.domain }}</h4>
+            <h4 class="decrypt-msg__dapp-domain">{{ Options.site }}</h4>
           </div>
         </div>
 
@@ -75,7 +75,7 @@
           </div>
           <p>
             Only decrypt if you trust this site. The decrypted content will be
-            shared with <strong>{{ Options.domain }}</strong
+            shared with <strong>{{ Options.site }}</strong
             >.
           </p>
         </div>
@@ -118,7 +118,8 @@ const account = ref<EnkryptAccount>({
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

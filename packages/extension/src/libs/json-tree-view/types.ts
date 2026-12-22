@@ -14,12 +14,7 @@ export enum ItemType {
 }
 
 export type ValueTypes =
-  | unknown
-  | string
-  | number
-  | bigint
-  | boolean
-  | undefined;
+  unknown | string | number | bigint | boolean | undefined;
 
 export type ItemData = {
   key: string;

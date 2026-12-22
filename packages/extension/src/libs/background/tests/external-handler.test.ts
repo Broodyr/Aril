@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ProviderName, ProviderRequestOptions } from '@/types/provider';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
+import { toOrigin } from '@/libs/utils/site';
 import SettingsState from '@/libs/settings-state';
 import BackgroundHandler from '..';
 
@@ -15,9 +16,7 @@ vi.mock('webextension-polyfill', () => ({
     runtime: { getManifest: () => ({ manifest_version: 3 }) },
   },
 }));
-vi.mock('@/libs/messenger/extension', () => ({ sendToWindow: vi.fn() }));
 vi.mock('@/libs/keyring/keyring', () => ({ default: class {} }));
-vi.mock('@/libs/persistent-events', () => ({ default: class {} }));
 vi.mock(
   '@/libs/common/browser-storage',
   () => import('@/libs/common/tests/memory-browser-storage'),
@@ -40,12 +39,21 @@ vi.mock('@/providers', () => ({
   },
 }));
 
-const request = async (url?: string) => {
-  await new BackgroundHandler().externalHandler({
-    provider: ProviderName.ethereum,
-    message: JSON.stringify({ method: 'eth_accounts', params: [] }),
-    sender: { context: 'window', tabId: 7, url },
-  });
+const pageAt = (url: string) => ({
+  tabId: 7,
+  url,
+  origin: toOrigin(url),
+  signal: new AbortController().signal,
+  notify: () => {},
+});
+const request = async (url: string) => {
+  await new BackgroundHandler().externalHandler(
+    {
+      provider: ProviderName.ethereum,
+      message: JSON.stringify({ method: 'eth_accounts', params: [] }),
+    },
+    pageAt(url),
+  );
   return requests[0].options;
 };
 
@@ -61,7 +69,8 @@ beforeEach(() => {
 describe('site of a dApp request', () => {
   it('is the page that sent it', async () => {
     expect(await request('https://dapp.example/page')).toEqual({
-      domain: 'dapp.example',
+      origin: 'https://dapp.example',
+      site: 'dapp.example',
       url: 'https://dapp.example/page',
       title: 'dApp',
       faviconURL: 'https://dapp.example/icon.png',
@@ -71,7 +80,8 @@ describe('site of a dApp request', () => {
 
   it('stays the page that sent it when the tab has moved on', async () => {
     expect(await request('https://sender.example/')).toEqual({
-      domain: 'sender.example',
+      origin: 'https://sender.example',
+      site: 'sender.example',
       url: 'https://sender.example/',
       title: '',
       faviconURL: '',
@@ -79,8 +89,23 @@ describe('site of a dApp request', () => {
     });
   });
 
-  it('is empty when the sender is unknown', async () => {
-    expect((await request()).domain).toBe('');
+  it('names another port or scheme on the same host as another site', async () => {
+    expect(await request('http://dapp.example/page')).toMatchObject({
+      origin: 'http://dapp.example',
+      site: 'http://dapp.example',
+      title: '',
+      faviconURL: '',
+    });
+    requests.length = 0;
+    expect(await request('https://dapp.example:8443/')).toMatchObject({
+      origin: 'https://dapp.example:8443',
+      site: 'dapp.example:8443',
+      title: '',
+    });
+  });
+
+  it('is empty for a page without one', async () => {
+    expect((await request('file:///C:/page.html')).origin).toBe('');
   });
 });
 
@@ -97,11 +122,13 @@ describe('wallet settings a page can read', () => {
     });
     await settings.setBtcSettings({ injectUnisat: true });
     await settings.setCurrencySettings({ value: 'EUR' });
-    const { result } = await new BackgroundHandler().externalHandler({
-      provider: ProviderName.enkrypt,
-      message: JSON.stringify({ method: InternalMethods.getSettings }),
-      sender: { context: 'window', tabId: 7 },
-    });
+    const { result } = await new BackgroundHandler().externalHandler(
+      {
+        provider: ProviderName.enkrypt,
+        message: JSON.stringify({ method: PageMethods.getSettings }),
+      },
+      pageAt('https://dapp.example/'),
+    );
     expect(JSON.parse(result!)).toEqual({
       evm: { inject: { disabled: true } },
       substrate: { injectPolkadotjs: false },

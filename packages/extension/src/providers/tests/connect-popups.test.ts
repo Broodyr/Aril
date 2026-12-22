@@ -27,7 +27,13 @@ vi.mock('@/libs/window-promise', () => ({
   WindowPromiseHandler: async () => ({
     Request: ref({ params: [state.network] }),
     Resolve: ref((answer: any) => state.resolve(answer)),
-    options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
+    options: {
+      origin: 'https://dapp.example',
+      site: 'dapp.example',
+      title: '',
+      faviconURL: '',
+      url: '',
+    },
   }),
 }));
 vi.mock(

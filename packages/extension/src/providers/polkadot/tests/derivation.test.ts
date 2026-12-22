@@ -36,9 +36,7 @@ describe('Fork DOT accounts use polkadot-js paths', () => {
     const second = await keyring.createAndSaveKey(key);
 
     expect(assetHubDot.signer[0]).toBe(SignerType.sr25519);
-    expect(polkadotEncodeAddress(first.address, assetHubDot.prefix)).toBe(
-      root,
-    );
+    expect(polkadotEncodeAddress(first.address, assetHubDot.prefix)).toBe(root);
     expect(polkadotEncodeAddress(second.address, assetHubDot.prefix)).toBe(
       child0,
     );

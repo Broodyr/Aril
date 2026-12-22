@@ -3,7 +3,7 @@ import { ProviderName, ProviderType, PolkadotProvider } from '@/types/provider';
 import PolkadotInject from '../inject';
 import { OnMessageResponse, RPCRequestType } from '@enkryptcom/types';
 import { EnkryptWindow } from '@/types/globals';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
 
 const sampleAccount = [
   {
@@ -35,7 +35,7 @@ const providerSendMessage = async (
   provider: ProviderName,
   message: string,
 ): Promise<any> => {
-  if (JSON.parse(message).method === InternalMethods.getSettings) {
+  if (JSON.parse(message).method === PageMethods.getSettings) {
     return tempWindow.enkrypt.settings;
   }
   if (provider === ProviderName.polkadot) {

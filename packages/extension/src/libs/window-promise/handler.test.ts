@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { toAnswer } from './handler';
 
-vi.mock('@/libs/messenger/extension', () => ({}));
+vi.mock('webextension-polyfill', () => ({ default: {} }));
 vi.mock('@/libs/keyring/public-keyring', () => ({ default: class {} }));
 
 describe('what a popup answers with', () => {

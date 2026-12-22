@@ -143,8 +143,7 @@ const referenceAddresses = async (mnemonic: string): Promise<Addresses> => {
       ),
     );
     result.dot.push(
-      polkadot.addFromUri(i === 0 ? mnemonic : `${mnemonic}//${i - 1}`)
-        .address,
+      polkadot.addFromUri(i === 0 ? mnemonic : `${mnemonic}//${i - 1}`).address,
     );
   }
   return result;

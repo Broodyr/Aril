@@ -6,16 +6,16 @@ import AccountState from './accounts-state';
 
 const getAccounts: SiteAccess<PolkadotProvider>['getAccounts'] = async (
   provider,
-  domain,
+  origin,
 ) =>
-  (await new AccountState().isApproved(domain))
+  (await new AccountState().isApproved(origin))
     ? provider.KeyRing.getAccounts([SignerType.ed25519, SignerType.sr25519])
     : [];
 
 /** A connected site gets all of the wallet's Substrate accounts. */
 const siteAccess: SiteAccess<PolkadotProvider> = {
   getAccounts,
-  isConnected: (_provider, domain) => new AccountState().isApproved(domain),
+  isConnected: (_provider, origin) => new AccountState().isApproved(origin),
   // sites use any chain's address format for an account
   isNamed: (account, address) =>
     polkadotEncodeAddress(account.address) === polkadotEncodeAddress(address),

@@ -1,2 +1,2 @@
-import { setContentScriptNamespace } from '@/libs/messenger/extension';
-setContentScriptNamespace();
+import { relay } from '@/libs/messenger/content';
+relay(window, chrome.runtime);

@@ -21,7 +21,13 @@ vi.mock('@/libs/window-promise', () => ({
   WindowPromiseHandler: async () => ({
     Request: ref(state.request),
     Resolve: ref((res: any) => state.resolve(res)),
-    options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
+    options: {
+      origin: 'https://dapp.example',
+      site: 'dapp.example',
+      title: '',
+      faviconURL: '',
+      url: '',
+    },
   }),
 }));
 vi.mock('@/libs/utils/networks', () => {
@@ -105,7 +111,8 @@ describe('Solana sign message popup', () => {
     ['Hi!\nhttps://bank.example wants you to sign in with your account', true],
     ['dapp.example@bank.example wants you to sign in with your key', true],
     ['dapp.example wants you to sign in with your Solana account:\nabc', false],
-    ['https://dapp.example:8080 wants you to sign in with your key', false],
+    ['https://dapp.example wants you to sign in with your key', false],
+    ['https://dapp.example:8080 wants you to sign in with your key', true],
     ['nothing to do with signing in', false],
   ])('warns if a plain message signs in elsewhere: %s', async (text, warns) => {
     const { page } = await open('sol_signMessage', {

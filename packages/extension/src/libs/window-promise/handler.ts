@@ -1,18 +1,12 @@
 import { onMounted, reactive, ref, Ref, UnwrapNestedRefs } from 'vue';
-import {
-  newWindowOnMessageFromBackground,
-  sendToBackgroundFromNewWindow,
-} from '@/libs/messenger/extension';
-import {
-  ProviderRPCRequest,
-  ProviderRequestOptions,
-  ProviderName,
-} from '@/types/provider';
-import { Destination, InternalOnMessageResponse } from '@/types/messenger';
+import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
+import { ProviderRPCRequest, ProviderRequestOptions } from '@/types/provider';
+import { InternalOnMessageResponse } from '@/types/messenger';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import type { WindowPromiseType } from '@/types/ui';
 import { getCustomError, toProviderError } from '@/libs/error';
 import { RPCRequestType } from '@enkryptcom/types';
+import { currentRequest } from './popup';
 
 /** Fork: a popup's answer is a result or a proper error, whatever it was
  * resolved with. A thrown error used to arrive as an empty answer. */
@@ -29,7 +23,8 @@ export default (paramCount: number): Promise<WindowPromiseType> => {
   });
   const options: UnwrapNestedRefs<ProviderRequestOptions> = reactive({
     url: '',
-    domain: '',
+    origin: '',
+    site: '',
     faviconURL: '',
     title: '',
     tabId: 0,
@@ -45,10 +40,7 @@ export default (paramCount: number): Promise<WindowPromiseType> => {
   const sendToBackground = (
     req: RPCRequestType,
   ): Promise<InternalOnMessageResponse> => {
-    return sendToBackgroundFromNewWindow({
-      provider: ProviderName.enkrypt,
-      message: JSON.stringify(req),
-    }).then(response => {
+    return sendUsingInternalMessengers(req).then(response => {
       if (response.error) return response;
       else
         return {
@@ -57,51 +49,27 @@ export default (paramCount: number): Promise<WindowPromiseType> => {
     });
   };
   onMounted(() => {
-    history.pushState(null, '', window.location.href);
-    history.back();
-    window.onpopstate = () => history.forward();
-    // prevents browser back button
-
-    newWindowOnMessageFromBackground(
-      (message): Promise<InternalOnMessageResponse> => {
-        if (
-          message.sender.context !== Destination.background ||
-          message.provider !== ProviderName.enkrypt
-        ) {
-          return Promise.resolve({
-            error: getCustomError(
-              'window-promise-handler: invalid message sender',
-            ),
-          });
-        }
-        const RPCRequest = JSON.parse(message.message) as ProviderRPCRequest;
-        if (
-          paramCount > 0 &&
-          (!RPCRequest.params || RPCRequest.params.length !== paramCount)
-        ) {
-          return Promise.resolve({
-            error: getCustomError(
-              'window-promise-handler: invalid number of params',
-            ),
-          });
-        }
-        options.domain = RPCRequest.options?.domain as string;
-        options.url = RPCRequest.options?.url as string;
-        options.faviconURL = RPCRequest.options?.faviconURL as string;
-        options.title = RPCRequest.options?.title as string;
-        Request.value = RPCRequest;
-        PromResolve({
-          KeyRing,
-          Request,
-          options,
-          sendToBackground,
-          Resolve: PromiseResolve,
-        });
-        return new Promise(resolve => {
-          PromiseResolve.value = answer => resolve(toAnswer(answer));
-        });
-      },
-    );
+    const current = currentRequest();
+    if (!current) return;
+    const RPCRequest = JSON.parse(current.message) as ProviderRPCRequest;
+    if (paramCount > 0 && RPCRequest.params?.length !== paramCount) {
+      current.answer({
+        error: getCustomError(
+          'window-promise-handler: invalid number of params',
+        ),
+      });
+      return;
+    }
+    Object.assign(options, RPCRequest.options);
+    Request.value = RPCRequest;
+    PromiseResolve.value = answer => current.answer(toAnswer(answer));
+    PromResolve({
+      KeyRing,
+      Request,
+      options,
+      sendToBackground,
+      Resolve: PromiseResolve,
+    });
   });
   return RetPromise;
 };

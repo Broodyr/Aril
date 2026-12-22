@@ -30,7 +30,7 @@ const method: DappMethod<BitcoinProvider, BitcoinNetwork> = {
       network: network.name,
     });
     provider.setRequestProvider(network);
-    await new DomainState().setSelectedNetwork(network.name, site.domain);
+    await new DomainState().setSelectedNetwork(network.name, site.origin);
     return true;
   },
 };

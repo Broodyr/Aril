@@ -1,21 +1,22 @@
 import {
+  InternalMessage,
   InternalMethods,
   InternalOnMessageResponse,
-  Message,
+  PageMethods,
 } from '@/types/messenger';
-import { RPCRequestType, OnMessageResponse } from '@enkryptcom/types';
+import { RPCRequestType } from '@enkryptcom/types';
 import { v4 as randomUUID } from 'uuid';
 import { getCustomError, getError, toProviderError } from '../error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import KeyRingBase from '../keyring/keyring';
-import { sendToWindow } from '@/libs/messenger/extension';
+import { Page, pageInTab } from '@/libs/messenger/background';
+import { PageAnswer, ProviderMessage } from '@/libs/messenger/protocol';
 import { ProviderName } from '@/types/provider';
 import Providers from '@/providers';
 import Browser from 'webextension-polyfill';
 import TabInfo from '@/libs/utils/tab-info';
-import PersistentEvents from '@/libs/persistent-events';
 import DomainState from '@/libs/domain-state';
-import { TabProviderType, ProviderType, ExternalMessageOptions } from './types';
+import { PageProvider, ProviderType } from './types';
 import { getProviderNetworkByName } from '../utils/networks';
 import {
   sign,
@@ -32,17 +33,19 @@ import {
 } from './internal';
 import { finishReset, resetWallet } from './reset';
 import { waitForFoundAccounts } from '../utils/initialize-wallet';
-import { handlePersistentEvents } from './external';
+import { forgetApprovalsByHost } from './old-approvals';
 import SettingsState from '../settings-state';
 import { isGeoRestricted } from '../utils/screening';
 
 class BackgroundHandler {
   #keyring: KeyRingBase;
-  #tabProviders: TabProviderType;
-  /** which site each tab's provider is for */
-  #tabSites: Record<string, { domain: string; ready: Promise<void> }> = {};
+  /** Each page has its own, so what one page asks for never changes what the
+   * next page in its tab gets. */
+  #pageProviders = new WeakMap<
+    Page,
+    Map<ProviderName, { provider: PageProvider; ready: Promise<void> }>
+  >();
   #providers: ProviderType;
-  #persistentEvents: PersistentEvents;
   #domainState: DomainState;
   #settingsState: SettingsState;
   #geoRestricted: boolean | undefined;
@@ -54,15 +57,8 @@ class BackgroundHandler {
   constructor() {
     this.#ready = finishReset();
     this.#keyring = new KeyRingBase();
-    this.#persistentEvents = new PersistentEvents();
     this.#domainState = new DomainState();
     this.#settingsState = new SettingsState();
-    this.#tabProviders = {
-      [ProviderName.ethereum]: {},
-      [ProviderName.polkadot]: {},
-      [ProviderName.bitcoin]: {},
-      [ProviderName.solana]: {},
-    };
     this.#providers = Providers;
     this.#geoRestricted = undefined;
     isGeoRestricted().then(restricted => {
@@ -71,7 +67,7 @@ class BackgroundHandler {
   }
   async init(): Promise<void> {
     await this.#ready;
-    await handlePersistentEvents.bind(this)();
+    await forgetApprovalsByHost().catch(console.error);
     const { installedTimestamp } =
       await this.#settingsState.getEnkryptSettings();
     await this.#settingsState.setEnkryptSettings({
@@ -84,41 +80,29 @@ class BackgroundHandler {
     if (this.#isResetting) throw new Error('The wallet is being reset');
   }
   /** Answers a page's request, always: with a result or with an error. */
-  async externalHandler(
-    msg: Message,
-    options: ExternalMessageOptions = { savePersistentEvents: true },
-  ): Promise<OnMessageResponse> {
+  async externalHandler(msg: ProviderMessage, page: Page): Promise<PageAnswer> {
     try {
       await this.#canServe();
-      return await this.#handleExternal(msg, options);
+      return await this.#handleExternal(msg, page);
     } catch (e) {
       console.error(e);
       return { error: JSON.stringify(toProviderError(e)) };
     }
   }
-  async #handleExternal(
-    msg: Message,
-    options: ExternalMessageOptions,
-  ): Promise<OnMessageResponse> {
+  async #handleExternal(msg: ProviderMessage, page: Page): Promise<PageAnswer> {
     const { method, params } = (JSON.parse(msg.message) ??
       {}) as RPCRequestType;
     const _provider = msg.provider;
-    const _tabid = msg.sender.tabId;
     if (_provider === ProviderName.enkrypt) {
-      if (
-        method === InternalMethods.newWindowInit ||
-        method === InternalMethods.newWindowUnload
-      ) {
-        this.#persistentEvents.deleteEvents(_tabid);
-        if (this.#geoRestricted === undefined) {
-          isGeoRestricted().then(restricted => {
-            this.#geoRestricted = restricted;
-          });
-        }
-        return {
-          result: JSON.stringify(true),
-        };
-      } else if (method === InternalMethods.getSettings) {
+      if (method === PageMethods.resume) {
+        // the providers this page used before: they pass on events again
+        await Promise.all(
+          ((params ?? []) as ProviderName[])
+            .filter(name => Object.keys(this.#providers).includes(name))
+            .map(name => this.#getPageProvider(name, page)),
+        );
+        return { result: JSON.stringify(true) };
+      } else if (method === PageMethods.getSettings) {
         return this.#settingsState.getPageSettings().then(settings => {
           return {
             result: JSON.stringify(settings),
@@ -146,67 +130,73 @@ class BackgroundHandler {
         ),
       };
     }
-    const tabInfo = TabInfo(
-      await Browser.tabs.get(_tabid),
-      msg.sender.url || '',
-    );
-    const provider = await this.#getTabProvider(
-      _provider,
-      _tabid,
-      tabInfo.domain,
-    );
+    const tabInfo = TabInfo(await Browser.tabs.get(page.tabId), page);
+    const provider = await this.#getPageProvider(_provider, page);
+    // one that comes late may not change what is kept for its site either
+    if (page.signal.aborted) throw getError(ErrorCodes.disconnected);
+    const response = await provider.request({
+      method,
+      params,
+      options: tabInfo,
+      signal: page.signal,
+    });
     const isPersistent = await provider.isPersistentEvent({ method, params });
-    return provider
-      .request({
-        method,
-        params,
-        options: tabInfo,
-      })
-      .then(response => {
-        if (isPersistent && !response.error && options.savePersistentEvents)
-          return this.#persistentEvents
-            .addEvent(_tabid, msg, response)
-            .then(() => response);
-        return response;
-      });
+    return isPersistent && !response.error
+      ? { ...response, isPersistent }
+      : response;
   }
-  /** Fork: a tab's provider belongs to one site. When the tab shows another,
-   * that site gets its own, on the network saved for it, instead of the one
-   * the last site switched to. */
-  async #getTabProvider(name: ProviderName, tabId: number, domain: string) {
-    const providers = this.#tabProviders[name];
-    const key = `${name} ${tabId}`;
-    if (this.#tabSites[key]?.domain !== domain) {
-      providers[tabId]?.requestProvider?.disconnect();
-      const provider = new this.#providers[name]((message: string) => {
-        if (providers[tabId] !== provider) return;
-        sendToWindow({ provider: name, message }, tabId);
-      });
-      providers[tabId] = provider;
-      this.#tabSites[key] = {
-        domain,
-        ready: this.#useSavedNetwork(name, provider, domain).catch(
+  async #getPageProvider(
+    name: ProviderName,
+    page: Page,
+  ): Promise<PageProvider> {
+    const providers = this.#pageProviders.get(page) ?? new Map();
+    this.#pageProviders.set(page, providers);
+    if (!providers.has(name)) {
+      if (page.signal.aborted) throw getError(ErrorCodes.disconnected);
+      const provider = new this.#providers[name]((message: string) =>
+        page.notify({ provider: name, message }),
+      );
+      page.signal.addEventListener('abort', () =>
+        provider.requestProvider.disconnect(),
+      );
+      providers.set(name, {
+        provider,
+        ready: this.#useSavedNetwork(name, provider, page.origin).catch(
           console.error,
         ),
-      };
+      });
     }
-    const provider = providers[tabId];
+    const { provider, ready } = providers.get(name)!;
     // requests that come in meanwhile wait for the network too
-    await this.#tabSites[key].ready;
+    await ready;
     return provider;
   }
+  /** The provider of the page a call from the wallet is about, if that page
+   * is still there and has used it. */
+  #getProviderInTab = ({
+    tabId,
+    origin,
+    provider,
+  }: InternalMessage): PageProvider | undefined => {
+    if (tabId === undefined || origin === undefined || !provider)
+      return undefined;
+    const page = pageInTab(tabId, origin);
+    return page && this.#pageProviders.get(page)?.get(provider)?.provider;
+  };
   async #useSavedNetwork(
     name: ProviderName,
-    provider: TabProviderType[string][number],
-    domain: string,
+    provider: PageProvider,
+    origin: string,
   ): Promise<void> {
     const { selectedNetwork } =
-      await this.#domainState.getStateByDomain(domain);
+      await this.#domainState.getStateByDomain(origin);
     if (!selectedNetwork) return;
     const network = await getProviderNetworkByName(name, selectedNetwork);
     if (network) provider.setRequestProvider(network);
   }
-  async internalHandler(msg: Message): Promise<InternalOnMessageResponse> {
+  async internalHandler(
+    msg: InternalMessage,
+  ): Promise<InternalOnMessageResponse> {
     await this.#canServe();
     const message = JSON.parse(msg.message) as RPCRequestType;
     switch (message.method) {
@@ -240,13 +230,13 @@ class BackgroundHandler {
       case InternalMethods.lock:
         return lock(this.#keyring);
       case InternalMethods.changeNetwork:
-        return changeNetwork(msg, this.#tabProviders);
+        return changeNetwork(message, this.#getProviderInTab(msg));
       case InternalMethods.isLocked:
         return Promise.resolve({
           result: JSON.stringify(this.#keyring.isLocked()),
         });
       case InternalMethods.sendToTab:
-        return sendToTab(msg, this.#tabProviders);
+        return sendToTab(message, this.#getProviderInTab(msg));
       case InternalMethods.getNewAccount:
       case InternalMethods.saveNewAccount:
         return newAccount(this.#keyring, message);

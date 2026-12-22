@@ -16,7 +16,7 @@
           <img :src="Options.faviconURL" />
           <div class="common-popup__account-info">
             <h4>{{ Options.title }}</h4>
-            <p>{{ Options.domain }}</p>
+            <p>{{ Options.site }}</p>
           </div>
         </div>
       </div>
@@ -38,7 +38,7 @@
         <info-icon-gray />
         <p>
           This will reveal your public address, wallet balance and activity to
-          {{ Options.domain }}
+          {{ Options.site }}
         </p>
       </div>
 
@@ -105,7 +105,8 @@ const accountHeaderData = ref<AccountsHeaderData>({
 });
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -159,7 +160,7 @@ const connect = async () => {
   if (!address) return;
   const { Resolve } = await windowPromise;
   try {
-    await new AccountState().addApprovedAddress(address, Options.value.domain);
+    await new AccountState().addApprovedAddress(address, Options.value.origin);
     Resolve.value({ result: JSON.stringify([address]) });
   } catch (error) {
     Resolve.value({ error: toProviderError(error) });

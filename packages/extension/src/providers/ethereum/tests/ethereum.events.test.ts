@@ -4,7 +4,7 @@ import EthereumInject from '../inject';
 import { MessageMethod, EmitEvent } from '../types';
 import { OnMessageResponse } from '@enkryptcom/types';
 import { EnkryptWindow } from '@/types/globals';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
 
 const defaultSettings = {
   evm: {
@@ -23,7 +23,7 @@ const providerSendMessage = async (
   provider: ProviderName,
   message: string,
 ): Promise<OnMessageResponse> => {
-  if (JSON.parse(message).method === InternalMethods.getSettings) {
+  if (JSON.parse(message).method === PageMethods.getSettings) {
     return defaultSettings as unknown as OnMessageResponse;
   }
   return {

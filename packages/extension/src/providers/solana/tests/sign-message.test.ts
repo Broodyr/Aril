@@ -54,10 +54,10 @@ const provider = {
 };
 
 /** What the site gets back; rejects with the error it would see. */
-const ask = (method: string, param?: unknown, domain = SITE) =>
+const ask = (method: string, param?: unknown, origin = SITE) =>
   new Promise<any>((resolve, reject) => {
     createGate(provider as any, methods, siteAccess)(
-      { method, params: [param], options: { domain } } as any,
+      { method, params: [param], options: { origin } } as any,
       (error, result) => (error ? reject(error) : resolve(result)),
       () => reject(new Error('not handled')),
     );

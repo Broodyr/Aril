@@ -1,6 +1,6 @@
 import { EnkryptAccount } from '@enkryptcom/types';
 import DomainState from '@/libs/domain-state';
-import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
+import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import BTCAccountState from '@/providers/bitcoin/libs/accounts-state';
 import EVMAccountState from '@/providers/ethereum/libs/accounts-state';
 import SolAccountState from '@/providers/solana/libs/accounts-state';
@@ -11,10 +11,10 @@ import { ProviderName } from '@/types/provider';
 
 // The network matters only for Bitcoin, whose approvals are per network.
 interface SiteApprovals {
-  isConnected(domain: string, network?: string): Promise<boolean>;
+  isConnected(origin: string, network?: string): Promise<boolean>;
   addApprovedAddress(
     address: string,
-    domain: string,
+    origin: string,
     network: string,
   ): Promise<void>;
 }
@@ -34,13 +34,13 @@ export const switchSiteAccount = async (
 ): Promise<void> => {
   const AccountState = accountStates[network.provider];
   if (!AccountState) return;
-  const { domain, tabId } = await new DomainState().getCurrentTabInfo();
+  const { origin, tabId } = await new DomainState().getCurrentTabInfo();
   const accountState = new AccountState();
-  if (!domain || !(await accountState.isConnected(domain, network.name)))
+  if (!origin || !(await accountState.isConnected(origin, network.name)))
     return;
-  await accountState.addApprovedAddress(account.address, domain, network.name);
-  await sendToBackgroundFromAction({
-    message: JSON.stringify({
+  await accountState.addApprovedAddress(account.address, origin, network.name);
+  await sendUsingInternalMessengers(
+    {
       method: InternalMethods.sendToTab,
       params: [
         {
@@ -48,8 +48,7 @@ export const switchSiteAccount = async (
           params: [network.displayAddress(account.address)],
         },
       ],
-    }),
-    provider: network.provider,
-    tabId,
-  });
+    },
+    { provider: network.provider, tabId, origin },
+  );
 };

@@ -91,7 +91,12 @@ describe('A reset', () => {
       ])
       .map(match => match[1])
       .filter(name => !/^(Internal|Polkadot)StorageNamespace\./.test(name));
-    // the note that a reset is due, and the loop that clears the others
-    expect([...new Set(names)]).toEqual(["'WalletReset'", 'name']);
+    // the note that a reset is due, the loop that clears the others, and one
+    // over some of them (old-approvals.ts)
+    expect([...new Set(names)].sort()).toEqual([
+      "'WalletReset'",
+      'name',
+      'store',
+    ]);
   });
 });

@@ -32,7 +32,7 @@ const watchAsset = async (
   contractAddress: `0x${string}`,
 ): Promise<boolean> => {
   const selectedAddress = await new DomainState().getSelectedAddress(
-    site.domain,
+    site.origin,
   );
 
   const api = await network.api();

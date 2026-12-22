@@ -162,13 +162,19 @@ export type Provider =
 
 export interface ProviderRequestOptions {
   url: string;
-  domain: string;
+  /** scheme, host and port: what approvals and saved networks are kept by.
+   * Empty for a page that can't be connected. */
+  origin: string;
+  /** the origin as it is shown to the user */
+  site: string;
   faviconURL: string;
   title: string;
   tabId: number;
 }
 export interface ProviderRPCRequest extends RPCRequestType {
   options?: ProviderRequestOptions;
+  /** aborted once the page that asked is gone */
+  signal?: AbortSignal;
 }
 
 export interface UIExportOptions {

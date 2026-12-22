@@ -22,7 +22,7 @@
           />
           <div class="encryption-key__dapp-text">
             <span class="encryption-key__dapp-label">Request from</span>
-            <h4 class="encryption-key__dapp-domain">{{ Options.domain }}</h4>
+            <h4 class="encryption-key__dapp-domain">{{ Options.site }}</h4>
           </div>
         </div>
 
@@ -119,7 +119,8 @@ const account = ref<EnkryptAccount>({
 } as EnkryptAccount);
 const identicon = ref<string>('');
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

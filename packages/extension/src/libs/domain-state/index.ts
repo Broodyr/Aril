@@ -6,6 +6,7 @@ import Browser from 'webextension-polyfill';
 import BrowserStorage from '../common/browser-storage';
 import tabInfo from '../utils/tab-info';
 import { IState, StorageKeys } from './types';
+/** What was picked for each site, by its origin; '' when there is none. */
 class DomainState {
   #storage: BrowserStorage;
   constructor() {
@@ -60,7 +61,7 @@ class DomainState {
       .then(tabs => tabInfo(tabs[0]));
   }
   async getCurrentDomain(): Promise<string> {
-    return this.getCurrentTabInfo().then(info => info.domain);
+    return this.getCurrentTabInfo().then(info => info.origin);
   }
   async setState(state: IState, domain: string): Promise<void> {
     await this.#updateState(domain, () => state);

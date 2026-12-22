@@ -62,16 +62,19 @@ vi.mock(
   '@/libs/common/browser-storage',
   () => import('@/libs/common/tests/memory-browser-storage'),
 );
-vi.mock('@/libs/messenger/extension', () => ({
-  sendToBackgroundFromAction: send,
-  sendToBackgroundFromNewWindow: send,
-  sendToWindow: async () => {},
-  getCurrentContext: () => 'popup',
+vi.mock('@/libs/messenger/internal-messenger', () => ({
+  default: (request: any) => send({ message: JSON.stringify(request) }),
 }));
 vi.mock('@/libs/window-promise', () => ({
   WindowPromise: class {},
   WindowPromiseHandler: async () => ({
-    options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
+    options: {
+      origin: 'https://dapp.example',
+      site: 'dapp.example',
+      title: '',
+      faviconURL: '',
+      url: '',
+    },
     sendToBackground: async (request: any) => {
       const { result, error } = await send({
         message: JSON.stringify(request),

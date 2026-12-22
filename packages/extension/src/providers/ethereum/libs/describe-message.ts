@@ -10,13 +10,13 @@ export interface MessageDescription extends DescribedText {
 /** Fork: a message to sign for a site, given as whole bytes in hex. */
 export const describeMessage = (
   hex: string,
-  domain: string,
+  origin: string,
 ): MessageDescription => {
   const bytes = hexToBuffer(hex);
   const described = describeText(bytes);
   return {
     bytes,
     ...described,
-    notices: [...describeSignIn(bytes, domain), ...described.notices],
+    notices: [...describeSignIn(bytes, origin), ...described.notices],
   };
 };

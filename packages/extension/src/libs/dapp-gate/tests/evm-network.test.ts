@@ -46,7 +46,7 @@ const switchTo = (chainId: string, p = page) =>
 const add = (chain: object, p = page) =>
   ask('wallet_addEthereumChain', [chain], p);
 const chainId = (p = page) => ask('eth_chainId', undefined, p);
-const saved = (domain: string) => new DomainState().getSelectedNetWork(domain);
+const saved = (origin: string) => new DomainState().getSelectedNetWork(origin);
 
 const NEW_CHAIN = {
   chainId: '0x9999',
@@ -79,8 +79,8 @@ describe('switching network without a popup', () => {
     expect(await switchTo('0x89')).toBeNull();
     expect(await chainId()).toBe('0x89');
     expect(changed.mock.calls).toEqual([['0x89']]);
-    expect(await saved('dapp.example')).toBe('MATIC');
-    expect(await saved('in-front.example')).toBeNull();
+    expect(await saved('https://dapp.example')).toBe('MATIC');
+    expect(await saved('https://in-front.example')).toBeNull();
     // the next popup is about the new network
     await ask('personal_sign', ['0x00', wallet.evmDapp.address]);
     expect(state.popups.at(-1).params.at(-1)).toBe('MATIC');
@@ -110,7 +110,10 @@ describe('switching network without a popup', () => {
   });
 
   it('counts for requests that come in at the same time', async () => {
-    await new DomainState().setSelectedNetwork('MATIC', 'saved.example');
+    await new DomainState().setSelectedNetwork(
+      'MATIC',
+      'https://saved.example',
+    );
     const fresh = await openPage('https://saved.example/');
     expect(
       await Promise.all(
@@ -125,7 +128,7 @@ describe('adding a network', () => {
     state.answer = approveAdding as any;
     expect(await add(NEW_CHAIN)).toBeNull();
     expect(await chainId()).toBe('0x9999');
-    expect(await saved('dapp.example')).toBe('custom-NEW');
+    expect(await saved('https://dapp.example')).toBe('custom-NEW');
     expect(JSON.parse(addPopups()[0].params[0])).toMatchObject({
       name: 'NEW',
       name_long: 'New chain',
@@ -233,13 +236,18 @@ describe('while the node is down', () => {
   });
 
   it('a node call gets an error in the end', async () => {
-    vi.useFakeTimers();
+    const inRealTime = setTimeout;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      const answer = page.ethereum
+      let answer: unknown;
+      page.ethereum
         .request({ method: 'eth_blockNumber' })
-        .catch(e => e);
-      await vi.advanceTimersByTimeAsync(40_000);
-      expect(await answer).toMatchObject({ code: -32603 });
+        .catch(e => (answer = e));
+      for (let second = 0; second < 300 && !answer; second++) {
+        await vi.advanceTimersByTimeAsync(1000);
+        await new Promise(resolve => inRealTime(resolve, 2)); // for storage
+      }
+      expect(answer).toMatchObject({ code: -32603 });
     } finally {
       vi.useRealTimers();
     }

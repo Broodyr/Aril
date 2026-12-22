@@ -20,7 +20,7 @@
             >Request from</span
           >
           <h4 class="provider-verify-transaction__dapp-domain">
-            {{ Options.domain }}
+            {{ Options.site }}
           </h4>
         </div>
         <span v-if="shown" class="provider-verify-transaction__kind">{{
@@ -79,7 +79,7 @@
             <span>Approval</span>
           </div>
           <p>
-            <strong>{{ Options.domain }}</strong> asks you to
+            <strong>{{ Options.site }}</strong> asks you to
             {{ shown.description.allowance.before }}
             <span class="provider-verify-transaction__approval-amount">{{
               shown.description.allowance.amount
@@ -270,7 +270,8 @@ const account = ref<EnkryptAccount>({
 const identicon = ref<string>('');
 const windowPromise = WindowPromiseHandler(3);
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

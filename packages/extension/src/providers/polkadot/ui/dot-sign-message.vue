@@ -30,7 +30,7 @@
         <div class="common-popup__info">
           <img :src="Options.faviconURL" />
           <div class="common-popup__info-info">
-            <h4>{{ Options.domain }}</h4>
+            <h4>{{ Options.site }}</h4>
           </div>
         </div>
 
@@ -72,7 +72,8 @@ import { describeRaw } from '../libs/describe-raw';
 const windowPromise = WindowPromiseHandler(0);
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

@@ -15,7 +15,7 @@ import {
 } from '@/types/provider';
 import { EnkryptWindow } from '@/types/globals';
 import { BitcoinNetworks } from './types';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
 import { PageSettingsType } from '@/libs/settings-state/types';
 
 /** Fork: these used to reject with a bare string. */
@@ -142,7 +142,7 @@ const injectDocument = (
   options
     .sendMessageHandler(
       ProviderName.enkrypt,
-      JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
+      JSON.stringify({ method: PageMethods.getSettings, params: [] }),
     )
     .then((settings: PageSettingsType) => {
       if (settings.btc.injectUnisat)

@@ -23,8 +23,8 @@
               <img :src="Options.faviconURL" />
             </div>
             <div class="provider-connect-dapp__card-info">
-              <h4>{{ Options.title || Options.domain }}</h4>
-              <p>{{ Options.domain }}</p>
+              <h4>{{ Options.title || Options.site }}</h4>
+              <p>{{ Options.site }}</p>
             </div>
           </div>
 
@@ -141,7 +141,8 @@ const accountHeaderData = ref<AccountsHeaderData>({
 });
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -231,7 +232,7 @@ const keyWarning = computed(() => {
   const instead = activeAccounts.find(a =>
     isDappAccount(dappAddress.value, a.address),
   );
-  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName}, and its public key looks unseen: it hasn't sent on ${network.value.name_long} or signed anything in this wallet. The first signature or transaction for ${Options.value.domain} publishes the key, for every EVM chain at once. ${
+  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName}, and its public key looks unseen: it hasn't sent on ${network.value.name_long} or signed anything in this wallet. The first signature or transaction for ${Options.value.site} publishes the key, for every EVM chain at once. ${
     instead
       ? `Connect ${instead.name}, your dApp account, instead.`
       : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
@@ -250,7 +251,7 @@ const connect = async () => {
   if (!address) return;
   const { Resolve } = await windowPromise;
   try {
-    await new AccountState().addApprovedAddress(address, Options.value.domain);
+    await new AccountState().addApprovedAddress(address, Options.value.origin);
     Resolve.value({ result: JSON.stringify([address]) });
   } catch (error) {
     Resolve.value({ error: toProviderError(error) });

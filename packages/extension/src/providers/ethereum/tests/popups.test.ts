@@ -24,7 +24,13 @@ vi.mock('@/libs/window-promise', () => ({
   WindowPromiseHandler: async () => ({
     Request: ref(state.request),
     Resolve: ref((answer: any) => state.resolve(answer)),
-    options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
+    options: {
+      origin: 'https://dapp.example',
+      site: 'dapp.example',
+      title: '',
+      faviconURL: '',
+      url: '',
+    },
   }),
 }));
 vi.mock('@/libs/utils/networks', async () => {
@@ -325,7 +331,10 @@ describe('Ethereum signature popups', () => {
     ['https://bank.example', true],
     ['dapp.example@bank.example', true],
     ['dapp.example', false],
-    ['https://dapp.example:8080', false],
+    ['https://dapp.example', false],
+    ['https://dapp.example:443', false],
+    ['https://dapp.example:8080', true],
+    ['http://dapp.example', true],
   ])('warns if a sign-in names another site: %s', async (site, warns) => {
     const message = `${site} wants you to sign in with your Ethereum account:\n${ACCOUNT}\n\nNonce: 5`;
     const popup = open(MessagePopup, [

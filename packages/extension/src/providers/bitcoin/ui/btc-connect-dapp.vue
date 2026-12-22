@@ -16,7 +16,7 @@
           <img :src="Options.faviconURL" />
           <div class="common-popup__account-info">
             <h4>{{ Options.title }}</h4>
-            <p>{{ Options.domain }}</p>
+            <p>{{ Options.site }}</p>
           </div>
         </div>
       </div>
@@ -38,7 +38,7 @@
         <info-icon-gray />
         <p>
           This will reveal your public address, its public key, your wallet
-          balance and activity to {{ Options.domain }}
+          balance and activity to {{ Options.site }}
         </p>
       </div>
 
@@ -115,7 +115,8 @@ const accountHeaderData = ref<AccountsHeaderData>({
 });
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -202,7 +203,7 @@ const keyWarning = computed(() => {
   const instead = activeAccounts.find(a =>
     isDappAccount(dappAddress.value, a.address),
   );
-  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName} behind keys no one has seen. Connecting lets ${Options.value.domain} read the public key of its first address, and sites usually send change back there. ${
+  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName} behind keys no one has seen. Connecting lets ${Options.value.site} read the public key of its first address, and sites usually send change back there. ${
     instead
       ? `Connect ${instead.name}, your dApp account, instead.`
       : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
@@ -223,7 +224,7 @@ const connect = async () => {
   try {
     await new AccountState().addApprovedAddress(
       address,
-      Options.value.domain,
+      Options.value.origin,
       network.value.name,
     );
     Resolve.value({ result: JSON.stringify([address]) });

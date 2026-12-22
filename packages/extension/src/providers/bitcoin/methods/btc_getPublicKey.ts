@@ -13,7 +13,7 @@ const method: DappMethod<BitcoinProvider> = {
     await recordExposedKey(
       network.displayAddress(account.address),
       'site-key',
-      site.domain,
+      site.site,
     );
     return account.address.replace('0x', '');
   },

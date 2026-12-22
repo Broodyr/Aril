@@ -154,7 +154,8 @@ const account = ref({ name: '', address: '' } as EnkryptAccount);
 /** the wallet's names for the recipients that are its own accounts */
 const names = ref<Record<string, string>>({});
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

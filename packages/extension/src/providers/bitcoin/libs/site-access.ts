@@ -6,21 +6,21 @@ import Networks from '../networks';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import AccountState from './accounts-state';
 
-const getAccounts = async (domain: string, network: BitcoinNetwork) =>
+const getAccounts = async (origin: string, network: BitcoinNetwork) =>
   pickApproved(
-    await new AccountState().getApprovedAddresses(domain, network.name),
+    await new AccountState().getApprovedAddresses(origin, network.name),
     await getAccountsByNetworkName(network.name),
   );
 
 /** Fork: a site uses an account only on the network it was given it on, and
  * only if it is one of that network's accounts. */
 const siteAccess: SiteAccess<BitcoinProvider> = {
-  getAccounts: (_provider, domain, network) => getAccounts(domain, network),
+  getAccounts: (_provider, origin, network) => getAccounts(origin, network),
   // on any of the networks, or a site that switched couldn't switch back
-  isConnected: async (_provider, domain) =>
+  isConnected: async (_provider, origin) =>
     (
       await Promise.all(
-        Object.values(Networks).map(network => getAccounts(domain, network)),
+        Object.values(Networks).map(network => getAccounts(origin, network)),
       )
     ).some(accounts => accounts.length > 0),
   isNamed: (account, address, network) =>

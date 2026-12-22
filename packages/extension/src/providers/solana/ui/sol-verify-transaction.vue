@@ -41,7 +41,7 @@
         <div class="provider-verify-transaction__info">
           <img :src="Options.faviconURL || network.icon" />
           <div class="provider-verify-transaction__info-info">
-            <h4>{{ Options.domain }}</h4>
+            <h4>{{ Options.site }}</h4>
           </div>
         </div>
         <template v-if="shown?.changes">
@@ -180,7 +180,8 @@ const account = ref<EnkryptAccount>({
 const identicon = ref<string>('');
 const windowPromise = WindowPromiseHandler(5);
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',

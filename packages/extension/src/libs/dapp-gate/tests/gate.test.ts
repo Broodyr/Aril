@@ -202,7 +202,7 @@ describe('a request that uses an account', () => {
     const shown = `0x${evmDapp.slice(2).toUpperCase()}`;
     expect(await settle(ask(page, shown))).toBe('approved');
     const [popup] = requestPopups();
-    expect(popup.domain).toBe('dapp.example');
+    expect(popup.origin).toBe('https://dapp.example');
     expect(popup.params).toContainEqual(wallet.evmDapp);
   });
   it.each(EVM_ASKS)(
@@ -386,11 +386,16 @@ describe('a request', () => {
 
   it('that isn’t JSON, or whose tab is gone, gets an error', async () => {
     const ask = (message: string, tabId: number) =>
-      state.background.externalHandler({
-        provider: 'ethereum',
-        message,
-        sender: { tabId, url: SITE },
-      });
+      state.background.externalHandler(
+        { provider: 'ethereum', message },
+        {
+          tabId,
+          url: SITE,
+          origin: 'https://dapp.example',
+          signal: new AbortController().signal,
+          notify: () => {},
+        },
+      );
     for (const answer of [
       await ask('{', page.tabId),
       await ask('null', page.tabId),

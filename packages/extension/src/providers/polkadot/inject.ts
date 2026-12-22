@@ -14,7 +14,7 @@ import { InjectedSendMessageHandler } from './types';
 import { OnMessageResponse, RPCRequestType } from '@enkryptcom/types';
 import { PageSettingsType } from '@/libs/settings-state/types';
 import { EnkryptWindow } from '@/types/globals';
-import { InternalMethods } from '@/types/messenger';
+import { PageMethods } from '@/types/messenger';
 let sendMessageHandler: InjectedSendMessageHandler;
 const messagerRouter = new MessageRouter();
 export class Provider
@@ -94,7 +94,7 @@ const injectDocument = (
   options
     .sendMessageHandler(
       ProviderName.enkrypt,
-      JSON.stringify({ method: InternalMethods.getSettings, params: [] }),
+      JSON.stringify({ method: PageMethods.getSettings, params: [] }),
     )
     .then((settings: PageSettingsType) => {
       if (settings.substrate.injectPolkadotjs)

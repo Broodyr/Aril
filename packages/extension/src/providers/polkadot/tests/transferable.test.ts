@@ -41,12 +41,12 @@ describe('Fork DOT transferable balance', () => {
       '690',
     );
     // Holding an asset adds a consumer, so the account must stay alive.
-    expect(
-      getSendAllAmount(account(1000, 0, 0, 1), ED, FEE).toString(),
-    ).toBe('890');
-    expect(
-      getSendAllAmount(account(1000, 300, 0, 1), ED, FEE).toString(),
-    ).toBe('690');
+    expect(getSendAllAmount(account(1000, 0, 0, 1), ED, FEE).toString()).toBe(
+      '890',
+    );
+    expect(getSendAllAmount(account(1000, 300, 0, 1), ED, FEE).toString()).toBe(
+      '690',
+    );
     // A second provider (e.g. a sufficient asset) allows reaping again.
     expect(
       getSendAllAmount(account(1000, 0, 0, 1, 2), ED, FEE).toString(),

@@ -14,13 +14,13 @@ export interface MessageDescription extends DescribedText {
  */
 export const describeMessage = (
   bytes: Buffer,
-  { domain, publicKey }: { domain: string; publicKey: Buffer },
+  { origin, publicKey }: { origin: string; publicKey: Buffer },
 ): MessageDescription => {
   const described = describeText(bytes);
   return {
     ...described,
     bytes,
-    notices: [...describeSignIn(bytes, domain), ...described.notices],
+    notices: [...describeSignIn(bytes, origin), ...described.notices],
     // Every transaction this account signs names its key; a message has no
     // need to. The signature would be good for either.
     refusal: bytes.includes(publicKey)

@@ -15,7 +15,7 @@
         <div class="common-popup__account">
           <img :src="Options.faviconURL" />
           <div class="common-popup__account-info">
-            <h4>{{ Options.domain }}</h4>
+            <h4>{{ Options.site }}</h4>
           </div>
         </div>
       </div>
@@ -38,7 +38,7 @@
         <p>
           This will reveal your all your public addresses, wallet balance and
           activity to
-          {{ Options.domain }}
+          {{ Options.site }}
         </p>
       </div>
     </template>
@@ -76,7 +76,8 @@ const network = ref<SubstrateNetwork>(Polkadot);
 const hasAccount = ref(false);
 
 const Options = ref<ProviderRequestOptions>({
-  domain: '',
+  origin: '',
+  site: '',
   faviconURL: '',
   title: '',
   url: '',
@@ -103,7 +104,7 @@ const connect = async () => {
   if (!hasAccount.value) return;
   const { Resolve } = await windowPromise;
   try {
-    await new AccountState().addApprovedDomain(Options.value.domain);
+    await new AccountState().addApprovedDomain(Options.value.origin);
     Resolve.value({ result: JSON.stringify(true) });
   } catch (error) {
     Resolve.value({ error: toProviderError(error) });
