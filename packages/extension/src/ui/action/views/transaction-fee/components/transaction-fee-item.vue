@@ -16,10 +16,9 @@
 
       <div
         class="transaction-fee-item__block-amount"
-        :class="{ down: parseFloat(diff) < 0 }"
+        :class="{ down: diff.isNegative }"
       >
-        {{ parseFloat(diff) < 0 ? '-' : '+'
-        }}{{ $filters.parseCurrency(Math.abs(parseFloat(diff)).toString()) }}
+        {{ diff.isNegative ? '-' : '+' }}{{ diff.text }}
       </div>
     </div>
   </a>
@@ -31,9 +30,14 @@ import EconomyIcon from '@action/icons/fee/economy-icon.vue';
 import RecomendedIcon from '@action/icons/fee/recomended-icon.vue';
 import HigherIcon from '@action/icons/fee/higher-icon.vue';
 import HighestIcon from '@action/icons/fee/highest-icon.vue';
-import { GasFeeInfo, GasFeeType, GasPriceTypes } from '@/providers/common/types';
+import {
+  GasFeeInfo,
+  GasFeeType,
+  GasPriceTypes,
+} from '@/providers/common/types';
 import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
 import BigNumber from 'bignumber.js';
+import { formatFloatingPointValue, parseCurrency } from '@action/utils/filters';
 
 const emit = defineEmits<{
   (e: 'gasTypeChanged', type: GasPriceTypes): void;
@@ -56,16 +60,22 @@ const props = defineProps({
     default: undefined,
   },
 });
+/** Against the selected tier: in dollars, or in the coin when it has no
+ * price. */
 const diff = computed(() => {
-  const selectedVal = props.customFee ?? props.allFees[props.selected];
-  if (selectedVal) {
-    const curVal = props.allFees[props.type];
-    return new BigNumber(curVal.fiatValue)
-      .minus(selectedVal.fiatValue)
-      .toFixed(4);
-  } else {
-    return '0';
-  }
+  const own = props.allFees[props.type];
+  const other = props.customFee ?? props.allFees[props.selected] ?? own;
+  const inUSD = !!own.fiatValue && !!other.fiatValue;
+  const difference = inUSD
+    ? new BigNumber(own.fiatValue!).minus(other.fiatValue!).decimalPlaces(4)
+    : new BigNumber(own.nativeValue).minus(other.nativeValue);
+  const size = difference.abs();
+  return {
+    isNegative: difference.lt(0),
+    text: inUSD
+      ? parseCurrency(size.toFixed())
+      : `${formatFloatingPointValue(size).value} ${own.nativeSymbol}`,
+  };
 });
 const select = () => {
   emit('gasTypeChanged', props.type);

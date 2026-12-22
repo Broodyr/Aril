@@ -24,6 +24,7 @@
             :network="network"
             :account-info="accountInfo"
             :assets="assets"
+            :is-priced="isPriced"
           />
 
           <network-activity-action v-bind="$attrs" />
@@ -33,8 +34,8 @@
             :update-assets="updateAssets"
           />
           <network-assets-item
-            v-for="(item, index) in assets"
-            :key="index"
+            v-for="item in assets"
+            :key="`${assetKey(item)}|${item.name}`"
             :token="item"
             :network="network"
             :open-detail="!!assetToOpen && assetKey(item) === assetToOpen"
@@ -92,6 +93,7 @@ import {
   watch,
 } from 'vue';
 import { assetKey } from '@/libs/portfolio';
+import { priceAssets } from '@/libs/market-data/prices';
 import type { AssetsType } from '@/types/provider';
 import type { AccountsHeaderData } from '../../types/account';
 import accountInfoComposable from '@action/composables/account-info';
@@ -121,6 +123,8 @@ const props = defineProps({
 const assets = ref<AssetsType[]>([]);
 const isLoading = ref(false);
 const isFetchError = ref(false);
+/** the prices are in, and none is missing for want of an answer */
+const isPriced = ref(false);
 
 const {
   cryptoAmount,
@@ -134,23 +138,30 @@ const selected: string = route.params.id as string;
 // detail opens with the first load only.
 const assetToOpen = ref((route.query.asset as string) || '');
 
+let assetsLoad = 0;
 const updateAssets = () => {
   isFetchError.value = false;
   isLoading.value = true;
+  isPriced.value = false;
   assets.value = [];
-  const currentNetwork = selectedNetworkName.value;
+  const load = ++assetsLoad;
   if (props.accountInfo.selectedAccount?.address) {
     props.network
       .getAllTokenInfo(props.accountInfo.selectedAccount?.address || '')
       .then(_assets => {
-        if (selectedNetworkName.value !== currentNetwork) return;
+        if (load !== assetsLoad) return;
         assets.value = _assets;
         isLoading.value = false;
         nextTick(() => (assetToOpen.value = ''));
+        priceAssets(_assets).then(priced => {
+          if (load !== assetsLoad) return;
+          assets.value = priced.assets;
+          isPriced.value = !priced.failed;
+        });
       })
       .catch(e => {
         console.error(e);
-        if (selectedNetworkName.value !== currentNetwork) return;
+        if (load !== assetsLoad) return;
         isFetchError.value = true;
         isLoading.value = false;
         assets.value = [];
@@ -184,23 +195,12 @@ const toggleShowAddCustomTokens = () => {
   showAddCustomTokens.value = !showAddCustomTokens.value;
 };
 
-const addCustomAsset = (asset: AssetsType) => {
-  const existingAsset = assets.value.find(a => {
-    if (
-      a.contract &&
-      asset.contract &&
-      a.contract.toLowerCase() === asset.contract.toLowerCase()
-    ) {
-      return true;
-    }
-
-    return false;
-  });
-
-  if (!existingAsset) {
-    // refetches assets to update the custom token
-    updateAssets();
-  }
+const addCustomAsset = (contract: string) => {
+  const isListed = assets.value.some(
+    a => a.contract?.toLowerCase() === contract.toLowerCase(),
+  );
+  // refetches assets to update the custom token
+  if (!isListed) updateAssets();
 };
 </script>
 

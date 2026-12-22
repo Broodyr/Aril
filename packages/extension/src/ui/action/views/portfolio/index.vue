@@ -4,7 +4,7 @@
       <div class="portfolio__summary">
         <p class="portfolio__label">Portfolio</p>
         <h2 class="portfolio__total">
-          {{ $filters.parseCurrency(total.fiat) }}
+          {{ $filters.formatWorth(total.fiat) }}
         </h2>
         <p v-if="failedNames" class="portfolio__status is-error">
           Not included: {{ failedNames }} (couldn't load)
@@ -13,7 +13,12 @@
           Loading {{ total.loading }}
           {{ total.loading === 1 ? 'network' : 'networks' }}…
         </p>
-        <p v-else class="portfolio__status">
+        <p v-if="total.pricing" class="portfolio__status">Loading prices…</p>
+        <p v-else-if="total.unpriced" class="portfolio__status">
+          Leaves out {{ total.unpriced }}
+          {{ total.unpriced === 1 ? 'token' : 'tokens' }} without a price
+        </p>
+        <p v-else-if="!failedNames && !total.loading" class="portfolio__status">
           {{ sources.length }} pinned
           {{ sources.length === 1 ? 'network' : 'networks' }}
         </p>
@@ -70,9 +75,12 @@
             role="status"
             aria-label="Loading"
           />
-          <span v-if="group.rows.length" class="portfolio__group-fiat">{{
-            $filters.parseCurrency(group.fiat)
-          }}</span>
+          <span v-if="group.rows.length" class="portfolio__group-fiat"
+            >{{ $filters.formatWorth(group.fiat)
+            }}<template v-if="group.fiat && group.unpriced">
+              + {{ group.unpriced }} unpriced</template
+            ></span
+          >
         </div>
 
         <div v-if="group.failedAccounts.length" class="portfolio__group-error">
@@ -125,9 +133,11 @@ import {
   assetKey,
   buildGroups,
   fetchPortfolio,
+  keepPrices,
   portfolioCache,
   portfolioTotal,
 } from '@/libs/portfolio';
+import { priceAssets } from '@/libs/market-data/prices';
 import PortfolioRow from './components/portfolio-row.vue';
 
 // App passes every view the current network and account; this one doesn't
@@ -209,6 +219,8 @@ const setResult = (
   const previous = state.value[network]?.[address];
   if (result.status === 'loading' && previous?.status !== 'error')
     result = { ...result, assets: previous?.assets ?? [] };
+  else if (previous)
+    result = { ...result, assets: keepPrices(result.assets, previous.assets) };
   state.value[network] = { ...state.value[network], [address]: result };
 };
 
@@ -222,6 +234,7 @@ const fetchSources = (list: PortfolioSource[], force: boolean) => {
     cache: portfolioCache,
     fetchAssets: (network, address) =>
       byName.get(network)!.getAllTokenInfo(address),
+    priceAssets,
     onResult: (network, address, result) =>
       setResult(run, network, address, result),
   });

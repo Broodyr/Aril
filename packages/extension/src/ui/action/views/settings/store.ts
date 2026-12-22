@@ -2,24 +2,19 @@ import { defineStore } from 'pinia';
 import { ref } from 'vue';
 
 import SettingsState from '@/libs/settings-state';
-
-type Currency = {
-  fiat_currency: string;
-  exchange_rate: number;
-  img: string;
-};
+import type { FiatMarket } from '@/libs/market-data/types';
 
 export const useCurrencyStore = defineStore('currencyStore', () => {
   const settingsState = new SettingsState();
   const currentSelectedCurrency = ref<string>('USD');
-  const currencyList = ref<Currency[]>([]);
+  const currencyList = ref<FiatMarket[]>([]);
 
   const pullFromSettingsState = async () => {
     const currencySettings = await settingsState.getCurrencySettings();
     currentSelectedCurrency.value = currencySettings.value;
   };
 
-  const setCurrencyList = (list: Currency[]) => {
+  const setCurrencyList = (list: FiatMarket[]) => {
     pullFromSettingsState();
     const newList = [];
     for (const currency of list) {
@@ -51,5 +46,3 @@ export const useCurrencyStore = defineStore('currencyStore', () => {
     currentSelectedCurrency,
   };
 });
-
-export { type Currency };

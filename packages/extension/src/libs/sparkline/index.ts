@@ -6,10 +6,8 @@ export default class Sparkline {
   private _values: number[];
 
   public constructor(values: number[] = [], maxValues: number) {
-    this._values = values.filter(
-      (val, idx) =>
-        idx % parseInt((values.length / maxValues).toString()) === 0,
-    );
+    const step = Math.max(1, Math.floor(values.length / maxValues));
+    this._values = values.filter((val, idx) => idx % step === 0);
     this._values.push(values[values.length - 1]);
     this._values = this._values.map(val => {
       return (

@@ -26,13 +26,13 @@
 
       <!-- Price & Chart Section -->
       <div
-        v-if="token.priceChangePercentage !== 0"
+        v-if="token.priceChangePercentage"
         class="asset-detail-view__chart-section"
       >
         <v-chart class="asset-detail-view__chart" :option="option" />
         <div class="asset-detail-view__price-info">
           <h4 class="asset-detail-view__current-price">
-            {{ $filters.parseCurrency(token.valuef) }}
+            {{ $filters.formatWorth(token.price) }}
           </h4>
           <div
             class="asset-detail-view__change-badge"
@@ -63,7 +63,8 @@
           }}</span>
         </div>
         <p class="asset-detail-view__balance-usd">
-          ≈ {{ $filters.parseCurrency(token.balanceUSDf) }}
+          {{ token.balanceUSD != null ? '≈ ' : ''
+          }}{{ $filters.formatWorth(token.balanceUSD) }}
         </p>
       </div>
 
@@ -91,7 +92,7 @@
 </template>
 
 <script setup lang="ts">
-import { PropType, ref } from 'vue';
+import { computed, PropType } from 'vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import SparklineUp from '@action/icons/asset/sparkline-up.vue';
 import SparklineDown from '@action/icons/asset/sparkline-down.vue';
@@ -120,10 +121,14 @@ const props = defineProps({
   },
 });
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
-const option = ref({
+const color = computed(() =>
+  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#ef4444',
+);
+// prices come after the balances
+const option = computed(() => ({
   width: 140,
   height: 80,
-  color: [props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444'],
+  color: [color.value],
   grid: { show: false, left: 0, top: 5, right: 0, bottom: 5 },
   xAxis: [
     {
@@ -154,17 +159,16 @@ const option = ref({
       },
       areaStyle: {
         opacity: 0.15,
-        color: props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444',
+        color: color.value,
       },
       showSymbol: false,
       emphasis: {
         focus: 'none',
       },
-      data:
-        props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
+      data: props.token.sparkline ? JSON.parse(props.token.sparkline) : [],
     },
   ],
-});
+}));
 
 const emit = defineEmits<{
   (e: 'close:popup'): void;

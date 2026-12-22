@@ -19,15 +19,15 @@
         {{ cryptoAmount }} <span>{{ symbol }}</span>
       </h3>
       <p>
-        {{ $filters.parseCurrency(fiatAmount) }}
+        {{ $filters.formatWorth(fiatAmount) }}
       </p>
     </div>
 
-    <div v-if="tokenPrice !== '0.00'" class="network-activity__total-market">
+    <div v-if="tokenPrice" class="network-activity__total-market">
       <div class="network-activity__total-market-header">
         <p>Price</p>
         <span
-          v-if="priceChangePercentage !== 0"
+          v-if="priceChangePercentage"
           :class="{
             'network-activity__total-price-change': true,
             'is-positive': priceChangePercentage > 0,
@@ -39,7 +39,7 @@
         </span>
       </div>
       <h4>{{ $filters.parseCurrency(tokenPrice) }}</h4>
-      <div v-if="sparkline !== ''" class="network-activity__total-chart">
+      <div v-if="sparkline" class="network-activity__total-chart">
         <v-chart :option="chartOption" />
       </div>
     </div>
@@ -48,7 +48,8 @@
 
 <script setup lang="ts">
 import BalanceLoader from '@action/icons/common/balance-loader.vue';
-import { onBeforeMount, ref, watchEffect, computed } from 'vue';
+import { onBeforeMount, ref, watchEffect, computed, PropType } from 'vue';
+import type { Price } from '@/libs/market-data/types';
 import { use } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
 import { LineChart } from 'echarts/charts';
@@ -62,35 +63,39 @@ const props = defineProps({
     type: String,
     default: '0',
   },
+  /** null without a price, undefined while it isn't known */
   fiatAmount: {
-    type: String,
-    default: '0',
+    type: null as unknown as PropType<string | null | undefined>,
+    default: undefined,
   },
   symbol: {
     type: String,
     default: '',
   },
   tokenPrice: {
-    type: String,
-    default: '0',
+    type: null as unknown as PropType<Price | undefined>,
+    default: undefined,
   },
   priceChangePercentage: {
     type: Number,
-    default: 0,
+    default: undefined,
   },
   sparkline: {
     type: String,
-    default: '',
+    default: undefined,
   },
 });
 
 let timer: NodeJS.Timeout | null = null;
 const assumedError = ref(false);
 
+const chartColor = computed(() =>
+  (props.priceChangePercentage ?? 0) >= 0 ? '#16a34a' : '#dc2626',
+);
 const chartOption = computed(() => ({
   width: 90,
   height: 32,
-  color: [props.priceChangePercentage >= 0 ? '#16a34a' : '#dc2626'],
+  color: [chartColor.value],
   grid: { show: false, left: 0, top: 0, right: 0, bottom: 0 },
   xAxis: [
     {
@@ -117,10 +122,10 @@ const chartOption = computed(() => ({
       },
       areaStyle: {
         opacity: 0.12,
-        color: props.priceChangePercentage >= 0 ? '#16a34a' : '#dc2626',
+        color: chartColor.value,
       },
       showSymbol: false,
-      data: props.sparkline !== '' ? JSON.parse(props.sparkline) : [],
+      data: props.sparkline ? JSON.parse(props.sparkline) : [],
     },
   ],
 }));

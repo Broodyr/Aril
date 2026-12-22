@@ -1,6 +1,7 @@
 import { BaseNetwork } from '@/types/base-network';
 import { ToTokenData } from '@/ui/action/types/token';
 import { EnkryptAccount } from '@enkryptcom/types';
+import type { GasFeeInfo } from '@/providers/common/types';
 import { ExtrinsicPayload } from '@polkadot/types/interfaces';
 
 export enum AlertType {
@@ -8,13 +9,6 @@ export enum AlertType {
   DESTINATION_BALANCE,
   FEE_FUNDS,
   ERROR,
-}
-
-export interface TxFeeInfo {
-  nativeValue: string;
-  fiatValue: string;
-  nativeSymbol: string;
-  fiatSymbol: string;
 }
 
 export interface SendTransactionDataType {
@@ -29,7 +23,7 @@ export interface VerifyTransactionParams {
   fromAddressName: string;
   toAddress: string;
   toToken: ToTokenData;
-  txFee: TxFeeInfo;
+  txFee: GasFeeInfo;
   TransactionData: SendTransactionDataType;
 }
 

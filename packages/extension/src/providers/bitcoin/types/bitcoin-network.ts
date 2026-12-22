@@ -10,10 +10,6 @@ import { BitcoinNetworkInfo } from '.';
 import { payments } from 'bitcoinjs-lib';
 import { hexToBuffer, fromBase } from '@enkryptcom/utils';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
-import MarketData from '@/libs/market-data';
-import BigNumber from 'bignumber.js';
-import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
-import Sparkline from '@/libs/sparkline';
 import { BTCToken } from './btc-token';
 import { GasPriceTypes } from '@/providers/common/types';
 import type HaskoinAPI from '@/providers/bitcoin/libs/api';
@@ -96,8 +92,7 @@ export class BitcoinNetwork extends BaseNetwork {
         name: token.name,
         symbol: token.symbol,
         balance: token.balance,
-        price: token.value,
-        coingeckoID: this.coingeckoID,
+        market: token.market,
       };
       return new BTCToken(bTokenOptions);
     });
@@ -105,33 +100,16 @@ export class BitcoinNetwork extends BaseNetwork {
 
   public async getAllTokenInfo(pubkey: string): Promise<AssetsType[]> {
     const balance = await (await this.api()).getBalance(pubkey);
-    let marketData: (CoinGeckoTokenMarket | null)[] = [];
-    if (this.coingeckoID) {
-      const market = new MarketData();
-      marketData = await market.getMarketData([this.coingeckoID]);
-    }
     const userBalance = fromBase(balance, this.decimals);
-    const usdBalance = new BigNumber(userBalance).times(
-      marketData[0]?.current_price ?? 0,
-    );
     const nativeAsset: AssetsType = {
       balance: balance,
       balancef: formatFloatingPointValue(userBalance).value,
-      balanceUSD: usdBalance.toNumber(),
-      balanceUSDf: usdBalance.toString(),
       icon: this.icon,
       name: this.name_long,
       symbol: this.currencyName,
-      value: marketData[0]?.current_price?.toString() ?? '0',
-      valuef: marketData[0]?.current_price?.toString() ?? '0',
       contract: '',
       decimals: this.decimals,
-      sparkline: marketData.length
-        ? new Sparkline(marketData[0]!.sparkline_in_24h.price, 25).dataValues
-        : '',
-      priceChangePercentage: marketData.length
-        ? marketData[0]!.price_change_percentage_24h_in_currency
-        : 0,
+      market: this.coingeckoID ? { id: this.coingeckoID } : undefined,
     };
     return [nativeAsset];
   }

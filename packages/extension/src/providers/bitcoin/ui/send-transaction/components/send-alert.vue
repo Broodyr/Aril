@@ -8,20 +8,22 @@
       Not enough funds. You are<br />~{{
         $filters.formatFloatingPointValue(nativeValue).value
       }}
-      {{ nativeSymbol }} ({{ $filters.parseCurrency(priceDifference) }}) short.
+      {{ nativeSymbol
+      }}{{ value ? ` (${$filters.parseCurrency(value)})` : '' }} short.
     </p>
   </div>
 </template>
 
 <script setup lang="ts">
 import AlertIcon from '@action/icons/send/alert-icon.vue';
-import BigNumber from 'bignumber.js';
+import { worth } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { computed } from 'vue';
 
 interface IProps {
   nativeSymbol: string;
   nativeValue: string;
-  price?: string;
+  price?: Price;
   notEnough: boolean;
   belowDust: boolean;
   isBalanceZero: boolean;
@@ -32,9 +34,7 @@ interface IProps {
 
 const props = defineProps<IProps>();
 
-const priceDifference = computed(() => {
-  return new BigNumber(props.nativeValue).times(props.price ?? '0').toFixed();
-});
+const value = computed(() => worth(props.nativeValue, props.price));
 </script>
 
 <style lang="less" scoped>

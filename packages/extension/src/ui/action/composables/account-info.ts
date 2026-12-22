@@ -1,18 +1,16 @@
 import MarketData from '@/libs/market-data';
+import { worth } from '@/libs/market-data/prices';
+import type { CoinGeckoTokenMarket } from '@/libs/market-data/types';
 import { BaseNetwork } from '@/types/base-network';
-import { computed, ref, watch, onMounted, Ref } from 'vue';
+import { computed, ref, watch, Ref } from 'vue';
 import { AccountsHeaderData } from '../types/account';
 import { formatFloatingPointValue } from '../utils/filters';
-const defaultFiatVal = '0.00';
 export default (
   network: Ref<BaseNetwork>,
   accountInfo: Ref<AccountsHeaderData>,
 ) => {
-  const marketData = new MarketData();
-  const fiatAmount = ref<string>(defaultFiatVal);
-  const tokenPrice = ref<string>(defaultFiatVal);
-  const priceChangePercentage = ref<number>(0);
-  const sparkline = ref<string>('');
+  /** the coin's: null when it has none, undefined until that is known */
+  const market = ref<CoinGeckoTokenMarket | null>();
 
   const cryptoAmountRaw = computed(() => {
     const selectedAccountIdx = accountInfo.value.activeAccounts.findIndex(
@@ -31,29 +29,29 @@ export default (
       : cryptoAmountRaw.value;
   });
 
-  const updateFiatValues = async () => {
-    fiatAmount.value = defaultFiatVal;
-    tokenPrice.value = defaultFiatVal;
-    priceChangePercentage.value = 0;
-    sparkline.value = '';
-    if (network.value.coingeckoID && cryptoAmountRaw.value != '~') {
-      const market = await marketData.getMarketData([network.value.coingeckoID]);
-      fiatAmount.value = `${await marketData.getTokenValue(
-        cryptoAmountRaw.value,
-        network.value.coingeckoID,
-        'USD',
-      )}`;
-      if (market && market[0]) {
-        tokenPrice.value = market[0].current_price?.toString() || defaultFiatVal;
-        priceChangePercentage.value = market[0].price_change_percentage_24h || 0;
-        sparkline.value = JSON.stringify(market[0].sparkline_in_24h.price);
-      }
-    }
-  };
-  watch(cryptoAmount, updateFiatValues);
-  onMounted(() => {
-    updateFiatValues();
+  const tokenPrice = computed(() => market.value && market.value.current_price);
+  const fiatAmount = computed(() =>
+    cryptoAmountRaw.value === '~'
+      ? undefined
+      : worth(cryptoAmountRaw.value, tokenPrice.value),
+  );
+  const priceChangePercentage = computed(
+    () => market.value?.price_change_percentage_24h ?? undefined,
+  );
+  const sparkline = computed(() => {
+    const points = market.value?.sparkline_in_24h?.price;
+    return points && JSON.stringify(points);
   });
+
+  watch(
+    [() => network.value.coingeckoID, cryptoAmount],
+    async ([id], [previousId] = [undefined, '']) => {
+      if (id !== previousId) market.value = undefined;
+      const [found] = id ? await new MarketData().getMarketData([id]) : [null];
+      if (network.value.coingeckoID === id) market.value = found;
+    },
+    { immediate: true },
+  );
   return {
     cryptoAmount,
     fiatAmount,

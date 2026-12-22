@@ -103,7 +103,9 @@ import CommonPopup from '@action/views/common-popup/index.vue';
 import SigningNotices from '@action/views/common-popup/signing-notices.vue';
 import SigningRows from '@action/views/common-popup/signing-rows.vue';
 import SigningStatus from '@action/views/common-popup/signing-status.vue';
-import { formatFloatingPointValue, parseCurrency } from '@action/utils/filters';
+import { formatFloatingPointValue, formatWorth } from '@action/utils/filters';
+import { worth } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { fromBase } from '@enkryptcom/utils';
@@ -124,14 +126,13 @@ import type BitcoinAPI from '../libs/api';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { SignPSBTOptions } from '../types';
 import { Transaction } from 'bitcoinjs-lib';
-import BigNumber from 'bignumber.js';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 
 const isProcessing = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const TokenBalance = ref<string>('~');
-const nativePrice = ref<number>();
+const nativePrice = ref<Price>();
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
 const account = ref<EnkryptAccount>({
   name: '',
@@ -188,13 +189,13 @@ const loadBalanceAndPrice = () => {
     .then(api => api.getBalance(account.value.address))
     .then(balance => (TokenBalance.value = balance))
     .catch(console.error);
-  if (network.value.coingeckoID)
+  const { coingeckoID } = network.value;
+  if (!coingeckoID) nativePrice.value = null;
+  else
     new MarketData()
-      .getMarketData([network.value.coingeckoID])
-      .then(([market]) => {
-        nativePrice.value = market?.current_price ?? undefined;
-      })
-      .catch(console.error);
+      .getTokenPrice(coingeckoID)
+      .catch(() => null)
+      .then(price => (nativePrice.value = price));
 };
 
 const canSign = computed(
@@ -204,13 +205,12 @@ const format = (amount: number | string) =>
   formatFloatingPointValue(fromBase(amount.toString(), network.value.decimals))
     .value;
 const fiatOf = (amount: number) =>
-  nativePrice.value === undefined
-    ? '~'
-    : parseCurrency(
-        new BigNumber(fromBase(amount.toString(), network.value.decimals))
-          .times(nativePrice.value)
-          .toFixed(2),
-      );
+  formatWorth(
+    worth(
+      fromBase(amount.toString(), network.value.decimals),
+      nativePrice.value,
+    ),
+  );
 const feeRows = computed<DetailRow[]>(() => {
   const fee = shown.value?.fee;
   return [

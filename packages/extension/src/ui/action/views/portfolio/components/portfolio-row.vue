@@ -24,19 +24,19 @@
       </p>
     </div>
     <div class="portfolio-row__value">
-      <span v-if="hasPrice">{{ $filters.parseCurrency(row.fiat) }}</span>
-      <span v-else class="portfolio-row__no-price">No price</span>
+      <span :class="{ 'portfolio-row__no-price': row.fiat == null }">{{
+        $filters.formatWorth(row.fiat)
+      }}</span>
     </div>
   </button>
 </template>
 
 <script setup lang="ts">
-import { computed, PropType } from 'vue';
-import BigNumber from 'bignumber.js';
+import { PropType } from 'vue';
 import type { PortfolioRow } from '@/libs/portfolio';
 import type { BaseNetwork } from '@/types/base-network';
 
-const props = defineProps({
+defineProps({
   row: {
     type: Object as PropType<PortfolioRow>,
     required: true,
@@ -47,8 +47,6 @@ const props = defineProps({
   },
 });
 const emit = defineEmits<{ (e: 'open'): void }>();
-
-const hasPrice = computed(() => new BigNumber(props.row.asset.value).gt(0));
 </script>
 
 <style lang="less" scoped>

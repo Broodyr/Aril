@@ -1,5 +1,6 @@
 import { GasPriceTypes } from '@/providers/common/types';
 import { BNType as BN } from '@/providers/common/types';
+import type { Price } from '@/libs/market-data/types';
 
 export interface AccessList {
   address: `0x${string}`;
@@ -70,7 +71,7 @@ export interface DecodedTx {
   tokenDecimals: number;
   tokenValue: string;
   /** 0 when there is none */
-  currentPriceUSD: number;
+  currentPriceUSD: Price;
 }
 
 export interface TransactionOptions {

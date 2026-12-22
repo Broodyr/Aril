@@ -1,5 +1,3 @@
-import MarketData from '@/libs/market-data';
-import Sparkline from '@/libs/sparkline';
 import { TokensState } from '@/libs/tokens-state';
 import { CustomErc20Token, TokenType } from '@/libs/tokens-state/types';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
@@ -9,7 +7,6 @@ import { BaseNetwork } from '@/types/base-network';
 import { BaseToken } from '@/types/base-token';
 import { AssetsType, ProviderName } from '@/types/provider';
 import { CoingeckoPlatform, NetworkNames, SignerType } from '@enkryptcom/types';
-import BigNumber from 'bignumber.js';
 import { toChecksumAddress } from '@ethereumjs/util';
 import { isAddress } from 'web3-utils';
 import API from '../libs/api';
@@ -17,6 +14,7 @@ import createIcon from '../libs/blockies';
 import { NATIVE_TOKEN_ADDRESS } from '../libs/common';
 import { Erc20Token, Erc20TokenOptions } from './erc20-token';
 import { BNType } from '@/providers/common/types';
+import type { MarketRef } from '@/libs/market-data/types';
 
 export interface EvmNetworkOptions {
   name: NetworkNames;
@@ -105,7 +103,7 @@ export class EvmNetwork extends BaseNetwork {
         name: token.name,
         symbol: token.symbol,
         balance: token.balance,
-        price: token.value,
+        market: token.market,
         contract: token.contract!,
       };
       return new Erc20Token(bTokenOptions);
@@ -115,7 +113,8 @@ export class EvmNetwork extends BaseNetwork {
   public async getAllTokenInfo(address: string): Promise<AssetsType[]> {
     const api = await this.api();
     const tokensState = new TokensState();
-    const marketData = new MarketData();
+    const marketOf = (contract: string): MarketRef | undefined =>
+      this.coingeckoPlatform && { platform: this.coingeckoPlatform, contract };
 
     let assets: AssetsType[] = [];
 
@@ -123,12 +122,6 @@ export class EvmNetwork extends BaseNetwork {
       assets = await this.assetsInfoHandler(this, address);
     } else {
       const balance = await (api as API).getBalance(address);
-      const nativeMarketData = (
-        await marketData.getMarketData([this.coingeckoID!])
-      )[0];
-      const nativeUsdBalance = new BigNumber(
-        fromBase(balance, this.decimals),
-      ).times(nativeMarketData?.current_price ?? 0);
       const nativeAsset: AssetsType = {
         name: this.currencyNameLong,
         symbol: this.currencyName,
@@ -136,18 +129,9 @@ export class EvmNetwork extends BaseNetwork {
         balance,
         balancef: formatFloatingPointValue(fromBase(balance, this.decimals))
           .value,
-        balanceUSD: nativeUsdBalance.toNumber(),
-        balanceUSDf: nativeUsdBalance.toString(),
-        value: nativeMarketData?.current_price?.toString() ?? '0',
-        valuef: nativeMarketData?.current_price?.toString() ?? '0',
         decimals: this.decimals,
-        sparkline: nativeMarketData
-          ? new Sparkline(nativeMarketData.sparkline_in_24h.price, 25)
-              .dataValues
-          : '',
-        priceChangePercentage:
-          nativeMarketData?.price_change_percentage_24h_in_currency ?? 0,
         contract: NATIVE_TOKEN_ADDRESS,
+        market: this.coingeckoID ? { id: this.coingeckoID } : undefined,
       };
 
       await Promise.all(
@@ -168,14 +152,9 @@ export class EvmNetwork extends BaseNetwork {
             balancef: formatFloatingPointValue(
               fromBase(token.balance!, token.decimals),
             ).value,
-            balanceUSD: 0,
-            balanceUSDf: '0',
-            value: '0',
-            valuef: '0',
             decimals: token.decimals,
-            sparkline: '',
-            priceChangePercentage: 0,
             contract: token.contract,
+            market: marketOf(token.contract),
           };
           return assetsType;
         })
@@ -222,50 +201,19 @@ export class EvmNetwork extends BaseNetwork {
 
     await Promise.all(balancePromises);
 
-    const marketInfos = await marketData.getMarketInfoByContracts(
-      customTokens.map(token => token.contract.toLowerCase()),
-      this.coingeckoPlatform!,
-    );
-
-    const customAssets: AssetsType[] = customTokens.map(token => {
-      const asset: AssetsType = {
-        name: token.name,
-        symbol: token.symbol,
-        balance: token.balance ?? '0',
-        balancef: formatFloatingPointValue(
-          fromBase(token.balance ?? '0', token.decimals),
-        ).value,
-        contract: token.contract,
-        balanceUSD: 0,
-        balanceUSDf: '0',
-        value: '0',
-        valuef: '0',
-        decimals: token.decimals,
-        sparkline: '',
-        priceChangePercentage: 0,
-        icon: token.icon,
-      };
-
-      const marketInfo = marketInfos[token.contract.toLowerCase()];
-
-      if (marketInfo) {
-        const usdBalance = new BigNumber(
-          fromBase(token.balance ?? '0', token.decimals),
-        ).times(marketInfo.current_price ?? 0);
-        asset.balanceUSD = usdBalance.toNumber();
-        asset.balanceUSDf = usdBalance.toString();
-        asset.value = marketInfo.current_price?.toString() ?? '0';
-        asset.valuef = marketInfo.current_price?.toString() ?? '0';
-        asset.sparkline = new Sparkline(
-          marketInfo.sparkline_in_24h.price,
-          25,
-        ).dataValues;
-        asset.priceChangePercentage =
-          marketInfo.price_change_percentage_24h_in_currency || 0;
-      }
-
-      return asset;
-    });
+    const customAssets: AssetsType[] = customTokens.map(token => ({
+      name: token.name,
+      symbol: token.symbol,
+      balance: token.balance ?? '0',
+      balancef: formatFloatingPointValue(
+        fromBase(token.balance ?? '0', token.decimals),
+      ).value,
+      contract: token.contract,
+      decimals: token.decimals,
+      icon: token.icon,
+      market: marketOf(token.contract),
+      hasMarketIcon: true,
+    }));
 
     return [...assets, ...customAssets];
   }

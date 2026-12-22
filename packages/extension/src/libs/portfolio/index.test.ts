@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AssetsType } from '@/types/provider';
 import {
   PortfolioCache,
   PortfolioState,
   buildGroups,
   fetchPortfolio,
+  keepPrices,
   portfolioTotal,
   runWithLimit,
   withTimeout,
@@ -13,7 +14,7 @@ import {
 const asset = (
   symbol: string,
   balance: string,
-  balanceUSD: number,
+  balanceUSD: number | null | undefined,
   contract?: string,
 ): AssetsType => ({
   name: symbol,
@@ -22,14 +23,12 @@ const asset = (
   balance,
   balancef: balance,
   balanceUSD,
-  balanceUSDf: String(balanceUSD),
-  value: '0',
-  valuef: '0',
+  price: balanceUSD && balanceUSD / Number(balance),
   contract,
   decimals: 18,
-  sparkline: '',
-  priceChangePercentage: 0,
 });
+/** prices are in at once, as they were */
+const priceAssets = async (assets: AssetsType[]) => ({ assets, failed: false });
 
 const acc1 = { address: '0xa', name: 'EVM Account 1' };
 const acc2 = { address: '0xb', name: 'EVM Account 2' };
@@ -138,16 +137,45 @@ describe('buildGroups', () => {
     expect(group.fiat).toBe(10);
   });
 
-  it('treats a missing or non-finite fiat value as 0', () => {
-    const state: PortfolioState = {
-      ETH: { '0xa': ready([asset('ETH', '1', NaN, '0xeeee')]) },
-    };
-    const group = buildGroups(
-      [{ network: 'ETH', accounts: [acc1] }],
-      state,
-      false,
-    )[0];
-    expect(group.fiat).toBe(0);
+  describe('what a sum says', () => {
+    const groupOf = (assets: AssetsType[]) =>
+      buildGroups(
+        [{ network: 'ETH', accounts: [acc1] }],
+        { ETH: { '0xa': ready(assets) } },
+        true,
+      )[0];
+    const eth = asset('ETH', '1', 10, '0xeeee');
+
+    it('counts the tokens it leaves out', () => {
+      const group = groupOf([
+        eth,
+        asset('SPAM', '5', null, '0x1'),
+        asset('GONE', '0', null, '0x2'),
+      ]);
+      // one without a balance would add nothing
+      expect(group).toMatchObject({ fiat: 10, unpriced: 1, pricing: false });
+    });
+
+    it('has no value when nothing has a price', () => {
+      expect(groupOf([asset('SPAM', '5', null, '0x1')])).toMatchObject({
+        fiat: null,
+        unpriced: 1,
+      });
+    });
+
+    it('is not known while prices are on their way', () => {
+      const token = asset('USDC', '5', undefined, '0x1');
+      expect(groupOf([token])).toMatchObject({
+        fiat: undefined,
+        unpriced: 0,
+        pricing: true,
+      });
+      expect(groupOf([eth, token])).toMatchObject({ fiat: 10, pricing: true });
+    });
+
+    it('is 0 when there is nothing', () => {
+      expect(groupOf([])).toMatchObject({ fiat: 0, unpriced: 0 });
+    });
   });
 });
 
@@ -167,6 +195,8 @@ describe('portfolioTotal', () => {
     };
     expect(portfolioTotal(buildGroups(sources, state, false))).toEqual({
       fiat: 12.75,
+      unpriced: 0,
+      pricing: false,
       loading: 1,
       failed: 1,
     });
@@ -181,7 +211,27 @@ describe('portfolioTotal', () => {
       state,
       false,
     );
-    expect(portfolioTotal(groups)).toEqual({ fiat: 0, loading: 0, failed: 0 });
+    expect(portfolioTotal(groups)).toEqual({
+      fiat: 0,
+      unpriced: 0,
+      pricing: false,
+      loading: 0,
+      failed: 0,
+    });
+  });
+
+  it('is never $0 for want of an answer', () => {
+    const total = (state: PortfolioState) =>
+      portfolioTotal(
+        buildGroups([{ network: 'ETH', accounts: [acc1] }], state, false),
+      ).fiat;
+    const loading = { status: 'loading' as const, assets: [] };
+    const failed = { status: 'error' as const, assets: [], error: 'down' };
+    expect(total({ ETH: { '0xa': loading } })).toBeUndefined();
+    expect(total({ ETH: { '0xa': failed } })).toBeUndefined();
+    expect(
+      total({ ETH: { '0xa': ready([asset('SPAM', '5', null)]) } }),
+    ).toBeNull();
   });
 });
 
@@ -224,7 +274,7 @@ describe('PortfolioCache', () => {
     const cache = new PortfolioCache(1000, () => now);
     cache.set('ETH', '0xa', [asset('ETH', '1', 1)]);
     now = 1000;
-    expect(cache.get('ETH', '0xa')).toHaveLength(1);
+    expect(cache.get('ETH', '0xa')?.assets).toHaveLength(1);
     now = 1001;
     expect(cache.get('ETH', '0xa')).toBeUndefined();
   });
@@ -243,6 +293,7 @@ describe('fetchPortfolio', () => {
       return [asset('ETH', address === '0xa' ? '1' : '2', 1, '0xeeee')];
     });
     const run = fetchPortfolio({
+      priceAssets,
       sources,
       fetchAssets,
       onResult: (network, address, result) => {
@@ -266,6 +317,7 @@ describe('fetchPortfolio', () => {
   it('turns a hung lookup into an error without blocking the others', async () => {
     const state: PortfolioState = {};
     await fetchPortfolio({
+      priceAssets,
       sources,
       concurrency: 1,
       timeout: 20,
@@ -289,11 +341,24 @@ describe('fetchPortfolio', () => {
     const cache = new PortfolioCache();
     const fetchAssets = vi.fn(async () => [asset('ETH', '1', 1, '0xeeee')]);
     const onResult = vi.fn();
-    await fetchPortfolio({ sources, fetchAssets, onResult, cache });
-    expect(fetchAssets).toHaveBeenCalledTimes(3);
-    await fetchPortfolio({ sources, fetchAssets, onResult, cache });
+    await fetchPortfolio({
+      priceAssets,
+      sources,
+      fetchAssets,
+      onResult,
+      cache,
+    });
     expect(fetchAssets).toHaveBeenCalledTimes(3);
     await fetchPortfolio({
+      priceAssets,
+      sources,
+      fetchAssets,
+      onResult,
+      cache,
+    });
+    expect(fetchAssets).toHaveBeenCalledTimes(3);
+    await fetchPortfolio({
+      priceAssets,
       sources,
       fetchAssets,
       onResult,
@@ -313,8 +378,98 @@ describe('fetchPortfolio', () => {
     const one = [{ network: 'ETH', accounts: [acc1] }];
     const onResult = (_n: string, _a: string, r: { status: string }) =>
       results.push(r.status);
-    await fetchPortfolio({ sources: one, fetchAssets, onResult, cache });
-    await fetchPortfolio({ sources: one, fetchAssets, onResult, cache });
-    expect(results).toEqual(['loading', 'error', 'loading', 'ready']);
+    await fetchPortfolio({
+      priceAssets,
+      sources: one,
+      fetchAssets,
+      onResult,
+      cache,
+    });
+    await fetchPortfolio({
+      priceAssets,
+      sources: one,
+      fetchAssets,
+      onResult,
+      cache,
+    });
+    // balances, then their prices
+    expect(results.slice(0, 3)).toEqual(['loading', 'error', 'loading']);
+    expect(results.slice(3)).toEqual(['ready', 'ready']);
+  });
+});
+
+describe('prices in the portfolio', () => {
+  const sources = [{ network: 'ETH', accounts: [acc1] }];
+  const balances = () => [asset('ETH', '2', undefined, '0xeeee')];
+  const priced = (assets: AssetsType[]) =>
+    assets.map(a => ({ ...a, price: 5, balanceUSD: Number(a.balance) * 5 }));
+  const results: (number | null | undefined)[] = [];
+  const onResult = (
+    _n: string,
+    _a: string,
+    { status, assets }: { status: string; assets: AssetsType[] },
+  ) => status === 'ready' && results.push(assets[0].price);
+  beforeEach(() => (results.length = 0));
+
+  it('shows balances before their prices, and frees the slot', async () => {
+    let answer = () => {};
+    const waiting = new Promise<void>(resolve => (answer = resolve));
+    const two = [
+      ...sources,
+      { network: 'BASE', accounts: [acc1] },
+      { network: 'OP', accounts: [acc1] },
+    ];
+    const run = fetchPortfolio({
+      sources: two,
+      concurrency: 1,
+      fetchAssets: async () => balances(),
+      priceAssets: async assets => {
+        await waiting;
+        return { assets: priced(assets), failed: false };
+      },
+      onResult,
+    });
+    await vi.waitFor(() =>
+      expect(results).toEqual([undefined, undefined, undefined]),
+    );
+    answer();
+    await run;
+    expect(results.slice(3)).toEqual([5, 5, 5]);
+  });
+
+  it('asks again for prices that could not be loaded, not for balances', async () => {
+    const cache = new PortfolioCache();
+    const fetchAssets = vi.fn(async () => balances());
+    const options = { sources, fetchAssets, onResult, cache };
+    await fetchPortfolio({
+      ...options,
+      priceAssets: async assets => ({
+        assets: assets.map(a => ({ ...a, price: null, balanceUSD: null })),
+        failed: true,
+      }),
+    });
+    expect(results).toEqual([undefined, null]);
+    const prices = vi.fn(async (assets: AssetsType[]) => ({
+      assets: priced(assets),
+      failed: false,
+    }));
+    await fetchPortfolio({ ...options, priceAssets: prices });
+    await fetchPortfolio({ ...options, priceAssets: prices });
+    expect(results.slice(2)).toEqual([undefined, 5, 5]);
+    expect(prices).toHaveBeenCalledOnce();
+    expect(fetchAssets).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the old price for a new balance until the new price is in', () => {
+    const before = [asset('ETH', '1', 7, '0xEEEE')];
+    before[0].price = 7e18;
+    const [eth, usdc] = keepPrices(
+      [...balances(), asset('USDC', '1', undefined, '0x1')],
+      before,
+    );
+    expect(eth).toMatchObject({ balance: '2', balanceUSD: 14 });
+    expect(usdc.price).toBeUndefined();
+    const none = { ...balances()[0], price: null, balanceUSD: null };
+    expect(keepPrices([none], before)).toEqual([none]);
   });
 });

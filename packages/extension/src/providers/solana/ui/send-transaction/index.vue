@@ -69,7 +69,7 @@
       <send-input-amount
         :amount="amount"
         :show-max="true"
-        :fiat-value="selectedAsset.price"
+        :price="selectedAsset.price"
         :has-enough-balance="hasEnoughBalance"
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
@@ -155,6 +155,8 @@ import bs58 from 'bs58';
 import SolanaAPI from '@/providers/solana/libs/api';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { parseCurrency } from '@/ui/action/utils/filters';
+import { fillPrices, worth } from '@/libs/market-data/prices';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
 
 const props = defineProps({
   network: {
@@ -171,7 +173,6 @@ const loadingAsset = new SOLToken({
   icon: props.network.icon,
   symbol: 'Loading',
   balance: '0',
-  price: '0',
   name: 'loading',
   contract: '0x0',
   decimals: props.network.decimals,
@@ -225,7 +226,18 @@ const sendAmount = computed(() => {
 });
 const isMaxSelected = ref<boolean>(false);
 const selectedFee = ref<GasPriceTypes>(GasPriceTypes.ECONOMY);
-const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
+/** in SOL; null until the first estimate */
+const networkFee = ref<string | null>(null);
+const gasCostValues = computed<GasFeeType>(() => ({
+  ...defaultGasCostVals,
+  ...(networkFee.value !== null && {
+    [GasPriceTypes.ECONOMY]: toFeeInfo(
+      networkFee.value,
+      props.network.currencyName,
+      accountAssets.value[0]?.price,
+    ),
+  }),
+}));
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
 );
@@ -312,16 +324,13 @@ const nativeBalanceAfterTransactionInHumanUnits = computed(() => {
   );
 });
 
-const nativeCurrencyUsdPrice = computed(() => {
-  return accountAssets.value[0]?.price || '0';
-});
-
-const balanceAfterInUsd = computed(() => {
-  return new BigNumber(
-    nativeBalanceAfterTransactionInHumanUnits.value.toString(),
-  )
-    .times(nativeCurrencyUsdPrice.value ?? '0')
-    .toFixed();
+/** what is short, in dollars if the coin has a price */
+const shortInUsd = computed(() => {
+  const value = worth(
+    nativeBalanceAfterTransactionInHumanUnits.value,
+    accountAssets.value[0]?.price,
+  );
+  return value ? ` (${parseCurrency(value)})` : '';
 });
 
 const rentMinimumText = computed(
@@ -363,9 +372,7 @@ const errorMsg = computed(() => {
   ) {
     return `Not enough funds. You are
       ~${formatFloatingPointValue(nativeBalanceAfterTransactionInHumanUnits.value).value}
-      ${props.network.currencyName} (${parseCurrency(
-        balanceAfterInUsd.value,
-      )}) short.`;
+      ${props.network.currencyName}${shortInUsd.value} short.`;
   }
 
   if (
@@ -391,17 +398,7 @@ const setTransactionFees = (tx: SolTransaction) => {
     .getEstimatedFee(solConnection.value!.web3)
     .then(async fee => {
       const totalFee = fee! + storageFee.value;
-      const getConvertedVal = () =>
-        fromBase(totalFee.toString(), props.network.decimals);
-      const nativeVal = accountAssets.value[0].price || '0';
-      gasCostValues.value[GasPriceTypes.ECONOMY] = {
-        nativeValue: getConvertedVal(),
-        fiatValue: new BigNumber(getConvertedVal())
-          .times(nativeVal!)
-          .toString(),
-        nativeSymbol: props.network.currencyName,
-        fiatSymbol: 'USD',
-      };
+      networkFee.value = fromBase(totalFee.toString(), props.network.decimals);
       isEstimateValid.value = true;
     })
     .catch(e => {
@@ -431,6 +428,7 @@ const fetchAssets = () => {
           )
         : undefined;
       selectedAsset.value = (selectedToken ?? allAssets[0]) as SOLToken;
+      fillPrices(accountAssets.value);
     })
     .catch(e => {
       // Fork: a failed lookup used to leave the loader spinning.
@@ -752,11 +750,9 @@ const sendAction = async () => {
       decimals: selectedAsset.value.decimals!,
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol || 'unknown',
-      valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(sendAmount.value)
-        .toString(),
+      valueUSD: worth(sendAmount.value, selectedAsset.value.price) ?? null,
       name: selectedAsset.value.name || '',
-      price: selectedAsset.value.price || '0',
+      price: selectedAsset.value.price ?? null,
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,

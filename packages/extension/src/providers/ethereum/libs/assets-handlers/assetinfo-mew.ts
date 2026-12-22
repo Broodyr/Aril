@@ -1,26 +1,20 @@
 import { AssetsType } from '@/types/provider';
 import {
-  CGToken,
   SupportedNetwork,
   SupportedNetworkNames,
   TokenBalance,
 } from './types/tokenbalance-mew';
-import MarketData from '@/libs/market-data';
 import { fromBase } from '@enkryptcom/utils';
 import { toBN } from 'web3-utils';
-import BigNumber from 'bignumber.js';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import API from '@/providers/ethereum/libs/api';
-import Sparkline from '@/libs/sparkline';
 import { BaseNetwork } from '@/types/base-network';
-import { EvmNetwork } from '../../types/evm-network';
 import { getKnownNetworkTokens } from './token-lists';
 import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 import { NATIVE_TOKEN_ADDRESS } from '../common';
 import getBlockscoutBalances from './blockscout';
 import getTomoBalances from './tomochain';
 import getSolBalances from './solanachain';
-import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
 import { getTokenSymbols, withRealCasing } from '@/libs/token-symbols-state';
 import type SolAPI from '@/providers/solana/libs/api';
 import { ERC20TokenInfo } from '../../types';
@@ -221,204 +215,157 @@ const getTokens = (
     });
 };
 
+/** The tokens the public list doesn't have, in their contracts' own words. */
+const lookUpUnlisted = async (
+  network: BaseNetwork,
+  contracts: string[],
+): Promise<(ERC20TokenInfo | null)[]> => {
+  if (!contracts.length || !network.api) return [];
+  const api = await network.api();
+  if (network.name !== NetworkNames.Solana)
+    return Promise.all(contracts.map(t => (api as API).getTokenInfo(t)));
+  // Fork: Solana asks for all of them in one request; a mint with no metadata
+  // is still listed, by its address, rather than dropped.
+  return (api as SolAPI)
+    .getTokenInfoBatch(contracts)
+    .then(found =>
+      contracts.map(m => {
+        const info = found[m];
+        if (!info) return null;
+        // A token calling itself SOL (spam) is shown by its address.
+        const borrowsNative =
+          info.symbol.toLowerCase() === network.currencyName.toLowerCase();
+        if (info.symbol && !borrowsNative) return info;
+        return {
+          ...info,
+          name: 'Unknown token',
+          symbol: `${m.slice(0, 4)}…${m.slice(-4)}`,
+        };
+      }),
+    )
+    .catch(() => []);
+};
+
+/** The listed tokens' symbols as their contracts write them. The list has them
+ * all in one case. */
+const lookUpSymbols = async (
+  network: BaseNetwork,
+  contracts: string[],
+): Promise<Record<string, string>> => {
+  if (!network.api) return {};
+  // Fork: Solana takes them from the mints' metadata, all in one request, and
+  // its mints are case-sensitive. A failed lookup never fails the balances.
+  try {
+    const api = await network.api();
+    if (network.name !== NetworkNames.Solana)
+      return await getTokenSymbols(network.name, contracts, contract =>
+        (api as API)
+          .getTokenInfo(contract)
+          .then(t => (t.symbol === 'UNKNWN' ? undefined : t.symbol)),
+      );
+    return await getTokenSymbols(
+      network.name,
+      contracts,
+      async () => undefined,
+      {
+        caseSensitive: true,
+        lookupMany: mints =>
+          (api as SolAPI)
+            .getTokenInfoBatch(mints)
+            .then(found =>
+              Object.fromEntries(
+                mints.map(m => [m, found[m]?.symbol || undefined]),
+              ),
+            ),
+      },
+    );
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * An account's coin and tokens. Prices aren't asked for here: a token is
+ * listed by what the public token list or its contract says about it, and
+ * `market` says where its price can be found.
+ */
 export default (
   network: BaseNetwork,
   address: string,
 ): Promise<AssetsType[]> => {
   if (!Object.keys(supportedNetworks).includes(network.name))
     throw new Error('TOKENBALANCE-MEW: network not supported');
-  const networkName = network.name as SupportedNetworkNames;
-  return getTokens(network, address).then(async tokens => {
-    const balances: Record<string, TokenBalance> = tokens.reduce(
-      (obj, cur) => ({ ...obj, [cur.contract]: cur }),
-      {},
-    );
-    const marketData = new MarketData();
-
-    const marketInfo = supportedNetworks[networkName].cgPlatform
-      ? await marketData.getMarketInfoByContracts(
-          Object.keys(balances).filter(
-            contract => contract !== NATIVE_TOKEN_ADDRESS,
-          ),
-          supportedNetworks[networkName].cgPlatform as CoingeckoPlatform,
-        )
-      : tokens.reduce(
-          (obj, cur) => ({ ...obj, [cur.contract]: null }),
-          {} as Record<string, CoinGeckoTokenMarket | null>,
-        );
-    if (network.coingeckoID) {
-      const nativeMarket = await marketData.getMarketData([
-        network.coingeckoID,
-      ]);
-      marketInfo[NATIVE_TOKEN_ADDRESS] = nativeMarket[0];
-    } else {
-      marketInfo[NATIVE_TOKEN_ADDRESS] = {
-        id: '',
-        symbol: network.currencyName,
-        name: network.name_long,
-        image: network.icon,
-        current_price: 0,
-        market_cap: 0,
-        market_cap_rank: 0,
-        high_24h: 0,
-        low_24h: 0,
-        price_change_24h: 0,
-        price_change_percentage_24h: 0,
-        sparkline_in_24h: { price: [] },
-        price_change_percentage_24h_in_currency: 0,
-      };
-    }
-
-    const assets: AssetsType[] = [];
-    const tokenInfo: Record<string, CGToken> = await getKnownNetworkTokens(
-      network.name,
-    );
-    tokenInfo[NATIVE_TOKEN_ADDRESS] = {
-      chainId: (network as EvmNetwork).chainID,
-      name: network.name_long,
-      decimals: network.decimals,
-      address: NATIVE_TOKEN_ADDRESS,
-      logoURI: network.icon,
-      symbol: network.currencyName,
-    };
-
-    // Fork: CoinGecko's symbols are all lower-case; take the casing from each
-    // contract's own symbol() (stETH, cbBTC), or for Solana from the mint's
-    // metadata, all mints in one request. A failed lookup never fails the
-    // balances, the symbol is just upper-cased as before. Solana mints are
-    // case-sensitive, so they're kept as they are.
-    const isSolana = networkName === NetworkNames.Solana;
-    const symbolKey = (address: string) =>
-      isSolana ? address : address.toLowerCase();
-    const pricedContracts = Object.keys(marketInfo).filter(
-      a => a !== NATIVE_TOKEN_ADDRESS && marketInfo[a] && tokenInfo[a],
-    );
-    const onChainSymbols: Record<string, string> = network.api
-      ? await network
-          .api()
-          .then(api =>
-            isSolana
-              ? getTokenSymbols(
-                  network.name,
-                  pricedContracts,
-                  async () => undefined,
-                  {
-                    caseSensitive: true,
-                    lookupMany: mints =>
-                      (api as SolAPI)
-                        .getTokenInfoBatch(mints)
-                        .then(found =>
-                          Object.fromEntries(
-                            mints.map(m => [m, found[m]?.symbol || undefined]),
-                          ),
-                        ),
-                  },
-                )
-              : getTokenSymbols(network.name, pricedContracts, contract =>
-                  (api as API)
-                    .getTokenInfo(contract)
-                    .then(t => (t.symbol === 'UNKNWN' ? undefined : t.symbol)),
-                ),
-          )
-          .catch(() => ({}) as Record<string, string>)
-      : {};
-    const displaySymbol = (address: string, market: CoinGeckoTokenMarket) => {
-      if (address === NATIVE_TOKEN_ADDRESS) return network.currencyName;
-      return withRealCasing(market.symbol, onChainSymbols[symbolKey(address)]);
-    };
-
-    const unknownTokens: string[] = [];
-    let nativeAsset: AssetsType | null = null;
-    for (const [address, market] of Object.entries(marketInfo)) {
-      if (market && tokenInfo[address]) {
-        const userBalance = fromBase(
-          balances[address].balance,
-          tokenInfo[address].decimals,
-        );
-        const currentPrice = market.current_price ?? 0;
-        const usdBalance = new BigNumber(userBalance).times(currentPrice);
-        const asset: AssetsType = {
-          balance: toBN(balances[address].balance).toString(),
-          balancef: formatFloatingPointValue(userBalance).value,
-          balanceUSD: usdBalance.toNumber(),
-          balanceUSDf: usdBalance.toString(),
-          icon: market.image,
-          name: market.name,
-          symbol: displaySymbol(address, market), // Fork: real casing
-          value: currentPrice.toString(),
-          valuef: currentPrice.toString(),
-          contract: address,
-          decimals: tokenInfo[address].decimals,
-          sparkline: new Sparkline(market.sparkline_in_24h.price, 25)
-            .dataValues,
-          priceChangePercentage:
-            market.price_change_percentage_24h_in_currency || 0,
-        };
-        if (address !== NATIVE_TOKEN_ADDRESS) assets.push(asset);
-        else nativeAsset = asset;
-      } else {
-        unknownTokens.push(address);
-      }
-    }
-
-    assets.sort((a, b) => {
-      if (a.balanceUSD < b.balanceUSD) return 1;
-      else if (a.balanceUSD > b.balanceUSD) return -1;
-      else return 0;
+  const { cgPlatform } =
+    supportedNetworks[network.name as SupportedNetworkNames];
+  const listKey = (contract: string) =>
+    network.name === NetworkNames.Solana ? contract : contract.toLowerCase();
+  return getTokens(network, address).then(async balances => {
+    const native = balances.find(b => b.contract === NATIVE_TOKEN_ADDRESS);
+    if (!native) throw new Error("The answer doesn't have the coin's balance");
+    const tokens = [
+      ...new Map(
+        balances.filter(b => b !== native).map(b => [b.contract, b]),
+      ).values(),
+    ];
+    const amounts = (balance: string, decimals: number) => ({
+      balance: toBN(balance).toString(),
+      balancef: formatFloatingPointValue(fromBase(balance, decimals)).value,
+      decimals,
     });
-    assets.unshift(nativeAsset as AssetsType);
-    if (unknownTokens.length && network.api) {
-      const api = (await network.api()) as API;
-      // Fork: Solana asks for all unpriced mints in one request; a mint with
-      // no metadata is still listed, by its address, rather than dropped.
-      const tokenMeta: (ERC20TokenInfo | null)[] = isSolana
-        ? await (api as unknown as SolAPI)
-            .getTokenInfoBatch(unknownTokens)
-            .then(found =>
-              unknownTokens.map(m => {
-                const info = found[m];
-                if (!info) return null;
-                // A token calling itself SOL (spam) is shown by its address.
-                const borrowsNative =
-                  info.symbol.toLowerCase() ===
-                  network.currencyName.toLowerCase();
-                if (info.symbol && !borrowsNative) return info;
-                return {
-                  ...info,
-                  name: 'Unknown token',
-                  symbol: `${m.slice(0, 4)}…${m.slice(-4)}`,
-                };
-              }),
-            )
-            .catch(() => [])
-        : await Promise.all(unknownTokens.map(t => api.getTokenInfo(t)));
-      tokenMeta.forEach((tInfo, idx) => {
-        if (!tInfo || tInfo.symbol === 'UNKNWN') return;
-        const userBalance = fromBase(
-          balances[unknownTokens[idx]].balance,
-          tInfo.decimals,
-        );
-        const asset: AssetsType = {
-          balance: toBN(balances[unknownTokens[idx]].balance).toString(),
-          balancef: formatFloatingPointValue(userBalance).value,
-          balanceUSD: 0,
-          balanceUSDf: '0',
-          icon:
-            tokenInfo[unknownTokens[idx]]?.logoURI ||
-            tInfo.icon ||
-            network.icon,
-          name: tInfo.name,
-          symbol: tInfo.symbol,
-          value: '0',
-          valuef: '0',
-          contract: unknownTokens[idx],
-          decimals: tInfo.decimals,
-          sparkline: '',
-          priceChangePercentage: 0,
-        };
-        assets.push(asset);
-      });
-    }
+
+    const known = await getKnownNetworkTokens(network.name);
+    const listed = tokens.filter(t => known[listKey(t.contract)]);
+    const unlisted = tokens.filter(t => !known[listKey(t.contract)]);
+    const [symbols, unlistedInfo] = await Promise.all([
+      lookUpSymbols(
+        network,
+        listed.map(t => t.contract),
+      ),
+      lookUpUnlisted(
+        network,
+        unlisted.map(t => t.contract),
+      ),
+    ]);
+
+    const assets: AssetsType[] = [
+      {
+        ...amounts(native.balance, network.decimals),
+        icon: network.icon,
+        name: network.currencyNameLong,
+        symbol: network.currencyName,
+        contract: NATIVE_TOKEN_ADDRESS,
+        market: network.coingeckoID ? { id: network.coingeckoID } : undefined,
+        hasMarketIcon: true,
+      },
+    ];
+    const toToken = (
+      { contract, balance }: TokenBalance,
+      info: { name: string; symbol: string; decimals: number; icon?: string },
+    ): AssetsType => ({
+      ...amounts(balance, info.decimals),
+      icon: info.icon || network.icon,
+      name: info.name,
+      symbol: info.symbol,
+      contract,
+      market: cgPlatform && { platform: cgPlatform, contract },
+      hasMarketIcon: true,
+    });
+    listed.forEach(token => {
+      const key = listKey(token.contract);
+      const { name, symbol, decimals, logoURI } = known[key];
+      assets.push(
+        toToken(token, {
+          name,
+          symbol: withRealCasing(symbol, symbols[key]), // Fork: real casing
+          decimals,
+          icon: logoURI,
+        }),
+      );
+    });
+    unlisted.forEach((token, idx) => {
+      const info = unlistedInfo[idx];
+      if (info && info.symbol !== 'UNKNWN') assets.push(toToken(token, info));
+    });
     return assets;
   });
 };

@@ -23,20 +23,27 @@ export const replaceWithEllipsis = (
 export const parseCurrency = (value: string | number): string => {
   const raw = value.toString().replace(/[,<]/g, '');
   const store = useCurrencyStore();
-  const currency = store.currentSelectedCurrency;
+  const selected = store.currentSelectedCurrency;
+  const rate = store.currencyList.find(
+    c => c.fiat_currency === selected,
+  )?.exchange_rate;
+  // without its rate, dollars under another sign would be a wrong amount
+  const currency = rate ? selected : 'USD';
   const locale =
     LANG_INFO[currency as keyof typeof LANG_INFO]?.locale || 'en-US';
-  const exchangeRate =
-    store.currencyList.find(c => c.fiat_currency === currency)?.exchange_rate ||
-    1;
 
   const amount = new BigNumber(raw);
   const finalValue =
-    amount.isNaN() || amount.isZero()
-      ? 0
-      : amount.times(exchangeRate).toNumber();
+    amount.isNaN() || amount.isZero() ? 0 : amount.times(rate || 1).toNumber();
   const notation = BigNumber(finalValue).gt(999999) ? 'compact' : 'standard';
   return `${amount.lt(0.0000001) && amount.gt(0) ? '< ' : ''}${new Intl.NumberFormat(locale, { style: 'currency', currency: currency, notation }).format(finalValue)}`;
+};
+
+/** An amount in USD for display. Null, which has no price, reads "No price";
+ * undefined, which isn't known yet, "~". */
+export const formatWorth = (value: string | number | null | undefined) => {
+  if (value === undefined) return '~';
+  return value === null ? 'No price' : parseCurrency(value);
 };
 
 export const truncate = (value: string, length: number): string => {

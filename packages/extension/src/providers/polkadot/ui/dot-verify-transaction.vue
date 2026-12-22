@@ -293,7 +293,7 @@ const saveActivity = async (signature: `0x${string}`) => {
       icon: network.value.icon,
       name: network.value.name,
       symbol: network.value.currencyName,
-      price: '0',
+      price: null,
     },
     type: ActivityType.transaction,
     value: '0x0',

@@ -71,7 +71,7 @@
         v-if="!isSplitMove"
         :amount="amount"
         :show-max="showMax"
-        :fiat-value="selectedAsset.price"
+        :price="selectedAsset.price"
         :has-enough-balance="!isInsufficient"
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
@@ -117,7 +117,7 @@
       <send-alert
         v-show="isAlertShown"
         :native-symbol="network.name"
-        :price="selectedAsset.price || '0'"
+        :price="selectedAsset.price"
         :is-balance-zero="UTXOBalance.isZero()"
         :native-value="fromBase(shortfall.toString(), network.decimals)"
         :decimals="network.decimals"
@@ -212,6 +212,8 @@ import { getTxInfo as getBTCTxInfo } from '@/providers/bitcoin/libs/utils';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
+import { fillPrices, worth } from '@/libs/market-data/prices';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
 
 const props = defineProps({
   network: {
@@ -227,7 +229,6 @@ const loadingAsset = new BTCToken({
   icon: props.network.icon,
   symbol: 'Loading',
   balance: '0',
-  price: '0',
   name: 'loading',
   decimals: props.network.decimals,
 });
@@ -455,26 +456,21 @@ const selectionFor = (
 const planFor = (feeRate: number, isMax = isMaxSelected.value): BTCSendPlan =>
   selectionFor(feeRate, isMax).plan;
 
-const toFeeInfo = (feeSats: number): GasFeeInfo => {
-  const nativeValue = fromBase(feeSats.toString(), props.network.decimals);
-  return {
-    nativeValue,
-    fiatValue: new BigNumber(nativeValue)
-      .times(selectedAsset.value.price || '0')
-      .toString(),
-    nativeSymbol: props.network.currencyName,
-    fiatSymbol: 'USD',
-  };
-};
+const satsToFeeInfo = (feeSats: number): GasFeeInfo =>
+  toFeeInfo(
+    fromBase(feeSats.toString(), props.network.decimals),
+    props.network.currencyName,
+    selectedAsset.value.price,
+  );
 
 const gasCostValues = computed<GasFeeType>(() => {
   const rates = feeRates.value;
   if (!rates) return defaultGasCostVals;
   return {
-    [GasPriceTypes.ECONOMY]: toFeeInfo(planFor(rates.ECONOMY).fee),
-    [GasPriceTypes.REGULAR]: toFeeInfo(planFor(rates.REGULAR).fee),
-    [GasPriceTypes.FAST]: toFeeInfo(planFor(rates.FAST).fee),
-    [GasPriceTypes.FASTEST]: toFeeInfo(planFor(rates.FASTEST).fee),
+    [GasPriceTypes.ECONOMY]: satsToFeeInfo(planFor(rates.ECONOMY).fee),
+    [GasPriceTypes.REGULAR]: satsToFeeInfo(planFor(rates.REGULAR).fee),
+    [GasPriceTypes.FAST]: satsToFeeInfo(planFor(rates.FAST).fee),
+    [GasPriceTypes.FASTEST]: satsToFeeInfo(planFor(rates.FASTEST).fee),
   };
 });
 
@@ -559,9 +555,9 @@ const exposedSplit = computed(() =>
 );
 
 const displayedFee = computed<GasFeeInfo>(() => {
-  if (isPlan(exposedSplit.value)) return toFeeInfo(exposedSplit.value.fee);
+  if (isPlan(exposedSplit.value)) return satsToFeeInfo(exposedSplit.value.fee);
   return currentPlan.value
-    ? toFeeInfo(currentPlan.value.fee)
+    ? satsToFeeInfo(currentPlan.value.fee)
     : defaultGasCostVals[selectedFee.value];
 });
 
@@ -642,6 +638,7 @@ const fetchAssets = () => {
     .then(allAssets => {
       accountAssets.value = allAssets as BTCToken[];
       selectedAsset.value = allAssets[0] as BTCToken;
+      fillPrices(accountAssets.value);
       assetsError.value = '';
     })
     .catch(() => {
@@ -801,15 +798,17 @@ const goToSplit = async (plan: SplitPlan<WalletCoin>) => {
       decimals: selectedAsset.value.decimals!,
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol,
-      valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(fromBase(plan.freed.toString(), props.network.decimals))
-        .toString(),
+      valueUSD:
+        worth(
+          fromBase(plan.freed.toString(), props.network.decimals),
+          selectedAsset.value.price,
+        ) ?? null,
       name: selectedAsset.value.name,
-      price: selectedAsset.value.price || '0',
+      price: selectedAsset.value.price ?? null,
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,
-    gasFee: toFeeInfo(plan.fee),
+    gasFee: satsToFeeInfo(plan.fee),
     gasPriceType: selectedFee.value,
     toAddress: plainTo.address,
     changePath: targets[targets.length - 1].path,
@@ -868,11 +867,9 @@ const sendAction = async () => {
       decimals: selectedAsset.value.decimals!,
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol,
-      valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(sendAmount.value)
-        .toString(),
+      valueUSD: worth(sendAmount.value, selectedAsset.value.price) ?? null,
       name: selectedAsset.value.name,
-      price: selectedAsset.value.price || '0',
+      price: selectedAsset.value.price ?? null,
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,

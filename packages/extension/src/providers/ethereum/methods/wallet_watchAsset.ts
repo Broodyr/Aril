@@ -3,6 +3,7 @@ import { DappMethod, GateContext } from '@/libs/dapp-gate';
 import { asObject } from '@/libs/dapp-gate/params';
 import DomainState from '@/libs/domain-state';
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
 import { CustomErc20Token, TokenType } from '@/libs/tokens-state/types';
 import { isValidAddress } from '@ethereumjs/util';
 import API from '../libs/api';
@@ -45,20 +46,21 @@ const watchAsset = async (
 
   let balance = '';
 
-  const marketData = new MarketData();
-
-  const marketInfo = await marketData.getMarketInfoByContracts(
-    [contractAddress.toLowerCase()],
-    network.coingeckoPlatform! ?? '',
-  );
-
-  const market = marketInfo[contractAddress.toLowerCase()];
+  // only for its picture
+  const market = (
+    await soon(
+      new MarketData().getMarketInfoByContracts(
+        [contractAddress],
+        network.coingeckoPlatform,
+      ),
+    )
+  )?.[contractAddress];
 
   let icon = network.icon;
   let coingeckoID: string | undefined;
 
   if (market) {
-    icon = market.image;
+    icon = market.image || icon;
     coingeckoID = market.id;
   }
 

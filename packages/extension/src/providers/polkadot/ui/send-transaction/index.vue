@@ -61,7 +61,7 @@
       <send-input-amount
         :amount="amount"
         :show-max="true"
-        :fiat-value="selectedAsset.price"
+        :price="selectedAsset.price"
         :has-enough-balance="hasEnough"
         @update:input-amount="inputAmount"
         @update:input-set-max="setSendMax"
@@ -148,6 +148,8 @@ import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import { BNType } from '@/providers/common/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
+import { fillPrices, worth } from '@/libs/market-data/prices';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import {
   SubstrateAccountInfo,
   canPayFee,
@@ -180,13 +182,18 @@ const addressFrom = ref(props.accountInfo.selectedAccount!.address);
 const addressTo = ref('');
 const isOpenSelectToken = ref(false);
 const amount = ref<string>();
-const fee = ref<GasFeeInfo | null>(null);
 const accountAssets = ref<SubstrateToken[]>([]);
+/** in the network's coin */
+const networkFee = ref<string | null>(null);
+const fee = computed<GasFeeInfo | null>(() => {
+  const [coin] = accountAssets.value;
+  if (networkFee.value === null) return null;
+  return toFeeInfo(networkFee.value, coin?.symbol ?? '', coin?.price);
+});
 const selectedAsset = ref<SubstrateToken | Partial<SubstrateToken>>(
   new SubstrateNativeToken({
     icon: props.network.icon,
     balance: '0',
-    price: '0',
     name: 'loading',
     symbol: 'loading',
     decimals: 12,
@@ -396,14 +403,7 @@ const validate = async () => {
       nativeAsset.decimals!,
     );
 
-    const txPrice = new BigNumber(nativeAsset.price!).times(txFeeHuman);
-
-    fee.value = {
-      fiatSymbol: 'USD',
-      fiatValue: txPrice.toString(),
-      nativeSymbol: nativeAsset.symbol ?? '',
-      nativeValue: txFeeHuman.toString(),
-    };
+    networkFee.value = txFeeHuman;
   }
 };
 watch([selectedAsset, addressTo], validateFields);
@@ -430,7 +430,6 @@ const fetchTokens = async () => {
   } catch (e) {
     return onError(e);
   }
-  const pricePromises = networkAssets.map(asset => asset.getLatestPrice());
   const balancePromises = networkAssets.map(asset => {
     if (!asset.balance) {
       return asset.getLatestUserBalance(networkApi.api, addressFrom.value);
@@ -439,7 +438,7 @@ const fetchTokens = async () => {
     return Promise.resolve(asset.balance);
   });
 
-  Promise.all([...pricePromises, ...balancePromises]).then(() => {
+  Promise.all(balancePromises).then(() => {
     const nonZeroAssets = networkAssets.filter(
       asset => !toBN(asset.balance ?? '0').isZero(),
     );
@@ -450,6 +449,7 @@ const fetchTokens = async () => {
 
     selectedAsset.value = nonZeroAssets[0];
     accountAssets.value = nonZeroAssets;
+    fillPrices(accountAssets.value);
 
     isLoadingAssets.value = false;
   }, onError);
@@ -627,11 +627,9 @@ const sendAction = async () => {
       decimals: selectedAsset.value.decimals!,
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol || 'unknown',
-      valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(amount.value!)
-        .toFixed(),
+      valueUSD: worth(amount.value!, selectedAsset.value.price) ?? null,
       name: selectedAsset.value.name || '',
-      price: selectedAsset.value.price || '0',
+      price: selectedAsset.value.price ?? null,
     },
     fromAddress: fromAccount.address,
     fromAddressName: fromAccount.name,

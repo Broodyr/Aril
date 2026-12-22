@@ -24,10 +24,12 @@
         <div class="transaction-fee__info">
           <div class="transaction-fee__info-amount">
             <p class="transaction-fee__info-amount-fiat">
-              {{ $filters.parseCurrency(shownFee.fiatValue) }}
+              {{ $filters.formatWorth(shownFee.fiatValue) }}
             </p>
             <p class="transaction-fee__info-amount-crypto">
-              {{ $filters.formatFloatingPointValue(shownFee.nativeValue).value }}
+              {{
+                $filters.formatFloatingPointValue(shownFee.nativeValue).value
+              }}
               <span>{{ shownFee.nativeSymbol }}</span>
             </p>
           </div>
@@ -63,7 +65,11 @@ import TransactionFeeItem from './components/transaction-fee-item.vue';
 import TimeIcon from '@action/icons/fee/time-icon.vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import AppDialog from '@action/components/app-dialog/index.vue';
-import { GasFeeInfo, GasFeeType, GasPriceTypes } from '@/providers/common/types';
+import {
+  GasFeeInfo,
+  GasFeeType,
+  GasPriceTypes,
+} from '@/providers/common/types';
 import { FeeDescriptions } from '@/providers/ethereum/libs/transaction/gas-utils';
 const emit = defineEmits<{
   (e: 'closePopup'): void;

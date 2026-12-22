@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { findUnseenAccount, nextAssetToMove } from './evm-move';
 
 const NATIVE = '0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE';
-const asset = (contract: string | undefined, balance: string, usd: number) => ({
+const asset = (
+  contract: string | undefined,
+  balance: string,
+  usd: number | null,
+) => ({
   contract,
   balance,
   balanceUSD: usd,
@@ -19,7 +23,7 @@ describe('EVM exposed-account move (WP12)', () => {
   });
 
   it('leaves unpriced tokens and only counts them', () => {
-    const spam = asset('0xspam', '999', 0);
+    const spam = asset('0xspam', '999', null);
     expect(nextAssetToMove([spam], NATIVE)).toEqual({
       next: null,
       unpriced: 1,

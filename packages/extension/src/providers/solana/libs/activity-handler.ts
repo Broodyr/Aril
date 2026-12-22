@@ -18,6 +18,8 @@ import {
 import { NetworkNames, CoingeckoPlatform } from '@enkryptcom/types';
 import { TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID } from '@solana/spl-token';
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { withRealCasing } from '@/libs/token-symbols-state';
 import type SolAPI from './api';
 import { getAddress } from '../types/sol-network';
@@ -33,7 +35,7 @@ export type TokenLabel = {
   name: string;
   symbol: string;
   icon: string;
-  price: string;
+  price: Price;
 };
 
 type TokenBalance = {
@@ -278,7 +280,7 @@ export const toActivity = (
     name: 'Unknown token',
     symbol: `${move.mint.slice(0, 4)}…${move.mint.slice(-4)}`,
     icon: network.icon,
-    price: '0',
+    price: null,
   };
   const rawInfo: SOLRawInfo = {
     blockNumber: tx.slot,
@@ -351,19 +353,20 @@ const getLabels = async (
 ): Promise<Record<string, TokenLabel>> => {
   const labels: Record<string, TokenLabel> = {};
   const market = new MarketData();
-  const [native] = network.coingeckoID
-    ? await market.getMarketData([network.coingeckoID]).catch(() => [null])
-    : [null];
+  const price = network.coingeckoID
+    ? await soon(market.getTokenPrice(network.coingeckoID))
+    : null;
   labels[''] = {
     name: network.currencyNameLong,
     symbol: network.currencyName,
     icon: network.icon,
-    price: native?.current_price?.toString() ?? '0',
+    price,
   };
   if (!mints.length) return labels;
-  const priced = await market
-    .getMarketInfoByContracts(mints, CoingeckoPlatform.Solana)
-    .catch(() => ({}) as Record<string, null>);
+  const priced =
+    (await soon(
+      market.getMarketInfoByContracts(mints, CoingeckoPlatform.Solana),
+    )) ?? {};
   const api = (await network.api()) as SolAPI;
   // One request for every mint's metadata. A failed lookup leaves the mints
   // unlabelled, never the history empty.
@@ -388,14 +391,14 @@ const getLabels = async (
         name: cg.name,
         symbol: withRealCasing(cg.symbol, known?.symbol),
         icon: cg.image,
-        price: (cg.current_price ?? 0).toString(),
+        price: cg.current_price,
       };
     } else if (known) {
       labels[mint] = {
         name: known.name,
         symbol: known.symbol,
         icon: known.icon ?? network.icon,
-        price: '0',
+        price: null,
       };
     }
   });

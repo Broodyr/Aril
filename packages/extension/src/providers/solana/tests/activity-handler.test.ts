@@ -26,8 +26,8 @@ const network = {
   currencyNameLong: 'Solana',
 };
 const labels = {
-  '': { name: 'Solana', symbol: 'SOL', icon: 'sol.webp', price: '150' },
-  [USDC]: { name: 'USDC', symbol: 'USDC', icon: 'usdc.png', price: '1' },
+  '': { name: 'Solana', symbol: 'SOL', icon: 'sol.webp', price: 150 },
+  [USDC]: { name: 'USDC', symbol: 'USDC', icon: 'usdc.png', price: 1 },
 };
 
 const tx = (o: {
@@ -229,7 +229,7 @@ describe('Solana activity from transactions', () => {
     const a = toActivity(t, ME, network, labels)!;
     expect(a.isIncoming).toBe(true);
     expect(a.token.symbol).toBe('Spam…1111');
-    expect(a.token.price).toBe('0');
+    expect(a.token.price).toBeNull();
   });
 });
 

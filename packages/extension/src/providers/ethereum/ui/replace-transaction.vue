@@ -348,7 +348,7 @@ const send = async () => {
                   symbol: props.network.currencyName,
                   decimals: props.network.decimals,
                   icon: props.network.icon,
-                  price: '0',
+                  price: null,
                 },
               }
             : plan.value.valueReduction > 0n

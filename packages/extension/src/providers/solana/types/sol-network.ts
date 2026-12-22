@@ -7,10 +7,6 @@ import { CoingeckoPlatform, NetworkNames, SignerType } from '@enkryptcom/types';
 import createIcon from '../libs/blockies';
 import { Activity } from '@/types/activity';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
-import MarketData from '@/libs/market-data';
-import BigNumber from 'bignumber.js';
-import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
-import Sparkline from '@/libs/sparkline';
 import { SOLToken, SolTokenOptions } from './sol-token';
 import { fromBase, hexToBuffer } from '@enkryptcom/utils';
 import bs58 from 'bs58';
@@ -85,8 +81,7 @@ export class SolanaNetwork extends BaseNetwork {
         name: token.name,
         symbol: token.symbol,
         balance: token.balance,
-        price: token.value,
-        coingeckoID: this.coingeckoID,
+        market: token.market,
         contract: token.contract!,
       };
       return new SOLToken(bTokenOptions);
@@ -98,34 +93,16 @@ export class SolanaNetwork extends BaseNetwork {
       return this.assetsInfoHandler(this, getAddress(pubkey));
     } else {
       const balance = await (await this.api()).getBalance(pubkey);
-      let marketData: (CoinGeckoTokenMarket | null)[] = [];
-      if (this.coingeckoID) {
-        const market = new MarketData();
-        marketData = await market.getMarketData([this.coingeckoID]);
-      }
-      const currentPrice = marketData.length
-        ? marketData[0]!.current_price || 0
-        : 0;
       const userBalance = fromBase(balance, this.decimals);
-      const usdBalance = new BigNumber(userBalance).times(currentPrice);
       const nativeAsset: AssetsType = {
         balance: balance,
         balancef: formatFloatingPointValue(userBalance).value,
-        balanceUSD: usdBalance.toNumber(),
-        balanceUSDf: usdBalance.toString(),
         icon: this.icon,
         name: this.name_long,
         symbol: this.currencyName,
-        value: marketData.length ? currentPrice.toString() : '0',
-        valuef: marketData.length ? currentPrice.toString() : '0',
         contract: '',
         decimals: this.decimals,
-        sparkline: marketData.length
-          ? new Sparkline(marketData[0]!.sparkline_in_24h.price, 25).dataValues
-          : '',
-        priceChangePercentage: marketData.length
-          ? marketData[0]!.price_change_percentage_24h_in_currency
-          : 0,
+        market: this.coingeckoID ? { id: this.coingeckoID } : undefined,
       };
       return [nativeAsset];
     }

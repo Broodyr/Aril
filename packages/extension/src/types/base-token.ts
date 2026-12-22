@@ -1,5 +1,5 @@
 import EvmAPI from '@/providers/ethereum/libs/api';
-import MarketData from '@/libs/market-data';
+import type { MarketRef, Price } from '@/libs/market-data/types';
 import { ApiPromise } from '@polkadot/api';
 import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import { BNType } from '@/providers/common/types';
@@ -18,7 +18,10 @@ export interface BaseTokenOptions {
   coingeckoID?: string;
   existentialDeposit?: BNType;
   balance?: string;
-  price?: string;
+  /** where its price can be looked up, if not under coingeckoID */
+  market?: MarketRef;
+  /** null when there is none, left out while it isn't known */
+  price?: Price;
 }
 
 export abstract class BaseToken {
@@ -29,7 +32,8 @@ export abstract class BaseToken {
   public coingeckoID: string | undefined;
   public existentialDeposit: BNType | undefined;
   public balance?: string;
-  public price?: string;
+  public market?: MarketRef;
+  public price?: Price;
 
   constructor(options: BaseTokenOptions) {
     this.name = options.name;
@@ -38,24 +42,11 @@ export abstract class BaseToken {
     this.icon = options.icon;
     this.coingeckoID = options.coingeckoID;
     this.existentialDeposit = options.existentialDeposit;
-    this.price = options.price || '0';
+    this.market =
+      options.market ??
+      (options.coingeckoID ? { id: options.coingeckoID } : undefined);
+    this.price = options.price;
     this.balance = options.balance;
-  }
-
-  public async getLatestPrice(): Promise<string | null> {
-    if (this.coingeckoID) {
-      const market = new MarketData();
-
-      return market.getTokenPrice(this.coingeckoID).then(price => {
-        if (price) {
-          this.price = price;
-        }
-
-        return price;
-      });
-    }
-
-    return null;
   }
 
   public abstract getLatestUserBalance(

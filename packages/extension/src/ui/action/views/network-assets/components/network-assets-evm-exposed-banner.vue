@@ -5,7 +5,12 @@
       It has sent or signed before, which publishes the key for every EVM chain
       at once. A never-used account keeps its key behind the address until it
       sends.
-      <template v-if="state.target">
+      <template v-if="!isPriced">
+        Prices can't be loaded right now, and without them this can't tell which
+        tokens are worth moving. If you move them yourself, move
+        {{ network.currencyName }} last, since this account pays the fees.
+      </template>
+      <template v-else-if="state.target">
         Move each asset to {{ state.target.name }}: tokens first,
         {{ network.currencyName }} last, since this account pays the fees.
         <template v-if="state.unpriced">
@@ -23,7 +28,7 @@
       </template>
     </p>
     <router-link
-      v-if="state.target && state.next"
+      v-if="isPriced && state.target && state.next"
       :to="moveRoute"
       class="evm-exposed-banner__button"
     >
@@ -69,6 +74,11 @@ const props = defineProps({
   assets: {
     type: Array as PropType<AssetsType[]>,
     required: true,
+  },
+  /** whether a token without a price really has none */
+  isPriced: {
+    type: Boolean,
+    default: false,
   },
 });
 
@@ -118,7 +128,9 @@ const load = async () => {
   const mine = ++run;
   state.value = null;
   const account = props.accountInfo.selectedAccount;
-  if (!account?.address) return;
+  // not before the prices are in, or failed to come
+  if (!account?.address || props.assets.some(a => a.price === undefined))
+    return;
   const { next, unpriced } = nextAssetToMove(
     props.assets,
     NATIVE_TOKEN_ADDRESS,

@@ -115,7 +115,8 @@ import { useNetworksStore } from './store/networks-store';
 import { storeToRefs } from 'pinia';
 import { NetworkChangeEvents } from '@/libs/metrics/types';
 import { useMenuStore } from './store/menu-store';
-import { useCurrencyStore, type Currency } from './views/settings/store';
+import { useCurrencyStore } from './views/settings/store';
+import MarketData from '@/libs/market-data';
 import { isGeoRestricted, isWalletRestricted } from '@/libs/utils/screening';
 
 const domainState = new DomainState();
@@ -223,21 +224,12 @@ const showFoundAccounts = async () => {
 };
 
 const fetchAndSetRates = async () => {
-  const rates = await fetch(
-    'https://mainnet.mewwallet.dev/v2/prices/exchange-rates?includeImages=true',
-  );
-  const ratesJson = await rates.json();
+  const rates = await new MarketData().getExchangeRates();
   setCurrencyList(
-    ratesJson.filter((currency: Currency) => {
-      if (
-        currency.fiat_currency !== 'XAG' &&
-        currency.fiat_currency !== 'XAU' &&
-        currency.fiat_currency !== 'XDR' &&
-        currency.fiat_currency !== 'BTC'
-      ) {
-        return currency;
-      }
-    }),
+    rates.filter(
+      ({ fiat_currency }) =>
+        !['XAG', 'XAU', 'XDR', 'BTC'].includes(fiat_currency),
+    ),
   );
 };
 

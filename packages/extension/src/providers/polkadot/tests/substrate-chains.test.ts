@@ -279,7 +279,7 @@ const TOKEN = {
   icon: '',
   name: 'DOT',
   symbol: 'DOT',
-  price: '1',
+  price: 1,
 };
 
 describe('Substrate activity', () => {

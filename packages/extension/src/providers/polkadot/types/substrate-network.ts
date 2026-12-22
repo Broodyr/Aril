@@ -6,10 +6,7 @@ import { ProviderName } from '@/types/provider';
 import { CoingeckoPlatform, NetworkNames, SignerType } from '@enkryptcom/types';
 import { polkadotEncodeAddress, fromBase } from '@enkryptcom/utils';
 import createIcon from '../libs/blockies';
-import MarketData from '@/libs/market-data';
-import BigNumber from 'bignumber.js';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
-import Sparkline from '@/libs/sparkline';
 import { SubstrateNativeToken } from './substrate-native-token';
 import { Activity } from '@/types/activity';
 import { getApi, addNewApi } from '../libs/api-promises';
@@ -140,51 +137,24 @@ export class SubstrateNetwork extends BaseNetwork {
 
       return Promise.resolve(token.balance);
     });
-    const marketData = new MarketData();
-    const market = await marketData.getMarketData(
-      supported.map(({ coingeckoID }) => coingeckoID ?? ''),
-    );
-
     const balances = (await Promise.all(
       balancePromises,
     )) as unknown as number[];
 
     const tokens: AssetsType[] = supported.map((st, idx) => {
       const userBalance = fromBase(balances[idx].toString(), st.decimals);
-      const usdBalance = new BigNumber(userBalance).times(
-        market[idx]?.current_price || 0,
-      );
       return {
         balance: balances[idx].toString(),
         balancef: formatFloatingPointValue(userBalance).value,
-        balanceUSD: usdBalance.toNumber(),
-        balanceUSDf: usdBalance.toString(),
         decimals: st.decimals,
         icon: st.icon,
         name: st.name,
         symbol: st.symbol,
-        priceChangePercentage:
-          market[idx]?.price_change_percentage_24h_in_currency || 0,
-        sparkline: market[idx]
-          ? new Sparkline(market[idx]?.sparkline_in_24h.price, 25).dataValues
-          : '',
-        value: market[idx]?.current_price?.toString() || '0',
-        valuef: formatFloatingPointValue(
-          market[idx]?.current_price?.toString() || '0',
-        ).value,
         baseToken: st,
+        market: st.market,
       };
     });
-    const nonNativNonZeroList = tokens.filter(
-      (asset, idx) => idx !== 0 && asset.balance !== '0',
-    );
-    nonNativNonZeroList.sort((a, b) => {
-      if (a.balanceUSD < b.balanceUSD) return 1;
-      else if (a.balanceUSD > b.balanceUSD) return -1;
-      else return 0;
-    });
-    nonNativNonZeroList.unshift(tokens[0]);
-    return nonNativNonZeroList;
+    return tokens.filter((asset, idx) => idx === 0 || asset.balance !== '0');
   }
   public getAllActivity(address: string): Promise<Activity[]> {
     return this.activityHandler(this, address);

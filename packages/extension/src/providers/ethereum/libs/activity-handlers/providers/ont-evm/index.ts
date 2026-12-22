@@ -10,6 +10,7 @@ import { BaseNetwork } from '@/types/base-network';
 import { NetworkEndpoints } from './configs';
 import { toBase } from '@enkryptcom/utils';
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
 
 interface OntEvmRawInfo {
   tx_hash: string;
@@ -72,8 +73,9 @@ export default async (
   const enpoint =
     NetworkEndpoints[network.name as keyof typeof NetworkEndpoints];
   const activities = await getAddressActivity(address, enpoint);
-  const marketData = new MarketData();
-  const price = await marketData.getTokenPrice(network.coingeckoID!);
+  const price = network.coingeckoID
+    ? await soon(new MarketData().getTokenPrice(network.coingeckoID))
+    : null;
   const resActivities = activities.map(activity => {
     const tActivity: Activity = {
       from: activity.from,
@@ -92,7 +94,7 @@ export default async (
         icon: network.icon,
         name: network.name,
         symbol: network.currencyName,
-        price: price!,
+        price,
       },
     };
     return tActivity;

@@ -122,7 +122,9 @@ import CommonPopup from '@action/views/common-popup/index.vue';
 import SigningNotices from '@action/views/common-popup/signing-notices.vue';
 import SigningRows from '@action/views/common-popup/signing-rows.vue';
 import SigningStatus from '@action/views/common-popup/signing-status.vue';
-import { formatFloatingPointValue, parseCurrency } from '@action/utils/filters';
+import { formatFloatingPointValue, formatWorth } from '@action/utils/filters';
+import { worth } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { toProviderError } from '@/libs/error';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DetailRow, Notice } from '@/libs/signing/types';
@@ -169,7 +171,7 @@ const isProcessing = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const TokenBalance = ref<string>('~');
 /** USD per token, by mint; SOL's under '' */
-const prices = ref<Record<string, number | undefined>>({});
+const prices = ref<Record<string, Price>>({});
 const isAccepted = ref(false);
 const isDataOpen = ref(false);
 const network = ref<SolanaNetwork>(DEFAULT_SOLANA_NETWORK);
@@ -272,35 +274,26 @@ const loadPrices = async (changes: BalanceChange[]) => {
   const { coingeckoID, coingeckoPlatform } = network.value;
   const mints = changes.flatMap(({ mint }) => mint ?? []);
   const market = new MarketData();
-  if (coingeckoID)
-    market
-      .getMarketData([coingeckoID])
-      .then(([sol]) => {
-        prices.value = { ...prices.value, '': sol?.current_price ?? undefined };
-      })
-      .catch(console.error);
-  if (coingeckoPlatform && mints.length)
+  (coingeckoID ? market.getTokenPrice(coingeckoID) : Promise.resolve(null))
+    .catch(() => null)
+    .then(price => (prices.value = { ...prices.value, '': price }));
+  if (mints.length)
     market
       .getMarketInfoByContracts(mints, coingeckoPlatform)
+      .catch(() => ({}) as Record<string, null>)
       .then(found => {
         const tokens = mints.map(mint => [
           mint,
-          found[mint]?.current_price ?? undefined,
+          found[mint]?.current_price ?? null,
         ]);
         prices.value = { ...prices.value, ...Object.fromEntries(tokens) };
-      })
-      .catch(console.error);
+      });
 };
 
 const iconOf = ({ mint, icon }: BalanceChange) =>
   mint ? icon : network.value.icon;
-const toFiat = (base: bigint, decimals: number, mint = ''): string => {
-  const price = prices.value[mint];
-  if (price === undefined) return '~';
-  return parseCurrency(
-    new BigNumber(fromBase(base.toString(), decimals)).times(price).toFixed(2),
-  );
-};
+const toFiat = (base: bigint, decimals: number, mint = ''): string =>
+  formatWorth(worth(fromBase(base.toString(), decimals), prices.value[mint]));
 const fiatOf = ({ change, decimals, mint }: BalanceChange) =>
   toFiat(change < 0n ? -change : change, decimals, mint);
 
@@ -383,7 +376,7 @@ const saveActivity = async (transactionHash: string) => {
       icon: (moved && iconOf(moved)) || network.value.icon,
       name: moved ? moved.name : network.value.currencyNameLong,
       symbol: moved ? moved.symbol : network.value.currencyName,
-      price: (prices.value[moved?.mint ?? ''] ?? 0).toString(),
+      price: prices.value[moved?.mint ?? ''],
     },
     type: ActivityType.transaction,
     value: moved ? moved.change.toString().replace('-', '') : '0',

@@ -24,16 +24,19 @@ const getAddressActivity = async (
       // Note: would like to add offset=50 (i.e. results per page) but it seems to cause polygon API to hang
       url: `${endpoint}module=account&action=txlist&address=${address}&sort=desc`,
       headers,
+      // Fork: status '0' is also an API error (e.g. Etherscan's free tier
+      // dropped Base), which showed as an empty history. Only an empty result
+      // list means no transactions.
+      check: res => {
+        if (!Array.isArray(res?.result))
+          throw new Error(
+            `Activity lookup failed: ${res?.result ?? res?.message}`,
+          );
+      },
     },
     TTL,
   ).then(res => {
-    // Fork: status '0' is also an API error (e.g. Etherscan's free tier
-    // dropped Base), which showed as an empty history. Only an empty result
-    // list means no transactions.
-    if (res.status === '0') {
-      if (Array.isArray(res.result)) return [];
-      throw new Error(`Activity lookup failed: ${res.result ?? res.message}`);
-    }
+    if (res.status === '0') return [];
     const results = res.result as EtherscanTxType[];
     const newResults = results.map(tx => {
       const rawTx: EthereumRawInfo = {
@@ -97,7 +100,7 @@ export default async (
           icon: txData.tokenImage,
           name: txData.tokenName,
           symbol: txData.tokenSymbol,
-          price: txData.currentPriceUSD.toString(),
+          price: txData.currentPriceUSD,
         },
       };
     });

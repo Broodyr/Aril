@@ -86,10 +86,10 @@ describe('Ethereum activity', () => {
     ];
     const list = await handler(net, ACCOUNT);
     expect(list).toMatchObject([
-      { token: { symbol: 'ETH', price: '0' } },
+      { token: { symbol: 'ETH', price: null } },
       { to: SPENDER, value: '0x64', token: { symbol: 'ZERO', decimals: 0 } },
     ]);
-    expect(await getPrice(net)).toBeUndefined();
+    expect(await getPrice(net)).toBeNull();
   });
 
   it('does not list an amount it cannot read exactly', async () => {

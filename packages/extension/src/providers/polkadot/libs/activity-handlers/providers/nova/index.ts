@@ -1,5 +1,7 @@
 import cacheFetch from '@/libs/cache-fetch';
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { polkadotEncodeAddress } from '@enkryptcom/utils';
 import { hexToString } from '@polkadot/util';
 import {
@@ -105,7 +107,7 @@ export const toActivity = (
   el: HistoryElement,
   address: string,
   network: { name: string; prefix: number },
-  token: HistoryToken & { price: string },
+  token: HistoryToken & { price: Price },
 ): Activity => {
   const transfer = (el.transfer ?? el.assetTransfer)!;
   const display = (addr: string) => polkadotEncodeAddress(addr, network.prefix);
@@ -196,18 +198,15 @@ export default async (
             },
           },
           headers: { 'Content-Type': 'application/json' },
+          check: parseHistory,
         },
         TTL,
       ),
     ),
   );
-  let price = '0';
-  if (network.coingeckoID) {
-    price =
-      (await new MarketData()
-        .getTokenPrice(network.coingeckoID)
-        .catch(() => null)) || '0';
-  }
+  const price = network.coingeckoID
+    ? await soon(new MarketData().getTokenPrice(network.coingeckoID))
+    : null;
   const assetTokens = await getAssetTokens(substrate, [
     ...new Set(
       elements
@@ -226,7 +225,7 @@ export default async (
     if (el.transfer) return [toActivity(el, address, substrate, native)];
     const token = assetTokens[el.assetTransfer!.assetId ?? ''];
     return token
-      ? [toActivity(el, address, substrate, { ...token, price: '0' })]
+      ? [toActivity(el, address, substrate, { ...token, price: null })]
       : [];
   });
 };

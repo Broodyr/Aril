@@ -30,7 +30,7 @@
       </div>
 
       <!-- Price Change & Sparkline -->
-      <div v-if="token.priceChangePercentage !== 0" class="asset-item__market">
+      <div v-if="token.priceChangePercentage" class="asset-item__market">
         <div
           class="asset-item__change-badge"
           :class="{
@@ -48,10 +48,10 @@
       <!-- Value -->
       <div class="asset-item__value">
         <h4 class="asset-item__usd">
-          {{ $filters.parseCurrency(token.balanceUSD) }}
+          {{ $filters.formatWorth(token.balanceUSD) }}
         </h4>
-        <p class="asset-item__price">
-          {{ $filters.parseCurrency(token.value) }}
+        <p v-if="token.price" class="asset-item__price">
+          {{ $filters.parseCurrency(token.price) }}
         </p>
       </div>
     </a>
@@ -100,10 +100,14 @@ const props = defineProps({
 const isDetail = ref(props.openDetail);
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
 
-const option = ref({
+const color = computed(() =>
+  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#ef4444',
+);
+// prices come after the balances
+const option = computed(() => ({
   width: 56,
   height: 24,
-  color: [props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444'],
+  color: [color.value],
   grid: { show: false, left: 0, top: 0, right: 0, bottom: 0 },
   xAxis: [
     {
@@ -134,17 +138,16 @@ const option = ref({
       },
       areaStyle: {
         opacity: 0.1,
-        color: props.token.priceChangePercentage >= 0 ? '#22c55e' : '#ef4444',
+        color: color.value,
       },
       showSymbol: false,
       emphasis: {
         focus: 'none',
       },
-      data:
-        props.token.sparkline !== '' ? JSON.parse(props.token.sparkline) : [],
+      data: props.token.sparkline ? JSON.parse(props.token.sparkline) : [],
     },
   ],
-});
+}));
 
 const customTokens = ref<CustomErc20Token[]>([]);
 

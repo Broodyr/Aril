@@ -1,16 +1,12 @@
-export interface Token {
-  name: string;
-  symbol: string;
-  icon: string;
-  amount: string | number;
-  price: number;
-}
+import type { Price } from '@/libs/market-data/types';
+
 export interface ToTokenData {
   icon: string;
   symbol: string;
   amount: string;
-  valueUSD: string;
+  /** null without a price */
+  valueUSD: string | null;
   decimals: number;
-  price: string;
+  price: Price;
   name: string;
 }

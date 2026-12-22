@@ -15,6 +15,7 @@ import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { RoutesType } from './ui';
 import { BaseNetwork } from './base-network';
 import { BaseToken } from './base-token';
+import type { MarketRef, Price } from '@/libs/market-data/types';
 import {
   BTCRawInfo,
   EthereumRawInfo,
@@ -208,13 +209,17 @@ export interface AssetsType {
   icon: string;
   balance: string;
   balancef: string;
-  balanceUSD: number;
-  balanceUSDf: string;
-  value: string;
-  valuef: string;
   contract?: string;
   decimals: number;
-  sparkline: string;
-  priceChangePercentage: number;
   baseToken?: BaseToken;
+  /** where its price can be looked up; left out when there is none */
+  market?: MarketRef;
+  /** the market has the better picture of it */
+  hasMarketIcon?: boolean;
+  // Filled in by priceAssets, once the balances are there. Until then these are
+  // left out; a price that couldn't be found is null.
+  price?: Price;
+  balanceUSD?: Price;
+  sparkline?: string;
+  priceChangePercentage?: number;
 }

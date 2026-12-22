@@ -1,10 +1,13 @@
 /**
  * Fork (WP7): the combined portfolio. Fetches every account's assets on every
- * pinned network, a few at a time, and merges them into per-network groups
- * with one fiat total. Kept free of Vue and of the network classes so the
+ * pinned network, a few at a time, then their prices, and merges them into
+ * per-network groups with one fiat total. Kept free of Vue and of the network classes so the
  * merge, totals and error handling can be tested on their own.
  */
 import BigNumber from 'bignumber.js';
+import { fromBase } from '@enkryptcom/utils';
+import { worth, type PricedAssets } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import type { AssetsType } from '@/types/provider';
 
 export interface PortfolioAccount {
@@ -35,21 +38,30 @@ export interface PortfolioRow {
   /** Shown only when the network has more than one account. */
   showAccount: boolean;
   asset: AssetsType;
-  fiat: number;
+  /** as a price: null without one, undefined while it isn't known */
+  fiat: Price | undefined;
 }
 
-export interface PortfolioGroup {
+/** What rows are worth together, by the ones that have a price. */
+export interface Worth {
+  /** null when none has one, undefined while that can't be said yet */
+  fiat: Price | undefined;
+  /** tokens it leaves out: held, but without a price */
+  unpriced: number;
+  /** some prices are still being looked up */
+  pricing: boolean;
+}
+
+export interface PortfolioGroup extends Worth {
   network: string;
   status: FetchStatus;
   rows: PortfolioRow[];
-  fiat: number;
   failedAccounts: PortfolioAccount[];
   /** Rows left out because their balance is zero. */
   hiddenZero: number;
 }
 
-export interface PortfolioTotal {
-  fiat: number;
+export interface PortfolioTotal extends Worth {
   loading: number;
   failed: number;
 }
@@ -68,8 +80,18 @@ export const isZeroBalance = (asset: AssetsType): boolean => {
   return balance.isNaN() || balance.isZero();
 };
 
-const fiatOf = (asset: AssetsType): number =>
-  Number.isFinite(asset.balanceUSD) ? asset.balanceUSD : 0;
+const sumOf = (rows: PortfolioRow[]): number =>
+  rows.reduce((sum, row) => sum + (row.fiat ?? 0), 0);
+
+/** 0 only if nothing is left out of it. */
+const toFiat = (
+  sum: number,
+  { unpriced, isPartial }: { unpriced: number; isPartial: boolean },
+): Price | undefined => {
+  if (sum > 0) return sum;
+  if (isPartial) return undefined;
+  return unpriced ? null : 0;
+};
 
 /**
  * Groups by network (in `sources` order), then token (largest fiat value
@@ -110,23 +132,30 @@ export const buildGroups = (
           account,
           showAccount: accounts.length > 1,
           asset,
-          fiat: fiatOf(asset),
+          fiat: asset.balanceUSD,
         };
         const rows = tokens.get(key);
         if (rows) rows.push(row);
         else tokens.set(key, [row]);
       }
     }
-    const tokenFiat = (rows: PortfolioRow[]) =>
-      rows.reduce((sum, row) => sum + row.fiat, 0);
-    const rows = [...tokens.values()]
-      .sort((a, b) => tokenFiat(b) - tokenFiat(a))
-      .flat();
+    const byToken = [...tokens.values()].sort((a, b) => sumOf(b) - sumOf(a));
+    const rows = byToken.flat();
+    const isHeld = ({ asset }: PortfolioRow) => !isZeroBalance(asset);
+    const unpriced = byToken.filter(ofToken =>
+      ofToken.some(row => isHeld(row) && row.fiat === null),
+    ).length;
+    const pricing = rows.some(row => isHeld(row) && row.fiat === undefined);
     return {
       network,
       status: loading ? 'loading' : failedAccounts.length ? 'error' : 'ready',
       rows,
-      fiat: tokenFiat(rows),
+      fiat: toFiat(sumOf(rows), {
+        unpriced,
+        isPartial: pricing || loading || failedAccounts.length > 0,
+      }),
+      unpriced,
+      pricing,
       failedAccounts,
       hiddenZero,
     };
@@ -134,15 +163,37 @@ export const buildGroups = (
 
 /** Sums what has loaded; `loading` and `failed` count the networks the sum
  * doesn't fully cover yet. */
-export const portfolioTotal = (groups: PortfolioGroup[]): PortfolioTotal =>
-  groups.reduce<PortfolioTotal>(
-    (total, group) => ({
-      fiat: total.fiat + group.fiat,
-      loading: total.loading + (group.status === 'loading' ? 1 : 0),
-      failed: total.failed + (group.failedAccounts.length ? 1 : 0),
+export const portfolioTotal = (groups: PortfolioGroup[]): PortfolioTotal => {
+  const loading = groups.filter(({ status }) => status === 'loading').length;
+  const failed = groups.filter(g => g.failedAccounts.length).length;
+  const unpriced = groups.reduce((sum, group) => sum + group.unpriced, 0);
+  const pricing = groups.some(group => group.pricing);
+  const sum = groups.reduce((total, group) => total + (group.fiat ?? 0), 0);
+  return {
+    fiat: toFiat(sum, {
+      unpriced,
+      isPartial: pricing || loading + failed > 0,
     }),
-    { fiat: 0, loading: 0, failed: 0 },
-  );
+    unpriced,
+    pricing,
+    loading,
+    failed,
+  };
+};
+
+/** Until the new prices are in, assets keep the ones they had. */
+export const keepPrices = (
+  assets: AssetsType[],
+  previous: AssetsType[],
+): AssetsType[] => {
+  const prices = new Map(previous.map(a => [assetKey(a), a.price]));
+  return assets.map(asset => {
+    const price = asset.price ?? prices.get(assetKey(asset));
+    if (asset.price !== undefined || !price) return asset;
+    const value = worth(fromBase(asset.balance, asset.decimals), price);
+    return { ...asset, price, balanceUSD: Number(value) };
+  });
+};
 
 /** Runs `tasks` with at most `limit` in flight; never rejects. */
 export const runWithLimit = async (
@@ -176,24 +227,46 @@ export const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> =>
     );
   });
 
+interface CacheEntry {
+  time: number;
+  assets: AssetsType[];
+  /** its prices needn't be asked for again */
+  isPriced: boolean;
+}
+
 /** Successful lookups only, kept for `ttl` ms. */
 export class PortfolioCache {
-  #entries = new Map<string, { time: number; assets: AssetsType[] }>();
+  #entries = new Map<string, CacheEntry>();
   constructor(
     private ttl = PORTFOLIO_CACHE_TTL,
     private now: () => number = Date.now,
   ) {}
-  get(network: string, address: string): AssetsType[] | undefined {
+  get(network: string, address: string): CacheEntry | undefined {
     const entry = this.#entries.get(`${network}|${address}`);
     if (!entry) return undefined;
     if (this.now() - entry.time > this.ttl) {
       this.#entries.delete(`${network}|${address}`);
       return undefined;
     }
-    return entry.assets;
+    return entry;
   }
   set(network: string, address: string, assets: AssetsType[]): void {
-    this.#entries.set(`${network}|${address}`, { time: this.now(), assets });
+    this.#entries.set(`${network}|${address}`, {
+      time: this.now(),
+      assets,
+      isPriced: false,
+    });
+  }
+  /** Adds their prices to `assets`, unless there are newer ones by now. */
+  setPriced(
+    network: string,
+    address: string,
+    assets: AssetsType[],
+    priced: AssetsType[],
+  ): void {
+    const entry = this.#entries.get(`${network}|${address}`);
+    if (entry?.assets === assets)
+      Object.assign(entry, { assets: priced, isPriced: true });
   }
 }
 
@@ -209,12 +282,14 @@ const errorText = (error: unknown): string => {
 /**
  * Looks up every account on every network, `concurrency` at a time, each
  * capped at `timeout` ms so a hung RPC can't hold a slot. `onResult` gets
- * every account's outcome as it lands; the returned promise settles when all
- * have.
+ * every account's balances as they land, and once more when their prices are
+ * in. No balance waits for a price. The returned promise settles when all that
+ * is done.
  */
 export const fetchPortfolio = async ({
   sources,
   fetchAssets,
+  priceAssets,
   onResult,
   cache,
   force = false,
@@ -223,6 +298,8 @@ export const fetchPortfolio = async ({
 }: {
   sources: PortfolioSource[];
   fetchAssets: (network: string, address: string) => Promise<AssetsType[]>;
+  /** never rejects */
+  priceAssets: (assets: AssetsType[]) => Promise<PricedAssets>;
   onResult: (network: string, address: string, result: AccountResult) => void;
   cache?: PortfolioCache;
   force?: boolean;
@@ -230,11 +307,24 @@ export const fetchPortfolio = async ({
   timeout?: number;
 }): Promise<void> => {
   const tasks: (() => Promise<unknown>)[] = [];
+  const pricing: Promise<void>[] = [];
+  const addPrices = async (
+    network: string,
+    address: string,
+    assets: AssetsType[],
+  ) => {
+    const priced = await priceAssets(assets);
+    if (!priced.failed)
+      cache?.setPriced(network, address, assets, priced.assets);
+    onResult(network, address, { status: 'ready', assets: priced.assets });
+  };
   for (const { network, accounts } of sources) {
     for (const { address } of accounts) {
       const cached = force ? undefined : cache?.get(network, address);
       if (cached) {
-        onResult(network, address, { status: 'ready', assets: cached });
+        const { assets, isPriced } = cached;
+        onResult(network, address, { status: 'ready', assets });
+        if (!isPriced) pricing.push(addPrices(network, address, assets));
         continue;
       }
       onResult(network, address, { status: 'loading', assets: [] });
@@ -243,6 +333,7 @@ export const fetchPortfolio = async ({
           assets => {
             cache?.set(network, address, assets);
             onResult(network, address, { status: 'ready', assets });
+            pricing.push(addPrices(network, address, assets));
           },
           error =>
             onResult(network, address, {
@@ -255,4 +346,5 @@ export const fetchPortfolio = async ({
     }
   }
   await runWithLimit(tasks, concurrency);
+  await Promise.all(pricing);
 };

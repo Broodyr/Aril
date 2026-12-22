@@ -1,35 +1,38 @@
 import { bigIntToBytes, bytesToHex, generateAddress } from '@ethereumjs/util';
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 import { EthereumRawInfo } from '@/types/activity';
 import { EvmNetwork } from '../../types/evm-network';
 import { decodeCall } from './calls';
 import { lookUpToken } from './token-info';
 import { DecodedTx } from './types';
 
-/** undefined: no price, also when the price service fails */
-const getNativePrice = async (network: EvmNetwork) => {
-  if (!network.coingeckoID) return undefined;
+const getNativePrice = async (network: EvmNetwork): Promise<Price> => {
+  if (!network.coingeckoID) return null;
   const [market] = await new MarketData().getMarketData([network.coingeckoID]);
-  return market?.current_price ?? undefined;
+  return market?.current_price ?? null;
 };
-const getTokenPrice = async (network: EvmNetwork, contract: string) => {
-  if (!network.coingeckoPlatform) return undefined;
+const getTokenPrice = async (
+  network: EvmNetwork,
+  contract: string,
+): Promise<Price> => {
   const markets = await new MarketData().getMarketInfoByContracts(
     [contract],
     network.coingeckoPlatform,
   );
-  return markets[contract]?.current_price ?? undefined;
+  return markets[contract]?.current_price ?? null;
 };
 
 /** The USD price of a token, or of the network's coin. Never fails. */
 export const getPrice = (
   network: EvmNetwork,
   contract?: string,
-): Promise<number | undefined> =>
+): Promise<Price> =>
   (contract
     ? getTokenPrice(network, contract.toLowerCase())
     : getNativePrice(network)
-  ).catch(() => undefined);
+  ).catch(() => null);
 
 const createdContract = ({ from, nonce }: EthereumRawInfo): string => {
   try {
@@ -66,7 +69,7 @@ export const decodeTx = async (
       tokenImage: network.icon,
       tokenDecimals: network.decimals,
       tokenValue: value,
-      currentPriceUSD: (await getPrice(network)) ?? 0,
+      currentPriceUSD: await soon(getPrice(network)),
     };
 
   const token = await lookUpToken(network, tx.to);
@@ -79,6 +82,8 @@ export const decodeTx = async (
     tokenValue:
       call.kind === 'approve' ? '0x0' : `0x${call.amount.toString(16)}`,
     // as before, only a listed token is worth a price lookup
-    currentPriceUSD: (token.isListed && (await getPrice(network, tx.to))) || 0,
+    currentPriceUSD: token.isListed
+      ? await soon(getPrice(network, tx.to))
+      : null,
   };
 };

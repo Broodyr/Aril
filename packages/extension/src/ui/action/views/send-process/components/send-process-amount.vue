@@ -9,7 +9,7 @@
         <!-- Fork: real casing (stETH) -->
         <span>{{ token.symbol }}</span>
       </h4>
-      <h6>{{ $filters.parseCurrency(token.valueUSD) }}</h6>
+      <h6>{{ $filters.formatWorth(token.valueUSD) }}</h6>
     </div>
   </div>
 </template>

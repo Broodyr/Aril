@@ -13,7 +13,7 @@
 
     <div class="send-input-amount__fiat">
       <switch-arrow-icon />
-      <span>{{ $filters.parseCurrency(fiatEquivalent) }}</span>
+      <span>{{ $filters.formatWorth(fiatEquivalent) }}</span>
     </div>
 
     <a
@@ -27,9 +27,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, ComponentPublicInstance } from 'vue';
+import { ref, computed, ComponentPublicInstance, PropType } from 'vue';
 import SwitchArrowIcon from '@action/icons/send/switch-arrow-icon.vue';
-import BigNumber from 'bignumber.js';
+import { worth } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
 
 const emit = defineEmits<{
   (e: 'update:inputAmount', value: string): void;
@@ -46,9 +47,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  fiatValue: {
-    type: String,
-    default: '1',
+  /** what one costs: null without a price, undefined while that isn't known */
+  price: {
+    type: null as unknown as PropType<Price | undefined>,
+    default: undefined,
   },
   amount: {
     type: String,
@@ -59,9 +61,7 @@ const props = defineProps({
     default: true,
   },
 });
-const fiatEquivalent = computed(() => {
-  return new BigNumber(props.fiatValue).times(props.amount).toString();
-});
+const fiatEquivalent = computed(() => worth(props.amount || 0, props.price));
 const amount = computed({
   get: () => props.amount,
   set: value => {

@@ -16,7 +16,7 @@
     </div>
     <div class="assets-select-list__token-price">
       <h4>
-        {{ price ? $filters.parseCurrency(price) : '~' }}
+        {{ $filters.formatWorth(value) }}
       </h4>
     </div>
   </a>
@@ -25,7 +25,7 @@
 <script setup lang="ts">
 import { fromBase } from '@enkryptcom/utils';
 import { BaseToken } from '@/types/base-token';
-import BigNumber from 'bignumber.js';
+import { worth } from '@/libs/market-data/prices';
 import { computed, PropType } from 'vue';
 import { imageLoadError } from '@/ui/action/utils/misc';
 
@@ -46,10 +46,8 @@ const balance = computed(() =>
     : undefined,
 );
 
-const price = computed(() =>
-  balance.value
-    ? new BigNumber(balance.value).times(props.token.price ?? 0).toFixed()
-    : undefined,
+const value = computed(() =>
+  balance.value ? worth(balance.value, props.token.price) : undefined,
 );
 
 const select = () => {

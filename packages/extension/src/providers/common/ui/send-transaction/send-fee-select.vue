@@ -7,7 +7,7 @@
     <div class="send-fee-select__value">
       <p class="send-fee-select__value-fiat">
         Fee:
-        {{ $filters.parseCurrency(fee.fiatValue) }}
+        {{ $filters.formatWorth(fee.fiatValue) }}
       </p>
       <p class="send-fee-select__value-crypto">
         {{ $filters.formatFloatingPointValue(fee.nativeValue).value }}

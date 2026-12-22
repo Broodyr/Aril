@@ -100,13 +100,9 @@ import AlertIcon from '@action/icons/send/alert-icon.vue';
 import WarnIcon from '@action/icons/send/warning-icon.vue';
 import { TokensState } from '@/libs/tokens-state';
 import { CustomErc20Token, TokenType } from '@/libs/tokens-state/types';
-import { AssetsType } from '@/types/provider';
-import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import MarketData from '@/libs/market-data';
 import Tooltip from '@/ui/action/components/tooltip/index.vue';
-import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
-import BigNumber from 'bignumber.js';
-import Sparkline from '@/libs/sparkline';
+import { soon } from '@/libs/market-data/prices';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
 
 interface IProps {
@@ -116,7 +112,7 @@ interface IProps {
 
 const emits = defineEmits<{
   (e: 'update:close'): void;
-  (e: 'update:token-added', asset: AssetsType): void;
+  (e: 'update:token-added', contract: string): void;
 }>();
 
 const props = defineProps<IProps>();
@@ -128,7 +124,6 @@ const tokenInfo = ref<CustomErc20Token>();
 const accountBalance = ref<string>();
 const notTokenAddress = ref(false);
 const isFocus = ref(false);
-const market = ref<CoinGeckoTokenMarket>();
 
 const isValidAddress = computed(() => {
   if (contractAddress.value) {
@@ -160,19 +155,20 @@ watch([contractAddress, props], async () => {
       let icon = props.network.icon;
       let coingeckoID: string | undefined;
 
-      const marketData = new MarketData();
+      // only for its picture
+      const contract = contractAddress.value!.toLowerCase();
+      const market = (
+        await soon(
+          new MarketData().getMarketInfoByContracts(
+            [contract],
+            props.network.coingeckoPlatform,
+          ),
+        )
+      )?.[contract];
 
-      const coingeckoInfo = await marketData.getMarketInfoByContracts(
-        [contractAddress.value!.toLowerCase()],
-        props.network.coingeckoPlatform!,
-      );
-
-      const contractInfo = coingeckoInfo[contractAddress.value!.toLowerCase()];
-
-      if (contractInfo) {
-        market.value = contractInfo;
-        icon = contractInfo.image;
-        coingeckoID = contractInfo.id;
+      if (market) {
+        icon = market.image || icon;
+        coingeckoID = market.id;
       }
 
       if (props.address !== '') {
@@ -224,46 +220,7 @@ const addToken = async () => {
       toRaw(tokenInfo.value),
     );
 
-    if (inserted) {
-      const balance = fromBase(
-        accountBalance.value ?? '0',
-        tokenInfo.value.decimals,
-      );
-      const balancef = formatFloatingPointValue(
-        fromBase(accountBalance.value ?? '0', tokenInfo.value.decimals),
-      ).value;
-      const balanceUSD = market.value
-        ? new BigNumber(balancef).times(market.value.current_price!).toNumber()
-        : 0;
-      const balanceUSDf = market.value
-        ? new BigNumber(balancef).times(market.value.current_price!).toString()
-        : '0';
-      const value = market.value?.current_price!.toString() ?? '0';
-      const sparkline = market.value
-        ? new Sparkline(market.value?.sparkline_in_24h.price, 25).dataValues
-        : '';
-      const priceChangePercentage =
-        market.value?.price_change_percentage_24h ?? 0;
-      const icon = tokenInfo.value.icon;
-
-      const newAsset: AssetsType = {
-        name: tokenInfo.value.name,
-        symbol: tokenInfo.value.symbol,
-        balance,
-        balancef,
-        contract: tokenInfo.value.address,
-        balanceUSD,
-        balanceUSDf,
-        value,
-        valuef: formatFloatingPointValue(value).value,
-        decimals: tokenInfo.value.decimals,
-        sparkline,
-        priceChangePercentage,
-        icon,
-      };
-
-      emits('update:token-added', newAsset);
-    }
+    if (inserted) emits('update:token-added', tokenInfo.value.address);
 
     emits('update:close');
   }

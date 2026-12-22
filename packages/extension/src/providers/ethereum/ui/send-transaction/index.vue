@@ -8,7 +8,20 @@
       </div>
     </div>
 
-    <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
+    <div v-else-if="loadError" class="send-transaction">
+      <send-header @close="close" />
+      <send-alert :error-msg="`Couldn't load your balances: ${loadError}`" />
+      <div class="send-transaction__buttons">
+        <div class="send-transaction__buttons-cancel">
+          <base-button title="Cancel" :click="close" :no-background="true" />
+        </div>
+        <div class="send-transaction__buttons-send">
+          <base-button title="Try again" :click="loadAssets" />
+        </div>
+      </div>
+    </div>
+
+    <div v-else-if="!!selected" class="send-transaction">
       <send-header @close="close" />
 
       <send-address-input
@@ -69,7 +82,7 @@
       <send-input-amount
         :amount="amount"
         :show-max="showMax"
-        :fiat-value="selectedAsset.price"
+        :price="selectedAsset.price"
         :has-enough-balance="hasEnoughBalance"
         @update:input-amount="inputAmount"
         @update:input-set-max="setMaxValue"
@@ -111,7 +124,7 @@
 <script setup lang="ts">
 import { ref, onMounted, PropType, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { debounce } from 'lodash';
+import { debounce, once } from 'lodash';
 import SendHeader from '@/providers/common/ui/send-transaction/send-header.vue';
 import SendAddressInput from './components/send-address-input.vue';
 import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
@@ -151,6 +164,8 @@ import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { parseCurrency } from '@/ui/action/utils/filters';
+import { fillPrices, worth } from '@/libs/market-data/prices';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import { isWalletRestricted } from '@/libs/utils/screening';
 
 const props = defineProps({
@@ -168,7 +183,6 @@ const loadingAsset = new Erc20Token({
   icon: props.network.icon,
   symbol: 'Loading',
   balance: '0',
-  price: '0',
   name: 'loading',
   contract: '0x0',
   decimals: 18,
@@ -236,12 +250,31 @@ const selectedFee = ref<GasPriceTypes>(
     ? GasPriceTypes.REGULAR
     : GasPriceTypes.ECONOMY,
 );
-const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
+/** in the network's coin; null until the first estimate */
+const gasCosts = ref<Record<GasPriceTypes, string> | null>(null);
+const gasCostValues = computed<GasFeeType>(() => {
+  const costs = gasCosts.value;
+  if (!costs) return defaultGasCostVals;
+  const read = (type: GasPriceTypes) =>
+    toFeeInfo(
+      costs[type],
+      props.network.currencyName,
+      accountAssets.value[0]?.price,
+    );
+  return {
+    [GasPriceTypes.ECONOMY]: read(GasPriceTypes.ECONOMY),
+    [GasPriceTypes.REGULAR]: read(GasPriceTypes.REGULAR),
+    [GasPriceTypes.FAST]: read(GasPriceTypes.FAST),
+    [GasPriceTypes.FASTEST]: read(GasPriceTypes.FASTEST),
+  };
+});
 const addressFrom = ref<string>(
   props.accountInfo.selectedAccount?.address ?? '',
 );
 const addressTo = ref<string>('');
 const isLoadingAssets = ref(true);
+/** why the balances couldn't be loaded */
+const loadError = ref('');
 
 const showMax = computed(() => {
   if (selectedAsset.value.contract !== NATIVE_TOKEN_ADDRESS) return true;
@@ -267,15 +300,7 @@ const nativeBalance = computed(() => {
 
 onMounted(async () => {
   trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
-  fetchAssets()
-    .then(setBaseCosts)
-    .then(() => {
-      // Fork (WP12): the exposed-account card opens Send with its target and
-      // Max (see network-assets-evm-exposed-banner.vue)
-      const moveTo = route.query.moveTo as string | undefined;
-      if (moveTo && props.network.isAddress(moveTo)) addressTo.value = moveTo;
-      if (route.query.max === '1') setMaxValue();
-    });
+  loadAssets();
 });
 
 const TxInfo = computed<SendTransactionDataType>(() => {
@@ -360,16 +385,13 @@ const nativeBalanceAfterTransactionInHumanUnits = computed(() => {
   );
 });
 
-const nativeCurrencyUsdPrice = computed(() => {
-  return accountAssets.value[0]?.price || '0';
-});
-
-const balanceAfterInUsd = computed(() => {
-  return new BigNumber(
-    nativeBalanceAfterTransactionInHumanUnits.value.toString(),
-  )
-    .times(nativeCurrencyUsdPrice.value ?? '0')
-    .toFixed();
+/** what is short, in dollars if the coin has a price */
+const shortInUsd = computed(() => {
+  const value = worth(
+    nativeBalanceAfterTransactionInHumanUnits.value,
+    accountAssets.value[0]?.price,
+  );
+  return value ? ` (${parseCurrency(value)})` : '';
 });
 
 const errorMsg = computed(() => {
@@ -391,9 +413,7 @@ const errorMsg = computed(() => {
   ) {
     return `Not enough funds. You are
       ~${formatFloatingPointValue(nativeBalanceAfterTransactionInHumanUnits.value).value}
-      ${props.network.currencyName} (${parseCurrency(
-        balanceAfterInUsd.value,
-      )}) short.`;
+      ${props.network.currencyName}${shortInUsd.value} short.`;
   }
 
   if (!props.network.isAddress(addressTo.value) && addressTo.value !== '') {
@@ -422,40 +442,11 @@ const setTransactionFees = (tx: Transaction) => {
     .then(async gasvals => {
       const getConvertedVal = (type: GasPriceTypes) =>
         fromBase(gasvals[type], props.network.decimals);
-      const nativeVal = accountAssets.value[0].price || '0';
-      gasCostValues.value = {
-        [GasPriceTypes.ECONOMY]: {
-          nativeValue: getConvertedVal(GasPriceTypes.ECONOMY),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.ECONOMY))
-            .times(nativeVal!)
-            .toString(),
-          nativeSymbol: props.network.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.REGULAR]: {
-          nativeValue: getConvertedVal(GasPriceTypes.REGULAR),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.REGULAR))
-            .times(nativeVal!)
-            .toString(),
-          nativeSymbol: props.network.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.FAST]: {
-          nativeValue: getConvertedVal(GasPriceTypes.FAST),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.FAST))
-            .times(nativeVal!)
-            .toString(),
-          nativeSymbol: props.network.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.FASTEST]: {
-          nativeValue: getConvertedVal(GasPriceTypes.FASTEST),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.FASTEST))
-            .times(nativeVal!)
-            .toString(),
-          nativeSymbol: props.network.currencyName,
-          fiatSymbol: 'USD',
-        },
+      gasCosts.value = {
+        [GasPriceTypes.ECONOMY]: getConvertedVal(GasPriceTypes.ECONOMY),
+        [GasPriceTypes.REGULAR]: getConvertedVal(GasPriceTypes.REGULAR),
+        [GasPriceTypes.FAST]: getConvertedVal(GasPriceTypes.FAST),
+        [GasPriceTypes.FASTEST]: getConvertedVal(GasPriceTypes.FASTEST),
       };
       isEstimateValid.value = true;
     })
@@ -478,25 +469,49 @@ const setBaseCosts = () => {
   );
   updateTransactionFees(tx);
 };
-const fetchAssets = () => {
+let assetsLoad = 0;
+/** Whether the balances are there. Doesn't wait for their prices. */
+const fetchAssets = async (): Promise<boolean> => {
+  const load = ++assetsLoad;
   accountAssets.value = [];
   selectedAsset.value = loadingAsset;
   isLoadingAssets.value = true;
-  return props.network.getAllTokens(addressFrom.value).then(allAssets => {
-    accountAssets.value = allAssets as (Erc20Token & { contract: string })[];
-    const hasParamData = tokenParamData.contract;
-    if (hasParamData) {
-      const selectedToken = accountAssets.value.find(
-        asset => asset.contract === tokenParamData.contract,
-      );
-      if (selectedToken) {
-        selectedAsset.value = selectedToken as Erc20Token;
-      }
-    } else {
-      selectedAsset.value = allAssets[0] as Erc20Token;
-    }
-    isLoadingAssets.value = false;
-  });
+  loadError.value = '';
+  try {
+    const allAssets = (await props.network.getAllTokens(
+      addressFrom.value,
+    )) as Erc20Token[];
+    if (load !== assetsLoad) return false;
+    const { contract } = tokenParamData;
+    const toSend = contract
+      ? allAssets.find(asset => asset.contract === contract)
+      : allAssets[0];
+    if (!toSend) throw new Error('This token is missing from the answer');
+    accountAssets.value = allAssets;
+    selectedAsset.value = toSend;
+    fillPrices(accountAssets.value);
+    return true;
+  } catch (e: any) {
+    if (load !== assetsLoad) return false;
+    console.error(e);
+    loadError.value = e?.message ?? String(e);
+    return false;
+  } finally {
+    if (load === assetsLoad) isLoadingAssets.value = false;
+  }
+};
+
+// Fork (WP12): the exposed-account card opens Send with its target and Max
+// (see network-assets-evm-exposed-banner.vue)
+const applyMove = once(() => {
+  const moveTo = route.query.moveTo as string | undefined;
+  if (moveTo && props.network.isAddress(moveTo)) addressTo.value = moveTo;
+  if (route.query.max === '1') setMaxValue();
+});
+const loadAssets = async () => {
+  if (!(await fetchAssets())) return;
+  if (!gasCosts.value) setBaseCosts();
+  applyMove();
 };
 
 const sendButtonTitle = computed(() => {
@@ -624,7 +639,7 @@ const toggleSelectToken = () => {
 const selectAccountFrom = (account: string) => {
   addressFrom.value = account;
   isOpenSelectContactFrom.value = false;
-  fetchAssets();
+  loadAssets();
   isWalletRestricted(account).then(res => (isRestricted.value = res));
 };
 
@@ -681,11 +696,9 @@ const sendAction = async () => {
       decimals: selectedAsset.value.decimals!,
       icon: selectedAsset.value.icon as string,
       symbol: selectedAsset.value.symbol || 'unknown',
-      valueUSD: new BigNumber(selectedAsset.value.price || '0')
-        .times(sendAmount.value)
-        .toString(),
+      valueUSD: worth(sendAmount.value, selectedAsset.value.price) ?? null,
       name: selectedAsset.value.name || '',
-      price: selectedAsset.value.price || '0',
+      price: selectedAsset.value.price ?? null,
     },
     fromAddress: fromAccountInfo.address,
     fromAddressName: fromAccountInfo.name,

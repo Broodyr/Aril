@@ -1,23 +1,11 @@
 import { ToTokenData } from '@/ui/action/types/token';
 import { BTCAddressPath, EnkryptAccount } from '@enkryptcom/types';
-import { GasPriceTypes } from '@/providers/common/types';
+import type { GasFeeInfo, GasPriceTypes } from '@/providers/common/types';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 
-export interface GasFeeInfo {
-  nativeValue: string;
-  fiatValue: string;
-  nativeSymbol: string;
-  fiatSymbol: string;
-}
 export interface BTCTxInfo {
   inputs: any[];
   outputs: { address: string; value: number }[];
-}
-export interface GasFeeType {
-  [GasPriceTypes.ECONOMY]: GasFeeInfo;
-  [GasPriceTypes.REGULAR]: GasFeeInfo;
-  [GasPriceTypes.FAST]: GasFeeInfo;
-  [GasPriceTypes.FASTEST]: GasFeeInfo;
 }
 
 export interface VerifyTransactionParams {

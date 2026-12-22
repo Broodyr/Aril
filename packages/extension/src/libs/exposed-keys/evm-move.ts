@@ -4,7 +4,8 @@ export interface MovableAsset {
   contract?: string;
   /** base units */
   balance: string;
-  balanceUSD: number;
+  /** null without a price */
+  balanceUSD?: number | null;
 }
 
 const held = (a: MovableAsset) => {
@@ -28,7 +29,7 @@ export const nextAssetToMove = <A extends MovableAsset>(
   const isNative = (a: A) =>
     !a.contract || a.contract.toLowerCase() === nativeContract.toLowerCase();
   const tokens = assets.filter(a => !isNative(a) && held(a));
-  const priced = tokens.filter(a => a.balanceUSD > 0);
+  const priced = tokens.filter(a => (a.balanceUSD ?? 0) > 0);
   const native = assets.find(a => isNative(a) && held(a));
   return {
     next: priced[0] ?? native ?? null,

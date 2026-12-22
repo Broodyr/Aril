@@ -18,7 +18,7 @@ const { state } = vi.hoisted(() => ({
     sign: vi.fn(),
     recorded: [] as any[],
     coin: async (): Promise<any> => null,
-    prices: (): any => [{ current_price: 100_000 }],
+    price: async (): Promise<number | null> => 100_000,
   },
 }));
 vi.mock('webextension-polyfill', () => ({ default: {} }));
@@ -37,7 +37,7 @@ vi.mock('@/libs/window-promise', () => ({
 }));
 vi.mock('@/libs/market-data', () => ({
   default: class {
-    getMarketData = async () => state.prices();
+    getTokenPrice = () => state.price();
   },
 }));
 vi.mock('@/libs/dapp-accounts', () => ({
@@ -125,7 +125,7 @@ beforeEach(() => {
       getBalance: async () => '10000',
       getTransaction: async () => state.coin(),
     }) as any;
-  state.prices = () => [{ current_price: 100_000 }];
+  state.price = async () => 100_000;
   state.coin = async () => ({
     outputs: [{ pkscript: output!.toString('hex'), value: 10_000 }],
   });
@@ -170,7 +170,7 @@ describe('Bitcoin PSBT popup', () => {
   });
 
   it('works without a price or balance', async () => {
-    state.prices = () => {
+    state.price = async () => {
       throw new Error('down');
     };
     networks.bitcoin.api = async () =>
@@ -178,6 +178,11 @@ describe('Bitcoin PSBT popup', () => {
         getBalance: () => Promise.reject(new Error('down')),
         getTransaction: () => state.coin(),
       }) as any;
+    const popup = open(PsbtPopup, [psbtHex(), { autoFinalized: true }]);
+    await vi.waitFor(() =>
+      expect(popup.page.textContent!.match(/No price/g)).toHaveLength(2),
+    );
+    expect(popup.page.textContent).not.toContain('$');
     expect((await answer(psbtHex())).error).toBeUndefined();
   });
 

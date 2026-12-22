@@ -1,4 +1,5 @@
 import MarketData from '@/libs/market-data';
+import { soon } from '@/libs/market-data/prices';
 import { SSTxType } from '@/providers/bitcoin/types';
 import {
   Activity,
@@ -19,13 +20,9 @@ export default async (
     .then(res => res.json())
     .then(async (txs: { txs: SSTxType[] }) => {
       if ((txs as any).message) return [];
-      let tokenPrice = '0';
-      if (network.coingeckoID) {
-        const marketData = new MarketData();
-        await marketData
-          .getTokenPrice(network.coingeckoID)
-          .then(mdata => (tokenPrice = mdata || '0'));
-      }
+      const tokenPrice = network.coingeckoID
+        ? await soon(new MarketData().getTokenPrice(network.coingeckoID))
+        : null;
 
       const address = network.displayAddress(pubkey);
       const cleanedTxs = txs.txs.map(tx => {

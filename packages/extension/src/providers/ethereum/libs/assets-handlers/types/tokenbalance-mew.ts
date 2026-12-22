@@ -1,4 +1,4 @@
-import { NetworkNames } from '@enkryptcom/types';
+import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 
 export interface TokenBalance {
   contract: string;
@@ -6,7 +6,7 @@ export interface TokenBalance {
 }
 export interface SupportedNetwork {
   tbName?: string;
-  cgPlatform?: string;
+  cgPlatform?: CoingeckoPlatform;
   bsEndpoint?: boolean;
 }
 export interface CGToken {

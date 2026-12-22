@@ -243,6 +243,20 @@ describe('Ethereum transaction popup', () => {
     const popup = openTx({ to: SPENDER, value: '0x7ce66c50e2840000' });
     await popup.shows("You're sending 9 ETH");
     expect(popup.isOn('Send')).toBe(true);
+    if (!('prices' in fail)) return;
+    // the amount, and the fee
+    await vi.waitFor(() =>
+      expect(popup.text().match(/No price/g)?.length).toBeGreaterThan(1),
+    );
+    expect(popup.text()).not.toContain('$');
+  });
+
+  it('does not wait for prices', async () => {
+    state.node.prices = () => new Promise(() => {});
+    const popup = openTx({ to: SPENDER, value: '0x7ce66c50e2840000' });
+    await popup.shows("You're sending 9 ETH");
+    expect(popup.isOn('Send')).toBe(true);
+    expect(popup.text()).not.toMatch(/\$|No price/);
   });
 
   it('shows and signs a contract creation', async () => {

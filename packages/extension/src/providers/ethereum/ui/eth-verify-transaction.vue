@@ -214,7 +214,10 @@ import TransactionFeeView from '@action/views/transaction-fee/index.vue';
 import { getCustomError } from '@/libs/error';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
-import { parseCurrency } from '@action/utils/filters';
+import { formatWorth } from '@action/utils/filters';
+import { worth } from '@/libs/market-data/prices';
+import type { Price } from '@/libs/market-data/types';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import { useDescription } from '@/libs/signing/use-description';
 import { Notice } from '@/libs/signing/types';
 import { EthereumTransaction, GasCosts } from '../libs/transaction/types';
@@ -259,8 +262,8 @@ const isOpenSelectFee = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const isOpenData = ref(false);
 const TokenBalance = ref<string>('~');
-const nativePrice = ref<number>();
-const tokenPrice = ref<number>();
+const nativePrice = ref<Price>();
+const tokenPrice = ref<Price>();
 const feeNotice = ref('');
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
 const account = ref<EnkryptAccount>({
@@ -370,28 +373,18 @@ const canSend = computed(
 const fiatOf = ({ base, token }: SentAmount): string => {
   const price = token ? tokenPrice.value : nativePrice.value;
   const decimals = token ? token.decimals : network.value.decimals;
-  if (price === undefined || decimals === undefined) return '~';
-  return parseCurrency(
-    new BigNumber(fromBase(base.toString(), decimals)).times(price).toFixed(2),
-  );
+  if (decimals === undefined) return formatWorth(null);
+  return formatWorth(worth(fromBase(base.toString(), decimals), price));
 };
 const fees = computed<GasFeeType>(() => {
   if (!shown.value) return defaultGasCostVals;
   const { tiers } = shown.value.prepared;
-  const read = (type: keyof GasCosts) => {
-    const nativeValue = fromBase(
-      tiers[type].fee.toString(),
-      network.value.decimals,
+  const read = (type: keyof GasCosts) =>
+    toFeeInfo(
+      fromBase(tiers[type].fee.toString(), network.value.decimals),
+      network.value.currencyName,
+      nativePrice.value,
     );
-    return {
-      nativeValue,
-      fiatValue: new BigNumber(nativeValue)
-        .times(nativePrice.value ?? 0)
-        .toString(),
-      nativeSymbol: network.value.currencyName,
-      fiatSymbol: 'USD',
-    };
-  };
   return {
     [GasPriceTypes.ECONOMY]: read(GasPriceTypes.ECONOMY),
     [GasPriceTypes.REGULAR]: read(GasPriceTypes.REGULAR),
@@ -477,14 +470,14 @@ const approve = async () => {
             icon: listed.icon ?? network.value.icon,
             name: listed.name,
             symbol: listed.symbol || 'UNKNWN',
-            price: (tokenPrice.value ?? 0).toString(),
+            price: tokenPrice.value,
           }
         : {
             decimals: network.value.decimals,
             icon: network.value.icon,
             name: network.value.currencyName,
             symbol: network.value.currencyName,
-            price: (nativePrice.value ?? 0).toString(),
+            price: nativePrice.value,
           },
       type: ActivityType.transaction,
       value: bigIntToHex(sent?.base ?? 0n),

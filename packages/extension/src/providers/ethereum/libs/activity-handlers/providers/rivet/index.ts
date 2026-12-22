@@ -90,7 +90,7 @@ export default async (
           icon: txData.tokenImage,
           name: txData.tokenName,
           symbol: txData.tokenSymbol,
-          price: txData.currentPriceUSD.toString(),
+          price: txData.currentPriceUSD,
         },
       };
     });

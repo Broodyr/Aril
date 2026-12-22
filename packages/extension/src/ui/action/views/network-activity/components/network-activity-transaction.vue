@@ -67,8 +67,8 @@
           }}
           <span>{{ activity.token.symbol }}</span>
         </h4>
-        <p v-show="getFiatValue.gt(0)">
-          {{ $filters.parseCurrency(getFiatValue) }}
+        <p v-if="getFiatValue.gt(0)">
+          {{ $filters.parseCurrency(getFiatValue.toFixed()) }}
         </p>
       </div>
     </a>
@@ -136,8 +136,8 @@
           }}
           <span>{{ $filters.truncate(activity.token.symbol, 40) }}</span>
         </h4>
-        <p>
-          {{ $filters.parseCurrency(getFiatValue) }}
+        <p v-if="getFiatValue.gt(0)">
+          {{ $filters.parseCurrency(getFiatValue.toFixed()) }}
         </p>
       </div>
     </section>
@@ -220,8 +220,9 @@ const transactionURL = computed(() => {
   );
 });
 
+/** 0 without a price, which older records have as '0'; it isn't shown then */
 const getFiatValue = computed(() => {
-  return new BigNumber(props.activity.token.price || '0').times(
+  return new BigNumber(props.activity.token.price || 0).times(
     fromBase(props.activity.value, props.activity.token.decimals),
   );
 });
