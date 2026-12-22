@@ -31,42 +31,22 @@
               <div
                 class="provider-verify-transaction__block__add-asset-wrap__token-info__info"
               >
-                <h5>{{ networkOptions.name_long }}</h5>
+                <h5>{{ showHidden(networkOptions.name_long) }}</h5>
                 <p>
-                  <span>{{ networkOptions.currencyName }}</span>
+                  <span>{{ showHidden(networkOptions.currencyName) }}</span>
                 </p>
               </div>
             </div>
           </div>
         </div>
       </div>
-      <div class="provider-verify-transaction__block block-override">
-        <div class="provider-verify-transaction__block__add-asset-wrap">
-          <div
-            class="provider-verify-transaction__block__add-asset-wrap__contract-input"
-          >
-            <div
-              class="provider-verify-transaction__block__add-asset-wrap__contract-input__address"
-            >
-              <div
-                class="provider-verify-transaction__block__add-asset-wrap__contract-input__address-info"
-              >
-                <p>Chain ID:</p>
-                <div>
-                  {{ Number(BigInt(networkOptions.chainID)) }} ({{
-                    networkOptions.chainID
-                  }})
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      <signing-rows :rows="rows" />
       <div class="warning">
         <warn-icon />
         <p>
-          Be sure to validate this is the Network you think it is! Double check
-          that the chain ID is correct.
+          The name and symbol are only what the site calls it. Check the chain
+          ID, and only add it if you trust the server: it decides which balances
+          you see and which transactions go out.
         </p>
       </div>
     </template>
@@ -86,15 +66,18 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref } from 'vue';
+import { computed, onBeforeMount, ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
+import SigningRows from '@action/views/common-popup/signing-rows.vue';
+import { showHidden } from '@/libs/signing/text';
+import { DetailRow } from '@/libs/signing/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { ProviderRequestOptions } from '@/types/provider';
 import WarnIcon from '@/ui/action/icons/send/warning-icon.vue';
 import { CustomEvmNetworkOptions } from '../types/custom-evm-network';
-import CustomNetworksState from '@/libs/custom-networks-state';
+import { addCustomNetwork } from '@/libs/utils/networks';
 import { getCustomError, getError } from '@/libs/error';
 import { ErrorCodes } from '../types';
 import ethIcon from '../networks/icons/eth.webp';
@@ -117,6 +100,13 @@ const networkOptions = ref<CustomEvmNetworkOptions>({
   currencyNameLong: '~',
 });
 const isLoading = ref(true);
+const rows = computed<DetailRow[]>(() => {
+  const { chainID, node } = networkOptions.value;
+  return [
+    { label: 'Chain ID', value: `${BigInt(chainID)} (${chainID})` },
+    { label: 'Server', value: showHidden(node), isCode: true },
+  ];
+});
 
 onBeforeMount(async () => {
   const { Request, options } = await windowPromise;
@@ -134,16 +124,13 @@ const decline = async () => {
 
 const addNetwork = async () => {
   const { Resolve } = await windowPromise;
-  const customNetworksState = new CustomNetworksState();
   try {
-    await customNetworksState.addCustomNetwork(
-      JSON.parse(JSON.stringify(networkOptions.value)),
-    );
+    await addCustomNetwork(JSON.parse(JSON.stringify(networkOptions.value)));
+    Resolve.value({ result: JSON.stringify(null) });
   } catch (error) {
     console.error(error);
     Resolve.value({ error: getCustomError((error as Error).message) });
   }
-  Resolve.value({ result: JSON.stringify(null) });
 };
 </script>
 

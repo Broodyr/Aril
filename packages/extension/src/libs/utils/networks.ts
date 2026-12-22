@@ -6,7 +6,11 @@ import BitcoinNetworks from '@/providers/bitcoin/networks';
 import SolanaNetworks from '@/providers/solana/networks';
 import { BaseNetwork } from '@/types/base-network';
 import CustomNetworksState from '../custom-networks-state';
-import { CustomEvmNetwork } from '@/providers/ethereum/types/custom-evm-network';
+import {
+  CustomEvmNetwork,
+  CustomEvmNetworkOptions,
+} from '@/providers/ethereum/types/custom-evm-network';
+import { isActiveChainId } from '@/providers/ethereum/libs/transaction/chain-id';
 import Ethereum from '@/providers/ethereum/networks/eth';
 import Polkadot from '@/providers/polkadot/networks/polkadot';
 import Bitcoin from '@/providers/bitcoin/networks/bitcoin';
@@ -19,14 +23,33 @@ const providerNetworks: Record<ProviderName, Record<string, BaseNetwork>> = {
   [ProviderName.solana]: SolanaNetworks,
   [ProviderName.enkrypt]: {},
 };
+const findBuiltInNetwork = (chainId: string): BaseNetwork | undefined =>
+  Object.values(EthereumNetworks).find(({ chainID }) =>
+    isActiveChainId(chainId, chainID),
+  );
+/**
+ * Fork: saves a network the user added. One with a built-in network's chain ID
+ * would be that network under another name, so it is refused.
+ */
+const addCustomNetwork = async (
+  options: CustomEvmNetworkOptions,
+): Promise<string> => {
+  const builtIn = findBuiltInNetwork(options.chainID);
+  if (builtIn)
+    throw new Error(
+      `The wallet already has this network: ${builtIn.name_long}`,
+    );
+  return new CustomNetworksState().addCustomNetwork(options);
+};
+/** The added networks. Leaves out any that were saved before the check above. */
+const getCustomNetworks = async (): Promise<CustomEvmNetwork[]> =>
+  (await new CustomNetworksState().getAllCustomEVMNetworks())
+    .filter(({ chainID }) => !findBuiltInNetwork(chainID))
+    .map(options => new CustomEvmNetwork(options));
 const getAllNetworks = async (
   includeCustom: boolean = true,
 ): Promise<BaseNetwork[]> => {
-  const customNetworksState = new CustomNetworksState();
-
-  const customNetworks = (
-    await customNetworksState.getAllCustomEVMNetworks()
-  ).map(options => new CustomEvmNetwork(options));
+  const customNetworks = await getCustomNetworks();
   const allNetworks = (Object.values(EthereumNetworks) as BaseNetwork[])
     .concat(Object.values(PolkadotNetworks) as BaseNetwork[])
     .concat(Object.values(BitcoinNetworks) as BaseNetwork[])
@@ -49,12 +72,7 @@ const getProviderNetworkByName = async (
   let networks = Object.values(providerNetworks[provider]);
 
   if (provider === ProviderName.ethereum) {
-    const customNetworkState = new CustomNetworksState();
-    const customNetworks = (
-      await customNetworkState.getAllCustomEVMNetworks()
-    ).map(options => new CustomEvmNetwork(options));
-
-    networks = [...customNetworks, ...networks];
+    networks = [...(await getCustomNetworks()), ...networks];
   }
 
   return networks.find(net => net.name === networkName);
@@ -81,6 +99,7 @@ const POPULAR_NAMES = [
   NetworkNames.Arbitrum,
 ];
 export {
+  addCustomNetwork,
   getAllNetworks,
   getNetworkByName,
   getProviderNetworkByName,

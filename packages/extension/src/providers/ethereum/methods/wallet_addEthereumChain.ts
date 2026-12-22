@@ -4,7 +4,7 @@ import { invalidParams, SiteMethod } from '@/libs/dapp-gate';
 import { asList, asObject, asText } from '@/libs/dapp-gate/params';
 import { getCustomError } from '@/libs/error';
 import { findNetworkByChainId, switchSiteNetwork } from '../libs/site-network';
-import { toHexChainId } from '../libs/transaction/chain-id';
+import { isActiveChainId, toHexChainId } from '../libs/transaction/chain-id';
 import { ErrorCodes } from '../types';
 import { CustomEvmNetworkOptions } from '../types/custom-evm-network';
 
@@ -63,6 +63,13 @@ const toNetworkOptions = async (
     throw getCustomError(
       'Cannot add custom network, RPC not responding',
       ErrorCodes.internal,
+    );
+  // The popup, the wallet and every signature go by the server's chain ID, so
+  // it has to be the one that was asked for.
+  if (!isActiveChainId(params.chainId, chainID))
+    throw invalidParams(
+      method,
+      `the server at rpcUrls has chain ID ${BigInt(chainID)}, not ${params.chainId}`,
     );
   const options: CustomEvmNetworkOptions = {
     name: currency.symbol,

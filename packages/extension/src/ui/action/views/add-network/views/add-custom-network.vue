@@ -42,7 +42,7 @@
         class="add-network__custom-input"
         placeholder="0"
         :value="chainIDValue"
-        :is-error="chainIDInvalid"
+        :is-error="chainIDInvalid || !!chainIDProblem"
         @update:value="chainIDChanged"
       />
 
@@ -56,6 +56,9 @@
         @update:value="symbolChanged"
       />
     </div>
+    <p v-if="chainIDProblem" class="add-network__problem">
+      {{ chainIDProblem }}
+    </p>
 
     <div class="add-network__custom-block">
       <label-input
@@ -88,7 +91,10 @@ import BaseButton from '@action/components/base-button/index.vue';
 import Web3 from 'web3-eth';
 import { CustomEvmNetworkOptions } from '@/providers/ethereum/types/custom-evm-network';
 import { toHex } from 'web3-utils';
-import CustomNetworksState from '@/libs/custom-networks-state';
+import { addCustomNetwork, getAllNetworks } from '@/libs/utils/networks';
+import { isActiveChainId } from '@/providers/ethereum/libs/transaction/chain-id';
+import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
+import { ProviderName } from '@/types/provider';
 import { trackNetwork } from '@/libs/metrics';
 import { NetworkChangeEvents } from '@/libs/metrics/types';
 import { useNetworksStore } from '@action/store/networks-store';
@@ -107,7 +113,6 @@ interface NetworkConfigItem {
   networkId: number;
 }
 
-const customNetworksState = new CustomNetworksState();
 const networksStore = useNetworksStore();
 
 const nameValue = ref<string>('');
@@ -120,6 +125,24 @@ const rpcVerified = ref(false);
 const chainIDValue = ref<string>('');
 const chainIDInvalid = ref(false);
 
+/** what the server says; undefined until it has answered */
+const serverChainID = ref<number>();
+const knownNetworks = ref<EvmNetwork[]>([]);
+// Fork: a network under a chain ID that isn't its own, or that another one here
+// already has, would show that one's coins as something else.
+const chainIDProblem = computed<string>(() => {
+  const id = chainIDValue.value.trim();
+  if (!id || chainIDInvalid.value) return '';
+  const known = knownNetworks.value.find(({ chainID }) =>
+    isActiveChainId(id, chainID),
+  );
+  if (known) return `You already have this network: ${known.name_long}`;
+  return serverChainID.value === undefined ||
+    isActiveChainId(id, serverChainID.value)
+    ? ''
+    : `The server says its chain ID is ${serverChainID.value}`;
+});
+
 const symbolValue = ref<string>('');
 const symbolInvalid = ref(false);
 
@@ -131,7 +154,9 @@ const networkConfigs = ref<NetworkConfigItem[]>([]);
 const isValid = computed<boolean>(() => {
   if (nameValue.value?.length < 1 || nameInvalid.value) return false;
   if (rpcURLValue.value?.length < 1 || rpcInvalid.value) return false;
+  if (serverChainID.value === undefined) return false;
   if (chainIDValue.value?.length < 1 || chainIDInvalid.value) return false;
+  if (chainIDProblem.value) return false;
   if (symbolValue.value?.length < 1 || symbolInvalid.value) return false;
   if (blockURLInvalid.value) return false;
 
@@ -149,8 +174,11 @@ const props = defineProps({
   },
 });
 
-onMounted(() => {
+onMounted(async () => {
   fetchNetworkConfigs();
+  knownNetworks.value = (await getAllNetworks()).filter(
+    ({ provider }) => provider === ProviderName.ethereum,
+  ) as EvmNetwork[];
 });
 
 const fetchNetworkConfigs = async () => {
@@ -172,12 +200,17 @@ const nameChanged = (newVal: string) => {
 
 const rpcURLChanged = async (newVal: string) => {
   rpcURLValue.value = newVal;
+  serverChainID.value = undefined;
 
   try {
     new URL(newVal); // Check if value is URL
 
     const web3 = new Web3(newVal);
     const chainId = await web3.getChainId();
+    // the answer of an address that was typed before this one
+    if (rpcURLValue.value !== newVal) return;
+    serverChainID.value = chainId;
+    chainIDInvalid.value = false;
 
     rpcInvalid.value = false;
     rpcVerified.value = true;
@@ -193,6 +226,7 @@ const rpcURLChanged = async (newVal: string) => {
 
     chainIDValue.value = chainId.toString();
   } catch {
+    if (rpcURLValue.value !== newVal) return;
     rpcInvalid.value = true;
     rpcVerified.value = false;
   }
@@ -259,7 +293,7 @@ const sendAction = async () => {
     blockExplorerTX,
   };
 
-  await customNetworksState.addCustomNetwork(customNetworkOptions);
+  await addCustomNetwork(customNetworkOptions);
   await networksStore.setIsPinnedNetwork(customNetworkOptions.name, true);
 
   trackNetwork(NetworkChangeEvents.NetworkCustomNetworkAdded, {
@@ -309,6 +343,13 @@ const sendAction = async () => {
       color: @primaryLabel;
       text-align: center;
     }
+  }
+
+  &__problem {
+    margin: -8px 32px 16px;
+    font-size: 14px;
+    line-height: 20px;
+    color: @error;
   }
 
   &__back {

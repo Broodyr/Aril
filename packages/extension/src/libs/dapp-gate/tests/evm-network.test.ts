@@ -14,6 +14,13 @@ import {
 } from './harness';
 import CustomNetworksState from '@/libs/custom-networks-state';
 import DomainState from '@/libs/domain-state';
+import {
+  addCustomNetwork,
+  getAllNetworks,
+  getNetworkByName,
+  getProviderNetworkByName,
+} from '@/libs/utils/networks';
+import { ProviderName } from '@/types/provider';
 
 const rpc = vi.hoisted(() => ({
   getChainId: vi.fn<() => Promise<number>>(),
@@ -52,9 +59,7 @@ const addPopups = () =>
 /** Saves the network the way the popup does. */
 const approveAdding = async (popup: Popup) => {
   if (popup.path === 'wallet-add-ethereum-network')
-    await new CustomNetworksState().addCustomNetwork(
-      JSON.parse(popup.params[0]),
-    );
+    await addCustomNetwork(JSON.parse(popup.params[0]));
   return agreeable(popup);
 };
 
@@ -127,6 +132,42 @@ describe('adding a network', () => {
       chainID: '0x9999',
       node: 'https://rpc.example',
     });
+  });
+
+  it.each([
+    ['Ethereum itself', 1],
+    ['another network', 0x7777],
+  ])('is refused when its server is really %s', async (_name, id) => {
+    state.answer = approveAdding as any;
+    rpc.getChainId.mockResolvedValue(id);
+    expect(await add(NEW_CHAIN)).toMatchObject({
+      code: -32602,
+      message: expect.stringContaining(`${id}`),
+    });
+    expect(state.popups).toEqual([]);
+    expect(await new CustomNetworksState().getAllCustomEVMNetworks()).toEqual(
+      [],
+    );
+    expect(await chainId()).toBe('0x1');
+  });
+
+  it('never saves or uses one with a built-in network’s chain ID', async () => {
+    const fake = (chainID: string) =>
+      ({ name: 'TEST', name_long: 'Test', chainID, node: 'https://x' }) as any;
+    const networks = new CustomNetworksState();
+    for (const id of ['0x1', '0x01', '0xAB5'])
+      await expect(addCustomNetwork(fake(id))).rejects.toThrow('already has');
+    expect(await networks.getAllCustomEVMNetworks()).toEqual([]);
+    // one that was saved before this was checked
+    await networks.addCustomNetwork(fake('0x1'));
+    await networks.addCustomNetwork({ ...fake('0x9999'), name: 'OK' });
+    const names = (await getAllNetworks()).map(({ name }) => name as string);
+    expect(names).toContain('custom-OK');
+    expect(names).not.toContain('custom-TEST');
+    expect(await getNetworkByName('custom-TEST')).toBeUndefined();
+    expect(
+      await getProviderNetworkByName(ProviderName.ethereum, 'custom-TEST'),
+    ).toBeUndefined();
   });
 
   it('answers when repeated', async () => {
