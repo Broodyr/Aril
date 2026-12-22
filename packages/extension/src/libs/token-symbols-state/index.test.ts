@@ -1,19 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  clearStored,
+  stored,
+} from '@/libs/common/tests/memory-browser-storage';
 import { NetworkNames } from '@enkryptcom/types';
 
-const stored = new Map<string, unknown>();
-vi.mock('@/libs/common/browser-storage', () => ({
-  default: class {
-    get = async (key: string) => {
-      await Promise.resolve();
-      return stored.get(key) ?? null;
-    };
-    set = async (key: string, value: unknown) => {
-      await Promise.resolve();
-      stored.set(key, value);
-    };
-  },
-}));
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 
 const { getTokenSymbols, withRealCasing } = await import('./index');
 const ETH = NetworkNames.Ethereum;
@@ -24,7 +19,7 @@ const lookupFrom = (symbols: Record<string, string>) =>
   vi.fn(async (contract: string) => symbols[contract]);
 
 describe('token symbols state', () => {
-  beforeEach(() => stored.clear());
+  beforeEach(clearStored);
 
   it('looks a token up once, then answers from storage', async () => {
     const lookup = lookupFrom({ [STETH]: 'stETH' });
@@ -107,12 +102,15 @@ describe('token symbols state', () => {
       getTokenSymbols(ETH, [STETH], lookupFrom({ [STETH]: 'stETH' })),
       getTokenSymbols(ETH, [CBBTC], lookupFrom({ [CBBTC]: 'cbBTC' })),
     ]);
-    expect(stored.get(ETH)).toEqual({ [STETH]: 'stETH', [CBBTC]: 'cbBTC' });
+    expect(await stored('TokenSymbolsState', ETH)).toEqual({
+      [STETH]: 'stETH',
+      [CBBTC]: 'cbBTC',
+    });
   });
 });
 
 describe('token symbols state for Solana', () => {
-  beforeEach(() => stored.clear());
+  beforeEach(clearStored);
   const SOL = NetworkNames.Solana;
   const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
   const JUP = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
@@ -130,7 +128,10 @@ describe('token symbols state for Solana', () => {
     });
     expect(o.lookupMany.mock.calls).toEqual([[[USDC, JUP]]]);
     expect(lookup).not.toHaveBeenCalled();
-    expect(stored.get(SOL)).toEqual({ [USDC]: 'USDC', [JUP]: 'JUP' });
+    expect(await stored('TokenSymbolsState', SOL)).toEqual({
+      [USDC]: 'USDC',
+      [JUP]: 'JUP',
+    });
   });
 
   it('asks again only for what it has not stored', async () => {
@@ -150,7 +151,7 @@ describe('token symbols state for Solana', () => {
       throw new Error('rate limited');
     });
     expect(await getTokenSymbols(SOL, [USDC, JUP], vi.fn(), o)).toEqual({});
-    expect(stored.get(SOL)).toBeUndefined();
+    expect(await stored('TokenSymbolsState', SOL)).toBeUndefined();
   });
 });
 

@@ -9,6 +9,10 @@ import {
 } from './types';
 import { NetworkNames } from '@enkryptcom/types';
 
+const isErc20 = (token: CustomToken, address: string): boolean =>
+  token.type === TokenType.ERC20 &&
+  (token as CustomErc20Token).address.toLowerCase() === address.toLowerCase();
+
 export class TokensState {
   private storage: BrowserStorage;
 
@@ -26,32 +30,14 @@ export class TokensState {
     chainName: NetworkNames,
     token: CustomErc20Token,
   ): Promise<boolean> {
-    let state: IState | null = await this.storage.get(StorageKeys.customTokens);
-
-    if (state && state[chainName]) {
-      const tokens = state[chainName];
-
-      for (const t of tokens!) {
-        if (
-          t.type === TokenType.ERC20 &&
-          (t as CustomErc20Token).address.toLowerCase() ===
-            token.address.toLowerCase()
-        ) {
-          return false;
-        }
-      }
-
-      tokens!.push(token);
-    } else {
-      if (state) {
-        state[chainName] = [token];
-      } else {
-        state = { [chainName]: [token] };
-      }
-    }
-
-    this.storage.set(StorageKeys.customTokens, state);
-    return true;
+    let added = false;
+    await this.storage.update<IState>(StorageKeys.customTokens, state => {
+      const tokens = state?.[chainName] ?? [];
+      if (tokens.some(t => isErc20(t, token.address))) return undefined;
+      added = true;
+      return { ...state, [chainName]: [...tokens, token] };
+    });
+    return added;
   }
 
   /**
@@ -64,34 +50,17 @@ export class TokensState {
     chainName: NetworkNames,
     address: string,
   ): Promise<boolean> {
-    const state: IState | null = await this.storage.get(
-      StorageKeys.customTokens,
-    );
-
-    if (state && state[chainName]) {
-      const tokens = state[chainName];
-
-      for (let i = 0; i < tokens!.length; i++) {
-        const token = tokens![i];
-
-        if (
-          token.type === TokenType.ERC20 &&
-          (token as CustomErc20Token).address.toLowerCase() ===
-            address.toLowerCase()
-        ) {
-          tokens!.splice(i, 1);
-
-          if (tokens!.length === 0) {
-            delete state[chainName];
-          }
-
-          await this.storage.set(StorageKeys.customTokens, state);
-          return true;
-        }
-      }
-    }
-
-    return false;
+    let removed = false;
+    await this.storage.update<IState>(StorageKeys.customTokens, state => {
+      const tokens = state?.[chainName] ?? [];
+      const left = tokens.filter(t => !isErc20(t, address));
+      if (left.length === tokens.length) return undefined;
+      removed = true;
+      const next = { ...state, [chainName]: left };
+      if (!left.length) delete next[chainName];
+      return next;
+    });
+    return removed;
   }
 
   async getTokensByNetwork(chainName: NetworkNames): Promise<CustomToken[]> {

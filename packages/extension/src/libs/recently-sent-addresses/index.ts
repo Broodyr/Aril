@@ -17,15 +17,12 @@ class RecentlySentAddressesState {
     network: Pick<BaseNetwork, 'name' | 'displayAddress'>,
     address: string,
   ): Promise<void> {
-    const key = network.name;
-    const state: IState | undefined = await this.#storage.get(key);
-    const newState: IState = {
+    await this.#storage.update<IState>(network.name, state => ({
       ...state,
       addresses: Array.from(
         new Set([network.displayAddress(address), ...(state?.addresses ?? [])]),
       ).slice(0, 5),
-    };
-    await this.#storage.set(key, newState);
+    }));
   }
 
   async getRecentlySentAddresses(networkName: NetworkNames): Promise<string[]> {

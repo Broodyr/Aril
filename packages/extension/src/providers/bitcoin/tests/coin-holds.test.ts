@@ -1,25 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { clearStored } from '@/libs/common/tests/memory-browser-storage';
 import { NetworkNames } from '@enkryptcom/types';
 
-const stored = new Map<string, unknown>();
-vi.mock('@/libs/common/browser-storage', () => ({
-  default: class {
-    get = async (key: string) => {
-      await Promise.resolve();
-      return stored.get(key);
-    };
-    set = async (key: string, value: unknown) => {
-      await Promise.resolve();
-      stored.set(key, value);
-    };
-  },
-}));
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 
 const { getHeldCoins, setCoinHeld } = await import('../libs/coin-holds');
 const BTC = NetworkNames.Bitcoin;
 
 describe('coin holds', () => {
-  beforeEach(() => stored.clear());
+  beforeEach(clearStored);
 
   it('starts with nothing on hold', async () => {
     expect(await getHeldCoins(BTC)).toEqual(new Set());

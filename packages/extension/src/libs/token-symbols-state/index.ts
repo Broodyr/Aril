@@ -27,24 +27,6 @@ const storage = () =>
 // Several accounts of one network load at once: look each token up only once.
 const inFlight = new Map<string, Promise<string | undefined>>();
 
-// The storage rewrites the whole namespace on every set, so one write at a time.
-let lastWrite: Promise<unknown> = Promise.resolve();
-
-const saveSymbols = (
-  networkName: string,
-  found: Record<string, string>,
-): Promise<void> => {
-  const write = lastWrite
-    .catch(() => undefined)
-    .then(async () => {
-      const stored: Record<string, string> | null =
-        await storage().get(networkName);
-      await storage().set(networkName, { ...stored, ...found });
-    });
-  lastWrite = write;
-  return write;
-};
-
 /**
  * Symbols by contract (lower-cased unless caseSensitive), for the contracts whose symbol is stored or
  * could be looked up. A contract whose lookup fails or returns nothing is left
@@ -100,7 +82,12 @@ export const getTokenSymbols = async (
     }),
   );
   if (Object.keys(found).length)
-    await saveSymbols(networkName, found).catch(() => undefined);
+    await storage()
+      .update<Record<string, string>>(networkName, known => ({
+        ...known,
+        ...found,
+      }))
+      .catch(() => undefined);
   return symbols;
 };
 

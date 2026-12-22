@@ -13,27 +13,19 @@ export default class CustomNetworksState {
   }
 
   async addCustomNetwork(options: CustomEvmNetworkOptions): Promise<string> {
-    const state: IState = await this.storage.get(
-      StorageKeys.customNetworksInfo,
-    );
     options.name = `custom-${options.name}`;
-    if (state && state.customEvmNetworks) {
-      const networkExists = state.customEvmNetworks.find(
-        net => net.chainID === options.chainID,
-      );
-
-      if (networkExists) {
-        return networkExists.name;
-      }
-      state.customEvmNetworks.push(options);
-      await this.storage.set(StorageKeys.customNetworksInfo, state);
-    } else {
-      const newState: IState = {
-        customEvmNetworks: [options],
-      };
-      await this.storage.set(StorageKeys.customNetworksInfo, newState);
-    }
-    return options.name;
+    const state = await this.storage.update<IState>(
+      StorageKeys.customNetworksInfo,
+      stored => {
+        const networks = stored?.customEvmNetworks ?? [];
+        if (networks.some(net => net.chainID === options.chainID))
+          return undefined;
+        return { ...stored, customEvmNetworks: [...networks, options] };
+      },
+    );
+    return state!.customEvmNetworks.find(
+      net => net.chainID === options.chainID,
+    )!.name;
   }
 
   async getCustomEVMNetwork(
@@ -69,16 +61,15 @@ export default class CustomNetworksState {
   }
 
   async deleteEVMNetwork(chainID: string): Promise<void> {
-    const state: IState = await this.storage.get(
+    await this.storage.update<IState>(
       StorageKeys.customNetworksInfo,
+      stored =>
+        stored?.customEvmNetworks && {
+          ...stored,
+          customEvmNetworks: stored.customEvmNetworks.filter(
+            net => net.chainID !== chainID,
+          ),
+        },
     );
-
-    if (state && state.customEvmNetworks) {
-      state.customEvmNetworks = state.customEvmNetworks.filter(
-        net => net.chainID !== chainID,
-      );
-
-      await this.storage.set(StorageKeys.customNetworksInfo, state);
-    }
   }
 }

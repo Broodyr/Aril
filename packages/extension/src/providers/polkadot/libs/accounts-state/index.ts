@@ -10,25 +10,24 @@ class AccountState {
   }
   async addApprovedDomain(domain: string): Promise<void> {
     if (!domain) throw new Error('accounts-state: nothing to approve');
-    const state = await this.getStateByDomain(domain);
-    state.isApproved = true;
-    await this.setState(state, domain);
+    await this.#updateState(domain, state => ({ ...state, isApproved: true }));
   }
   async removeApprovedDomain(domain: string): Promise<void> {
-    const state = await this.getStateByDomain(domain);
-    state.isApproved = false;
-    await this.setState(state, domain);
+    await this.#updateState(domain, state => ({ ...state, isApproved: false }));
   }
   async isApproved(domain: string): Promise<boolean> {
     const state = await this.getStateByDomain(domain);
     return state.isApproved;
   }
   async deleteState(domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    if (allStates[domain]) {
-      delete allStates[domain];
-      await this.#storage.set(StorageKeys.accountsState, allStates);
-    }
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.accountsState,
+      states => {
+        if (!states?.[domain]) return undefined;
+        delete states[domain];
+        return states;
+      },
+    );
   }
   async isConnected(domain: string): Promise<boolean> {
     return this.getStateByDomain(domain).then(res => res.isApproved);
@@ -37,9 +36,19 @@ class AccountState {
     return await this.#storage.remove(StorageKeys.accountsState);
   }
   async setState(state: IState, domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    allStates[domain] = state;
-    await this.#storage.set(StorageKeys.accountsState, allStates);
+    await this.#updateState(domain, () => state);
+  }
+  async #updateState(
+    domain: string,
+    change: (state: IState) => IState,
+  ): Promise<void> {
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.accountsState,
+      states => ({
+        ...states,
+        [domain]: change(states?.[domain] ?? { isApproved: false }),
+      }),
+    );
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates: Record<string, IState> = await this.getAllStates();

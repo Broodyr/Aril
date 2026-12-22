@@ -45,13 +45,16 @@ class AccountState {
     if (!address || !domain || !network)
       throw new Error('accounts-state: nothing to approve');
     address = address.toLowerCase();
-    const state = await this.getStateByDomain(domain);
     //this will make sure latest address is always infront
-    state.networks[network] = [
-      address,
-      ...(state.networks[network] ?? []).filter(add => add !== address),
-    ];
-    await this.setState(state, domain);
+    await this.#updateState(domain, ({ networks }) => ({
+      networks: {
+        ...networks,
+        [network]: [
+          address,
+          ...(networks[network] ?? []).filter(add => add !== address),
+        ],
+      },
+    }));
   }
   async removeApprovedAddress(
     address: string,
@@ -59,13 +62,14 @@ class AccountState {
     network: string,
   ): Promise<void> {
     address = address.toLowerCase();
-    const state = await this.getStateByDomain(domain);
-    if (state.networks[network]?.includes(address)) {
-      state.networks[network] = state.networks[network].filter(
-        a => a !== address,
-      );
-      await this.setState(state, domain);
-    }
+    await this.#updateState(domain, ({ networks }) => ({
+      networks: networks[network]
+        ? {
+            ...networks,
+            [network]: networks[network].filter(add => add !== address),
+          }
+        : networks,
+    }));
   }
   async getApprovedAddresses(
     domain: string,
@@ -75,11 +79,14 @@ class AccountState {
     return state.networks[network] ?? [];
   }
   async deleteState(domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    if (allStates[domain]) {
-      delete allStates[domain];
-      await this.#storage.set(StorageKeys.accountsState, allStates);
-    }
+    await this.#storage.update<Record<string, StoredState>>(
+      StorageKeys.accountsState,
+      states => {
+        if (!states?.[domain]) return undefined;
+        delete states[domain];
+        return states;
+      },
+    );
   }
   /** On this network, or on any of them when none is given. */
   async isConnected(domain: string, network?: string): Promise<boolean> {
@@ -91,9 +98,19 @@ class AccountState {
     return await this.#storage.remove(StorageKeys.accountsState);
   }
   async setState(state: IState, domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    allStates[domain] = state;
-    await this.#storage.set(StorageKeys.accountsState, allStates);
+    await this.#updateState(domain, () => state);
+  }
+  async #updateState(
+    domain: string,
+    change: (state: IState) => IState,
+  ): Promise<void> {
+    await this.#storage.update<Record<string, StoredState>>(
+      StorageKeys.accountsState,
+      async states => ({
+        ...states,
+        [domain]: change(await toCurrentState(states?.[domain])),
+      }),
+    );
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates = await this.getAllStates();

@@ -31,7 +31,12 @@ class ActivityState {
     activity: Activity[],
     options: ActivityOptions,
   ): Promise<void> {
-    let activities = await this.getActivitiesById(this.getActivityId(options));
+    await this.#updateActivities(options, stored =>
+      this.#combine(stored, activity),
+    );
+  }
+
+  #combine(activities: Activity[], activity: Activity[]): Activity[] {
     const liveHashesToRemove: string[] = [];
     const oldHashesToRemove: string[] = [];
     activities.forEach(act => {
@@ -65,25 +70,21 @@ class ActivityState {
     });
     const currentTime = new Date().getTime();
     combined = combined.filter(a => isKept(a, currentTime));
-    await this.setActivitiesById(
-      combined.slice(0, 50),
-      this.getActivityId(options),
-    );
+    return combined.slice(0, 50);
   }
 
   async updateActivity(
     activity: Activity,
     options: ActivityOptions,
   ): Promise<void> {
-    const activities = await this.getActivitiesById(
-      this.getActivityId(options),
+    await this.#updateActivities(options, stored =>
+      // the caller's copy can be older than what is stored
+      stored.map(act =>
+        act.transactionHash === activity.transactionHash
+          ? { ...act, ...activity }
+          : act,
+      ),
     );
-    const clone = [...activities];
-    activities.forEach((act, idx) => {
-      if (act.transactionHash === activity.transactionHash)
-        clone[idx] = activity;
-    });
-    await this.setActivitiesById(clone, this.getActivityId(options));
   }
 
   async setCacheTime(options: ActivityOptions): Promise<void> {
@@ -105,16 +106,17 @@ class ActivityState {
   }
 
   async deleteAllActivities(options: ActivityOptions): Promise<void> {
-    this.setActivitiesById([], this.getActivityId(options));
+    await this.#updateActivities(options, () => []);
   }
 
-  private async setActivitiesById(
-    activities: Activity[],
-    id: string,
+  async #updateActivities(
+    options: ActivityOptions,
+    change: (stored: Activity[]) => Activity[],
   ): Promise<void> {
-    await this.#storage.set(id, {
-      [STORAGE_KEY]: activities,
-    });
+    await this.#storage.update<Record<string, Activity[]>>(
+      this.getActivityId(options),
+      stored => ({ [STORAGE_KEY]: change(stored?.[STORAGE_KEY] ?? []) }),
+    );
   }
 
   private async getActivitiesById(id: string): Promise<Activity[]> {

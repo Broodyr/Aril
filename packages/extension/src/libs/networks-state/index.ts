@@ -1,6 +1,6 @@
 import BrowserStorage from '../common/browser-storage';
 import { InternalStorageNamespace } from '@/types/provider';
-import { IState, StorageKeys, NetworkStorageElement } from './types';
+import { IState, StorageKeys } from './types';
 
 class NetworksState {
   private storage: BrowserStorage;
@@ -11,13 +11,19 @@ class NetworksState {
 
   // Fork: a new wallet starts with nothing pinned; you pin what you use.
   // Upstream pinned POPULAR_NAMES (Bitcoin, Ethereum, Solana and six more).
-  private async setInitialActiveNetworks(): Promise<void> {
-    await this.setState({
+  private initialState(): IState {
+    return {
       networks: [],
       newNetworksVersion: '',
       enabledTestNetworks: [],
       newUsedFeatures: { networks: [], swap: [] },
-    });
+    };
+  }
+
+  private async update(change: (state: IState) => IState): Promise<IState> {
+    return (await this.storage.update<IState>(StorageKeys.networkInfo, state =>
+      change(state?.networks ? state : { ...this.initialState(), ...state }),
+    ))!;
   }
 
   /**
@@ -29,37 +35,29 @@ class NetworksState {
     targetNetworkName: string,
     isActive: boolean,
   ): Promise<void> {
-    const state: IState = await this.getState();
-    const targetNetwork: NetworkStorageElement = {
-      name: targetNetworkName,
-    };
-    if (
-      isActive &&
-      state.networks.findIndex(n => n.name === targetNetworkName) === -1
-    ) {
-      state.networks.push(targetNetwork as NetworkStorageElement);
-    } else if (!isActive) {
-      const idxArr = state.networks.map((_, i) => i);
-      const filteredIdx = idxArr
-        .filter(i => state.networks[i].name !== targetNetwork.name)
-        .sort((a, b) => a - b);
-      const activeNetworks: NetworkStorageElement[] = [];
-      filteredIdx.forEach(i => activeNetworks.push(state.networks[i]));
-      state.networks = activeNetworks;
-    }
-    await this.setState(state);
+    await this.update(state => {
+      const isPinned = state.networks.some(n => n.name === targetNetworkName);
+      if (isActive === isPinned) return state;
+      return {
+        ...state,
+        networks: isActive
+          ? [...state.networks, { name: targetNetworkName }]
+          : state.networks.filter(n => n.name !== targetNetworkName),
+      };
+    });
   }
 
   async setUsedFeature(feature: 'networks', networkName: string) {
-    const state: IState | undefined = await this.getState();
-    if (state) {
-      const newUsedFeatures = state.newUsedFeatures || {
-        networks: [],
-        swap: [],
+    await this.update(state => {
+      const used = state.newUsedFeatures || { networks: [], swap: [] };
+      return {
+        ...state,
+        newUsedFeatures: {
+          ...used,
+          [feature]: [...used[feature], networkName],
+        },
       };
-      newUsedFeatures[feature].push(networkName);
-      await this.setState({ ...state, newUsedFeatures });
-    }
+    });
   }
 
   async getUsedFeatures(): Promise<IState['newUsedFeatures']> {
@@ -84,45 +82,44 @@ class NetworksState {
    */
   async getPinnedNetworkNames(): Promise<string[]> {
     const state: IState | undefined = await this.getState();
-    if (state && state.networks) {
-      const validNetworks = state.networks;
-      return validNetworks.map(({ name }) => name);
-    } else {
-      await this.setInitialActiveNetworks();
-      return [];
-    }
+    return (state?.networks ?? []).map(({ name }) => name);
   }
 
   async getEnabledTestNetworks(): Promise<string[]> {
     const state: IState | undefined = await this.getState();
-    if (state && state.enabledTestNetworks) {
-      const validNetworks = state.enabledTestNetworks;
-      return validNetworks.map(({ name }) => name);
-    } else {
-      this.setState(Object.assign({}, state, { enabledTestNetworks: [] }));
-      return [];
-    }
+    return (state?.enabledTestNetworks ?? []).map(({ name }) => name);
   }
 
   async setTestnetStatus(
     networkName: string,
     isEnabled: boolean,
   ): Promise<void> {
-    const state: IState | undefined = await this.getState();
-    const enabledTestNetworks = (state.enabledTestNetworks || []).filter(
-      n => n.name !== networkName,
-    );
-    if (isEnabled) enabledTestNetworks.push({ name: networkName });
-    await this.setState({ ...state, enabledTestNetworks });
+    await this.update(state => ({
+      ...state,
+      enabledTestNetworks: [
+        ...(state.enabledTestNetworks || []).filter(
+          n => n.name !== networkName,
+        ),
+        ...(isEnabled ? [{ name: networkName }] : []),
+      ],
+    }));
   }
 
+  /** Fork: puts the pinned networks in this order. One pinned or unpinned
+   * elsewhere meanwhile stays so. */
   async reorderNetwork(networkNames: string[]): Promise<void> {
-    const state: IState | undefined = await this.getState();
-    const activeNetworks: NetworkStorageElement[] = networkNames.map(name => ({
-      name,
-      isActive: true,
-    }));
-    await this.setState({ ...state, networks: activeNetworks });
+    await this.update(state => {
+      const place = (name: string) => {
+        const i = networkNames.indexOf(name);
+        return i < 0 ? networkNames.length : i;
+      };
+      return {
+        ...state,
+        networks: [...state.networks].sort(
+          (a, b) => place(a.name) - place(b.name),
+        ),
+      };
+    });
   }
 
   async setState(state: IState): Promise<void> {

@@ -1,19 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearStored } from '@/libs/common/tests/memory-browser-storage';
 import NetworksState from '.';
 
-vi.mock('../common/browser-storage', () => ({
-  default: class {
-    #data = new Map<string, unknown>();
-    async get(key: string) {
-      return this.#data.get(key);
-    }
-    async set(key: string, value: unknown) {
-      this.#data.set(key, value);
-    }
-  },
-}));
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 
 describe('NetworksState', () => {
+  beforeEach(clearStored);
+
   it('starts a new wallet with nothing pinned', async () => {
     const state = new NetworksState();
     expect(await state.getPinnedNetworkNames()).toEqual([]);

@@ -12,23 +12,19 @@ class AccountState {
     if (!address || !domain)
       throw new Error('accounts-state: nothing to approve');
     address = address.toLowerCase();
-    const state = await this.getStateByDomain(domain);
-    if (state.approvedAccounts.includes(address))
-      state.approvedAccounts = state.approvedAccounts.filter(
-        add => add !== address,
-      ); //this will make sure latest address is always infront
-    state.approvedAccounts.unshift(address);
-    await this.setState(state, domain);
+    //this will make sure latest address is always infront
+    await this.#updateState(domain, ({ approvedAccounts }) => ({
+      approvedAccounts: [
+        address,
+        ...approvedAccounts.filter(add => add !== address),
+      ],
+    }));
   }
   async removeApprovedAddress(address: string, domain: string): Promise<void> {
     address = address.toLowerCase();
-    const state = await this.getStateByDomain(domain);
-    if (state.approvedAccounts.includes(address)) {
-      state.approvedAccounts = state.approvedAccounts.filter(
-        a => a !== address,
-      );
-      await this.setState(state, domain);
-    }
+    await this.#updateState(domain, ({ approvedAccounts }) => ({
+      approvedAccounts: approvedAccounts.filter(add => add !== address),
+    }));
   }
   async getApprovedAddresses(domain: string): Promise<string[]> {
     const state = await this.getStateByDomain(domain);
@@ -41,11 +37,14 @@ class AccountState {
     return [];
   }
   async deleteState(domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    if (allStates[domain]) {
-      delete allStates[domain];
-      await this.#storage.set(StorageKeys.accountsState, allStates);
-    }
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.accountsState,
+      states => {
+        if (!states?.[domain]) return undefined;
+        delete states[domain];
+        return states;
+      },
+    );
   }
   async isConnected(domain: string): Promise<boolean> {
     return this.getStateByDomain(domain).then(
@@ -56,9 +55,19 @@ class AccountState {
     return await this.#storage.remove(StorageKeys.accountsState);
   }
   async setState(state: IState, domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    allStates[domain] = state;
-    await this.#storage.set(StorageKeys.accountsState, allStates);
+    await this.#updateState(domain, () => state);
+  }
+  async #updateState(
+    domain: string,
+    change: (state: IState) => IState,
+  ): Promise<void> {
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.accountsState,
+      states => ({
+        ...states,
+        [domain]: change(states?.[domain] ?? { approvedAccounts: [] }),
+      }),
+    );
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates: Record<string, IState> = await this.getAllStates();

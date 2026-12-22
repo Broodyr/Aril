@@ -40,29 +40,25 @@ export const getExposedKeys = async (): Promise<Record<string, ExposedKey>> => {
 export const isKeyExposed = async (address: string): Promise<boolean> =>
   norm(address) in (await getExposedKeys());
 
-let lastWrite: Promise<unknown> = Promise.resolve();
-
 /** Records an address; the first way its key got out is kept. Never throws:
  * a failed write must not fail the signature it follows. */
-export const recordExposedKey = (
+export const recordExposedKey = async (
   address: string,
   via: ExposedVia,
   domain?: string,
 ): Promise<void> => {
-  const write = lastWrite
-    .catch(() => undefined)
-    .then(async () => {
-      if (!address) return;
-      const entries = await getExposedKeys();
-      if (entries[norm(address)]) return;
-      entries[norm(address)] = {
-        via,
-        at: Date.now(),
-        ...(domain && { domain }),
-      };
-      await storage().set(KEY, { entries });
-    })
+  if (!address) return;
+  const key = norm(address);
+  await storage()
+    .update<{ entries: Record<string, ExposedKey> }>(KEY, stored =>
+      stored?.entries[key]
+        ? undefined
+        : {
+            entries: {
+              ...stored?.entries,
+              [key]: { via, at: Date.now(), ...(domain && { domain }) },
+            },
+          },
+    )
     .catch(e => console.error('Could not record an exposed key', e));
-  lastWrite = write;
-  return write;
 };

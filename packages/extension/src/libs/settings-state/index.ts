@@ -61,21 +61,31 @@ class SettingsState {
   async deleteAllStates(): Promise<void> {
     return await this.#storage.clear();
   }
-  async setEVMSettings(state: EVMSettingsType): Promise<void> {
-    await this.#storage.set(StorageKeys.evmState, state);
+  /** changes only the settings given */
+  async #change(key: StorageKeys, change: object): Promise<void> {
+    await this.#storage.update(key, state => ({ ...state, ...change }));
   }
-  async setEnkryptSettings(state: EnkryptSettingsType): Promise<void> {
-    await this.#storage.set(StorageKeys.enkryptState, state);
+  async setEVMSettings(change: Partial<EVMSettingsType>): Promise<void> {
+    await this.#change(StorageKeys.evmState, change);
   }
-  async setSubstrateSettings(state: SubstrateSettingsType): Promise<void> {
-    await this.#storage.set(StorageKeys.substrateState, state);
+  async setEnkryptSettings(
+    change: Partial<EnkryptSettingsType>,
+  ): Promise<void> {
+    await this.#change(StorageKeys.enkryptState, change);
   }
-  async setBtcSettings(state: BtcSettingsType): Promise<void> {
-    await this.#storage.set(StorageKeys.btcState, state);
+  async setSubstrateSettings(
+    change: Partial<SubstrateSettingsType>,
+  ): Promise<void> {
+    await this.#change(StorageKeys.substrateState, change);
+  }
+  async setBtcSettings(change: Partial<BtcSettingsType>): Promise<void> {
+    await this.#change(StorageKeys.btcState, change);
   }
 
-  async setCurrencySettings(state: CurrencySettingsType): Promise<void> {
-    await this.#storage.set(StorageKeys.currencyState, state);
+  async setCurrencySettings(
+    change: Partial<CurrencySettingsType>,
+  ): Promise<void> {
+    await this.#change(StorageKeys.currencyState, change);
   }
 
   async getCurrencySettings(): Promise<CurrencySettingsType> {

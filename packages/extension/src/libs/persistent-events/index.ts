@@ -15,14 +15,13 @@ class PersistentEvents {
     event: Message,
     response: OnMessageResponse,
   ): Promise<void> {
-    const parsedCurrentEvents: IPersistentEvent[] = await this.getEvents(tabId);
-    parsedCurrentEvents.push({
-      event,
-      response,
-    });
-    const allEvents = await this.getAllEvents();
-    allEvents[tabId] = parsedCurrentEvents;
-    await this.#storage.set(StorageKeys.events, allEvents);
+    await this.#storage.update<Record<number, IPersistentEvent[]>>(
+      StorageKeys.events,
+      events => ({
+        ...events,
+        [tabId]: [...(events?.[tabId] ?? []), { event, response }],
+      }),
+    );
   }
   async getEvents(tabId: number): Promise<IPersistentEvent[]> {
     const allEvents = await this.getAllEvents();
@@ -32,11 +31,14 @@ class PersistentEvents {
     return parsedCurrentEvents;
   }
   async deleteEvents(tabId: number): Promise<void> {
-    const allEvents = await this.getAllEvents();
-    if (allEvents[tabId]) {
-      delete allEvents[tabId];
-      await this.#storage.set(StorageKeys.events, allEvents);
-    }
+    await this.#storage.update<Record<number, IPersistentEvent[]>>(
+      StorageKeys.events,
+      events => {
+        if (!events?.[tabId]) return undefined;
+        delete events[tabId];
+        return events;
+      },
+    );
   }
   async deleteAllEvents(): Promise<void> {
     return await this.#storage.remove(StorageKeys.events);

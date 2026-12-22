@@ -1,16 +1,25 @@
 // @vitest-environment node
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
+import { stored } from '@/libs/common/tests/memory-browser-storage';
 import {
   BitcoinSigner,
   deriveChildPublicKey,
 } from '@enkryptcom/signer-bitcoin';
+import { EnkryptAccount } from '@enkryptcom/types';
 import bitcoinNetworks from '../networks';
 import {
   AddressStats,
   GAP_LIMIT,
+  getHDAccountScan,
   isHDAccountUsed,
+  markHDAddressUsed,
   scanHDAccount,
 } from '../libs/hd-account';
+
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 
 const MNEMONIC = {
   mnemonic:
@@ -191,5 +200,24 @@ describe('BIP-84 account scan', () => {
     expect(await used([])).toBe(false);
     expect(await used([[0, 19]])).toBe(true);
     expect(await used([[1, 0]])).toBe(false);
+  });
+});
+
+describe('A scan under way', () => {
+  it('doesn’t take back an address that was used meanwhile', async () => {
+    const account = { extendedPublicKey: xpub } as EnkryptAccount;
+    let answer: () => void;
+    const asked = new Promise<void>(resolve => (answer = resolve));
+    const { fetchStats } = fakeIndexer([]);
+    const scan = getHDAccountScan(account, networkInfo, async addresses => {
+      await asked;
+      return fetchStats(addresses);
+    });
+    await markHDAddressUsed(account, networkInfo, { change: 1, index: 3 });
+    answer!();
+    await scan;
+    expect(
+      await stored('BitcoinHDState', `${networkInfo.name}:${xpub}`),
+    ).toEqual({ lastUsed: [-1, 3] });
   });
 });

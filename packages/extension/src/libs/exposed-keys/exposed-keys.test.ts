@@ -12,20 +12,10 @@ import {
 } from '@/libs/dapp-accounts';
 import { ProviderName } from '@/types/provider';
 
-vi.mock('@/libs/common/browser-storage', () => ({
-  default: class {
-    vals: Record<string, unknown> = {};
-    async get(key: string) {
-      return this.vals[key] ?? null;
-    }
-    async set(key: string, val: unknown) {
-      this.vals[key] = JSON.parse(JSON.stringify(val));
-    }
-    async remove(key: string) {
-      delete this.vals[key];
-    }
-  },
-}));
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 
 describe('exposed-key record (WP12)', () => {
   it('records an address once, lowercase, keeping how the key got out first', async () => {

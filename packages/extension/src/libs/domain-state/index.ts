@@ -14,37 +14,37 @@ class DomainState {
   // Fork: callers say which site, so a request only changes the choice of the
   // site it came from.
   async setSelectedNetwork(name: string, domain: string): Promise<void> {
-    const state = await this.getStateByDomain(domain);
-    state.selectedNetwork = name;
-    await this.setState(state, domain);
+    await this.#updateState(domain, state => ({
+      ...state,
+      selectedNetwork: name,
+    }));
   }
   async getSelectedNetWork(domain: string): Promise<string | null> {
     const state = await this.getStateByDomain(domain);
     return state.selectedNetwork || null;
   }
   async setSelectedAddress(address: string, domain: string): Promise<void> {
-    const state = await this.getStateByDomain(domain);
-    state.selectedAddress = address;
-    await this.setState(state, domain);
+    await this.#updateState(domain, state => ({
+      ...state,
+      selectedAddress: address,
+    }));
   }
   async getSelectedAddress(domain: string): Promise<string | null> {
     const state = await this.getStateByDomain(domain);
     return state.selectedAddress || null;
   }
   async deleteState(): Promise<void> {
-    const allStates = await this.getAllStates();
-    const domain = await this.getCurrentDomain();
-    if (allStates[domain]) {
-      delete allStates[domain];
-      await this.#storage.set(StorageKeys.providerInfo, allStates);
-    }
+    await this.deleteStateByDomain(await this.getCurrentDomain());
   }
   async deleteStateByDomain(domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    if (allStates[domain]) {
-      delete allStates[domain];
-      await this.#storage.set(StorageKeys.providerInfo, allStates);
-    }
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.providerInfo,
+      states => {
+        if (!states?.[domain]) return undefined;
+        delete states[domain];
+        return states;
+      },
+    );
   }
   async deleteAllStates(): Promise<void> {
     return await this.#storage.remove(StorageKeys.providerInfo);
@@ -63,9 +63,16 @@ class DomainState {
     return this.getCurrentTabInfo().then(info => info.domain);
   }
   async setState(state: IState, domain: string): Promise<void> {
-    const allStates = await this.getAllStates();
-    allStates[domain] = state;
-    await this.#storage.set(StorageKeys.providerInfo, allStates);
+    await this.#updateState(domain, () => state);
+  }
+  async #updateState(
+    domain: string,
+    change: (state: IState) => IState,
+  ): Promise<void> {
+    await this.#storage.update<Record<string, IState>>(
+      StorageKeys.providerInfo,
+      states => ({ ...states, [domain]: change(states?.[domain] ?? {}) }),
+    );
   }
   async getStateByDomain(domain: string): Promise<IState> {
     const allStates: Record<string, IState> = await this.getAllStates();

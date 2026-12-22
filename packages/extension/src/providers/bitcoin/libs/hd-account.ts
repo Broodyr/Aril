@@ -146,6 +146,16 @@ const storage = () =>
 const storageKey = (networkInfo: BitcoinNetworkInfo, xpub: string) =>
   `${networkInfo.name}:${xpub}`;
 
+/** Only ever moves forward: a scan that started before a broadcast must not
+ * take back the change address the broadcast used. */
+const saveLastUsed = (key: string, lastUsed: LastUsed) =>
+  storage().update<{ lastUsed: LastUsed }>(key, stored => ({
+    lastUsed: [
+      Math.max(stored?.lastUsed[0] ?? -1, lastUsed[0]),
+      Math.max(stored?.lastUsed[1] ?? -1, lastUsed[1]),
+    ],
+  }));
+
 const recentScans = new Map<
   string,
   { at: number; promise: Promise<HDAccountScan> }
@@ -175,7 +185,7 @@ export const getHDAccountScan = (
       knownLastUsed: cached?.lastUsed,
       gapLimit: options.gapLimit,
     });
-    await storage().set(key, { lastUsed });
+    await saveLastUsed(key, lastUsed);
     return scan;
   })();
   recentScans.set(key, { at: Date.now(), promise });
@@ -202,10 +212,10 @@ export const markHDAddressUsed = async (
 ): Promise<void> => {
   const key = storageKey(networkInfo, account.extendedPublicKey!);
   recentScans.delete(key);
-  const cached: { lastUsed: LastUsed } | undefined = await storage().get(key);
-  const lastUsed: LastUsed = cached?.lastUsed ?? [-1, -1];
-  lastUsed[path.change] = Math.max(lastUsed[path.change], path.index);
-  await storage().set(key, { lastUsed });
+  await saveLastUsed(
+    key,
+    path.change === 0 ? [path.index, -1] : [-1, path.index],
+  );
 };
 
 /** BIP-44 account discovery: whether the account's receive chain has any

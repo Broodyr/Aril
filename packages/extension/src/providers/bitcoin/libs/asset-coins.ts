@@ -23,21 +23,13 @@ export const getLocalAssetCoins = async (
   return new Set(stored?.outpoints ?? []);
 };
 
-let lastWrite: Promise<unknown> = Promise.resolve();
-
-export const addLocalAssetCoins = (
+export const addLocalAssetCoins = async (
   networkName: string,
   outpoints: string[],
 ): Promise<void> => {
-  const write = lastWrite
-    .catch(() => undefined)
-    .then(async () => {
-      const known = await getLocalAssetCoins(networkName);
-      outpoints.forEach(o => known.add(o));
-      await storage().set(networkName, { outpoints: [...known] });
-    });
-  lastWrite = write;
-  return write;
+  await storage().update<{ outpoints: string[] }>(networkName, stored => ({
+    outpoints: [...new Set([...(stored?.outpoints ?? []), ...outpoints])],
+  }));
 };
 
 // The splits themselves, by txid. Speed up and Cancel take their fee from the
@@ -45,22 +37,13 @@ export const addLocalAssetCoins = (
 // hold an inscription, so they refuse these until they confirm.
 const txKey = (networkName: string) => `${networkName}:splits`;
 
-export const addAssetSplitTx = (
+export const addAssetSplitTx = async (
   networkName: string,
   txid: string,
 ): Promise<void> => {
-  const write = lastWrite
-    .catch(() => undefined)
-    .then(async () => {
-      const stored: { txids: string[] } | undefined = await storage().get(
-        txKey(networkName),
-      );
-      const txids = new Set(stored?.txids ?? []);
-      txids.add(txid);
-      await storage().set(txKey(networkName), { txids: [...txids] });
-    });
-  lastWrite = write;
-  return write;
+  await storage().update<{ txids: string[] }>(txKey(networkName), stored => ({
+    txids: [...new Set([...(stored?.txids ?? []), txid])],
+  }));
 };
 
 export const isAssetSplitTx = async (

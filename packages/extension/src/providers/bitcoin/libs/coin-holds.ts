@@ -19,22 +19,13 @@ export const getHeldCoins = async (
   return new Set(stored?.outpoints ?? []);
 };
 
-// One write at a time: quick toggles would otherwise lose each other's change.
-let lastWrite: Promise<unknown> = Promise.resolve();
-
-export const setCoinHeld = (
+export const setCoinHeld = async (
   networkName: string,
   outpoint: string,
   held: boolean,
 ): Promise<void> => {
-  const write = lastWrite
-    .catch(() => undefined)
-    .then(async () => {
-      const outpoints = await getHeldCoins(networkName);
-      if (held) outpoints.add(outpoint);
-      else outpoints.delete(outpoint);
-      await storage().set(networkName, { outpoints: [...outpoints] });
-    });
-  lastWrite = write;
-  return write;
+  await storage().update<{ outpoints: string[] }>(networkName, stored => {
+    const others = (stored?.outpoints ?? []).filter(o => o !== outpoint);
+    return { outpoints: held ? [...others, outpoint] : others };
+  });
 };

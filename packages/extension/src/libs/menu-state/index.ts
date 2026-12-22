@@ -29,9 +29,10 @@ class MenuState {
     return state?.isExpanded ?? true;
   }
   async setIsExpanded(isExpanded: boolean): Promise<void> {
-    const state: IState = await this.getState();
-    const newState: IState = { ...state, isExpanded };
-    await this.setState(newState);
+    await this.storage.update<IState>(StorageKeys.menuState, state => ({
+      ...state,
+      isExpanded,
+    }));
   }
 }
 

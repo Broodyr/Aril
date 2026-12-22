@@ -81,24 +81,20 @@ onMounted(async () => {
   isUnisatEnabled.value = allSettings.btc.injectUnisat;
 });
 const toggleEthereumDisable = async (isChecked: boolean) => {
-  const evmSettings = await settingsState.getEVMSettings();
-  evmSettings.inject = { disabled: isChecked, timestamp: new Date().getTime() };
-  await settingsState.setEVMSettings(evmSettings);
+  await settingsState.setEVMSettings({
+    inject: { disabled: isChecked, timestamp: new Date().getTime() },
+  });
   isEthereumDisabled.value = isChecked;
 };
 const selectCurrency = async (currency: string) => {
   setSelectedCurrency(currency);
 };
 const togglePjsDisable = async (isChecked: boolean) => {
-  const subSettings = await settingsState.getSubstrateSettings();
-  subSettings.injectPolkadotjs = !isChecked;
-  await settingsState.setSubstrateSettings(subSettings);
+  await settingsState.setSubstrateSettings({ injectPolkadotjs: !isChecked });
   isPolkadotjsDisabled.value = isChecked;
 };
 const toggleUnisatEnable = async (isChecked: boolean) => {
-  const btcSettings = await settingsState.getBtcSettings();
-  btcSettings.injectUnisat = isChecked;
-  await settingsState.setBtcSettings(btcSettings);
+  await settingsState.setBtcSettings({ injectUnisat: isChecked });
   isUnisatEnabled.value = isChecked;
 };
 </script>

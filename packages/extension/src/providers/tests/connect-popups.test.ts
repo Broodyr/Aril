@@ -9,12 +9,16 @@ import DotPopup from '../polkadot/ui/dot-accounts.vue';
 import EthNetworks from '../ethereum/networks';
 import BtcNetworks from '../bitcoin/networks';
 import SolNetworks from '../solana/networks';
+import {
+  clearStored,
+  stored,
+  storedKeys,
+} from '@/libs/common/tests/memory-browser-storage';
 
 const { state } = vi.hoisted(() => ({
   state: {
     accounts: [] as any[],
     network: '',
-    stored: {} as Record<string, any>,
     resolve: (() => {}) as (answer: any) => void,
   },
 }));
@@ -26,18 +30,10 @@ vi.mock('@/libs/window-promise', () => ({
     options: { domain: 'dapp.example', title: '', faviconURL: '', url: '' },
   }),
 }));
-vi.mock('@/libs/common/browser-storage', () => ({
-  default: class {
-    namespace: string;
-    constructor(namespace: string) {
-      this.namespace = namespace;
-    }
-    get = async (key: string) => state.stored[this.namespace + key];
-    set = async (key: string, value: any) => {
-      state.stored[this.namespace + key] = value;
-    };
-  },
-}));
+vi.mock(
+  '@/libs/common/browser-storage',
+  () => import('@/libs/common/tests/memory-browser-storage'),
+);
 vi.mock('@/libs/keyring/public-keyring', () => ({
   default: class {
     getAccounts = async (types: SignerType[]) =>
@@ -103,12 +99,18 @@ const open = (popup: any) => {
     app,
   };
 };
-const approvals = () =>
-  Object.entries(state.stored).filter(([key]) => key.includes('AccountsState'));
+const approvals = async () => {
+  const keys = (await storedKeys()).filter(key =>
+    key.includes('AccountsState'),
+  );
+  return Promise.all(
+    keys.map(key => stored(...(key.split('/') as [string, string]))),
+  );
+};
 
-beforeEach(() => {
+beforeEach(async () => {
   state.accounts = [];
-  state.stored = {};
+  await clearStored();
   [EthNetworks.ethereum, BtcNetworks.bitcoin, SolNetworks.solana].forEach(
     network => {
       network.api = async () =>
@@ -127,7 +129,7 @@ describe.each(POPUPS)('the %s connect popup', (_name, popup, network, acc) => {
     connect();
     await new Promise(resolve => setTimeout(resolve, 100));
     expect(isEnabled()).toBe(false);
-    expect(approvals()).toEqual([]);
+    expect(await approvals()).toEqual([]);
     expect(answers).toEqual([]);
 
     // the wallet has made it now
@@ -136,8 +138,8 @@ describe.each(POPUPS)('the %s connect popup', (_name, popup, network, acc) => {
     connect();
     await vi.waitFor(() => expect(answers).toHaveLength(1));
     expect(answers[0].error).toBeUndefined();
-    expect(approvals()).toHaveLength(1);
-    expect(JSON.stringify(approvals())).toContain('dapp.example');
+    expect(await approvals()).toHaveLength(1);
+    expect(JSON.stringify(await approvals())).toContain('dapp.example');
     app.unmount();
   });
 });

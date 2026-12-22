@@ -21,8 +21,9 @@ export default class KnownMetadata {
   }
 
   async add(genesisHash: string, specVersion: number): Promise<void> {
-    const stored = (await this.#storage.get(STORE)) ?? {};
-    stored[genesisHash] = { specVersion };
-    await this.#storage.set(STORE, stored);
+    await this.#storage.update<Record<string, { specVersion: number }>>(
+      STORE,
+      stored => ({ ...stored, [genesisHash]: { specVersion } }),
+    );
   }
 }
