@@ -15,11 +15,7 @@
 
       <div class="deposit__code">
         <qrcode-vue
-          :value="
-            $props.network?.provider == ProviderName.kadena
-              ? depositAddress
-              : network.provider + ':' + depositAddress
-          "
+          :value="network.provider + ':' + depositAddress"
           :size="150"
           level="H"
         />
@@ -51,19 +47,17 @@
 </template>
 
 <script setup lang="ts">
-import { PropType, ref, onMounted, computed, watch } from 'vue';
+import { PropType, ref, computed, watch } from 'vue';
 import CopyIcon from '@action/icons/header/copy_icon.vue';
 import QrcodeVue from 'qrcode.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
 import Notification from '@action/components/notification/index.vue';
 import { ProviderName } from '@/types/provider';
-import { BaseNetwork, SubNetworkOptions } from '@/types/base-network';
-import DomainState from '@/libs/domain-state';
+import { BaseNetwork } from '@/types/base-network';
 import AppDialog from '@action/components/app-dialog/index.vue';
 import type { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 
 const isCopied = ref(false);
-const subNetwork = ref<SubNetworkOptions | null>(null);
 const props = defineProps({
   network: {
     type: Object as PropType<BaseNetwork>,
@@ -92,21 +86,8 @@ const toggleNotification = () => {
   isCopied.value = !isCopied.value;
 };
 
-onMounted(() => {
-  if (props.network.subNetworks) {
-    const domainState = new DomainState();
-    domainState.getSelectedSubNetWork().then(id => {
-      const subnet = props.network.subNetworks?.find(net => net.id === id);
-      if (subnet) subNetwork.value = subnet;
-    });
-  }
-});
-
 const depositCopy = computed(() => {
-  if (subNetwork.value !== null)
-    return `You can send ${props.network.currencyNameLong} to this address in ${subNetwork.value.name} using ${props.network.name_long} network.`;
-  else
-    return `You can send ${props.network.currencyNameLong} to this address using ${props.network.name_long} network.`;
+  return `You can send ${props.network.currencyNameLong} to this address using ${props.network.name_long} network.`;
 });
 
 /** -------------------

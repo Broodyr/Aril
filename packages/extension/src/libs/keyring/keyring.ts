@@ -3,7 +3,6 @@ import { InternalStorageNamespace } from '@/types/provider';
 import BrowserStorage from '../common/browser-storage';
 import {
   EnkryptAccount,
-  HWWalletAdd,
   KeyPairAdd,
   KeyRecordAdd,
   MnemonicWithExtraWord,
@@ -74,9 +73,6 @@ export class KeyRingBase {
   }
   getKeysObject(): Promise<{ [key: string]: EnkryptAccount }> {
     return this.#keyring.getKeysObject();
-  }
-  addHWAccount(account: HWWalletAdd): Promise<EnkryptAccount> {
-    return this.#keyring.addHWAccount(account);
   }
   addKeyPair(account: KeyPairAdd, password: string): Promise<EnkryptAccount> {
     return this.#keyring.addKeyPair(account, password);

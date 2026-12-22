@@ -4,8 +4,6 @@ import EnterRecoveryPhrase from './enter-recovery-phrase.vue';
 import PickPassword from './pick-password.vue';
 import TypePassword from './type-password.vue';
 import WalletReady from '../create-wallet/wallet-ready.vue';
-import UserAnalytics from '../user-analytics.vue';
-import BackupDetected from './backup-detected.vue';
 import { RouteRecordRaw } from 'vue-router';
 export const routes = {
   start: {
@@ -32,16 +30,6 @@ export const routes = {
     path: 'type-password',
     name: 'type-password',
     component: TypePassword,
-  },
-  userAnalytics: {
-    path: 'user-analytics',
-    name: 'user-analytics',
-    component: UserAnalytics,
-  },
-  backupDetected: {
-    path: 'backup-detected',
-    name: 'backup-detected',
-    component: BackupDetected,
   },
   walletReady: {
     path: 'wallet-ready',

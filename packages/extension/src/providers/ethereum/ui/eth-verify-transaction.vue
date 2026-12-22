@@ -33,8 +33,6 @@
           </div>
         </div>
 
-        <hardware-wallet-msg :wallet-type="account.walletType" />
-
         <!-- Amount Card -->
         <div
           class="provider-verify-transaction__amount-card"
@@ -225,7 +223,6 @@ import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
 import { getCustomError, getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';

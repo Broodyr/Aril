@@ -24,7 +24,6 @@
           :is-portfolio="route.name === 'portfolio'"
           @show:portfolio="router.push({ name: 'portfolio' })"
           @update:network="setNetwork"
-          @show:updates-dialog="setShowUpdatesDialog(true)"
           @show:settings-dialog="settingsShow = true"
           @show:other-networks-dialog="addNetworkShow = true"
           @action:lock-enkrypt="lockAction"
@@ -45,7 +44,6 @@
           :show-deposit="showDepositWindow"
           @update:init="init"
           @address-changed="onSelectedAddressChanged"
-          @select:subnetwork="onSelectedSubnetworkChange"
           @toggle:deposit="toggleDepositWindow"
         />
         <router-view v-slot="{ Component }" name="view">
@@ -54,12 +52,10 @@
               :is="Component"
               :key="route.fullPath"
               :network="currentNetwork"
-              :subnetwork="currentSubNetwork"
               :account-info="accountHeaderData"
               @update:init="init"
               @update:balances="refreshActiveBalances"
               @toggle:deposit="toggleDepositWindow"
-              @open:buy-action="openBuyPage"
               @open:asset="openPortfolioAsset"
             />
           </transition>
@@ -81,19 +77,6 @@
         @close:popup="settingsShow = !settingsShow"
         @action:lock="lockAction"
       />
-      <modal-rate v-model="isRatePopupOpen" />
-      <modal-new-version
-        v-if="updateShow"
-        :current-version="currentVersion"
-        :latest-version="latestVersion"
-        @close:popup="updateShow = !updateShow"
-      />
-      <modal-updates
-        v-if="updatesIsLoaded && showUpdatesDialog"
-        :current-version="currentVersion"
-        :current-network="currentNetwork.name"
-        @close:popup="setShowUpdatesDialog(false)"
-      />
     </div>
   </div>
 </template>
@@ -106,48 +89,35 @@ import {
   getAccountsByNetworkName,
   getOtherSigners,
 } from '@/libs/utils/accounts';
-import ModalNewVersion from './views/modal-new-version/index.vue';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import openOnboard from '@/libs/utils/open-onboard';
 import { switchSiteAccount } from '@/libs/utils/switch-site-account';
 import { MessageMethod } from '@/providers/ethereum/types';
 import { EvmNetwork } from '@/providers/ethereum/types/evm-network';
-import { MessageMethod as KadenaMessageMethod } from '@/providers/kadena/types';
 import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
-import { EnkryptAccount, NetworkNames } from '@enkryptcom/types';
+import { EnkryptAccount } from '@enkryptcom/types';
 import { fromBase } from '@enkryptcom/utils';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import Browser from 'webextension-polyfill';
 import AccountsHeader from './components/accounts-header/index.vue';
 import AppMenu from './components/app-menu/index.vue';
 import NetworkMenu from './components/network-menu/index.vue';
 import { AccountsHeaderData } from './types/account';
 import AddNetwork from './views/add-network/index.vue';
-import ModalRate from './views/modal-rate/index.vue';
 import Settings from './views/settings/index.vue';
-import ModalUpdates from './views/updates/index.vue';
 import Restricted from './views/restricted/index.vue';
-import { EnkryptProviderEventMethods, ProviderName } from '@/types/provider';
-import RateState from '@/libs/rate-state';
+import { EnkryptProviderEventMethods } from '@/types/provider';
 import SwapLookingAnimation from '@action/icons/swap/swap-looking-animation.vue';
-import { trackBuyEvents, trackNetwork } from '@/libs/metrics';
-import { getLatestEnkryptVersion } from '@action/utils/browser';
-import { gt as semverGT } from 'semver';
-import { useUpdatesStore } from './store/updates-store';
+import { trackNetwork } from '@/libs/metrics';
 import { useNetworksStore } from './store/networks-store';
 import { storeToRefs } from 'pinia';
-import { BuyEventType, NetworkChangeEvents } from '@/libs/metrics/types';
-import BackupState from '@/libs/backup-state';
+import { NetworkChangeEvents } from '@/libs/metrics/types';
 import { useMenuStore } from './store/menu-store';
 import { useCurrencyStore, type Currency } from './views/settings/store';
-import { useRateStore } from './store/rate-store';
 import { isGeoRestricted, isWalletRestricted } from '@/libs/utils/screening';
 
 const domainState = new DomainState();
-const rateState = new RateState();
-const backupState = new BackupState();
 const showDepositWindow = ref(false);
 const accountHeaderData = ref<AccountsHeaderData>({
   activeAccounts: [],
@@ -161,14 +131,10 @@ const route = useRoute();
 const transitionName = 'fade';
 const defaultNetwork = DEFAULT_EVM_NETWORK;
 const currentNetwork = ref<BaseNetwork>(defaultNetwork);
-const currentSubNetwork = ref<string>('');
 const kr = new PublicKeyRing();
 const addNetworkShow = ref(false);
 const settingsShow = ref(false);
-const updateShow = ref(false);
 const isLoading = ref(true);
-const currentVersion = __PACKAGE_VERSION__;
-const latestVersion = ref('');
 const geoRestricted = ref(false);
 const isWalletInitialized = ref(false);
 const isAddressRestricted = ref<{ isRestricted: boolean; address: string }>({
@@ -176,12 +142,6 @@ const isAddressRestricted = ref<{ isRestricted: boolean; address: string }>({
   address: '',
 });
 
-/** -------------------
- * Rate
- -------------------*/
-const rateStore = useRateStore();
-const { isRatePopupOpen } = storeToRefs(rateStore);
-const { toggleRatePopup } = rateStore;
 /** -------------------
  * Exapnded Menu
  -------------------*/
@@ -193,19 +153,6 @@ const { isExpanded } = storeToRefs(menuStore);
  -------------------*/
 const currencyStore = useCurrencyStore();
 const { setCurrencyList } = currencyStore;
-
-/** -------------------
- * Updates
- -------------------*/
-const updatesStore = useUpdatesStore();
-const { updatesIsLoaded } = storeToRefs(updatesStore);
-const showUpdatesDialog = ref<boolean>(false);
-const setShowUpdatesDialog = (show: boolean) => {
-  showUpdatesDialog.value = show;
-  if (show) {
-    updatesStore.setLastVersionViewed(currentVersion);
-  }
-};
 
 /**  -------------------
  * Networks
@@ -219,22 +166,6 @@ const networksStore = useNetworksStore();
 
 const toggleDepositWindow = () => {
   showDepositWindow.value = !showDepositWindow.value;
-};
-const openBuyPage = () => {
-  const buyLink = (() => {
-    switch (currentNetwork.value.name) {
-      case NetworkNames.Massa:
-        return 'https://www.massa.net/get-mas';
-      default:
-        return `https://ccswap.myetherwallet.com/?to=${currentNetwork.value.displayAddress(
-          accountHeaderData.value.selectedAccount!.address,
-        )}&network=${currentNetwork.value.name}&crypto=${
-          currentNetwork.value.currencyName
-        }&platform=enkrypt`;
-    }
-  })();
-  Browser.tabs.create({ url: buyLink });
-  trackBuyEvents(BuyEventType.BuyClick, { network: currentNetwork.value.name });
 };
 
 const isKeyRingLocked = async (): Promise<boolean> => {
@@ -263,7 +194,6 @@ const init = async () => {
     setNetwork(defaultNetwork, open);
   }
   await networksStore.setActiveNetworks();
-  backupState.backup(true).catch(console.error);
   isLoading.value = false;
 };
 
@@ -299,27 +229,7 @@ onMounted(async () => {
         .then(() => (isLoading.value = false));
     } else {
       init();
-      setTimeout(() => {
-        rateState.showPopup().then(show => {
-          if (show) {
-            toggleRatePopup(true);
-          } else {
-            getLatestEnkryptVersion().then(version => {
-              if (
-                currentVersion &&
-                version &&
-                semverGT(version, currentVersion)
-              ) {
-                latestVersion.value = version;
-                updateShow.value = true;
-              }
-            });
-          }
-        });
-      }, 2000);
     }
-    // Fork: no upstream release-notes fetch, so the Updates menu item and
-    // dialog stay hidden (both wait on updatesIsLoaded).
     menuStore.init();
     fetchAndSetRates();
   } else {
@@ -343,9 +253,6 @@ const setNetwork = async (
     provider: network.provider,
     network: network.name,
   });
-  if (!network.subNetworks) {
-    currentSubNetwork.value = '';
-  }
   const activeAccounts = await getAccountsByNetworkName(network.name);
   const inactiveAccounts = await kr.getAccounts(
     getOtherSigners(network.signer),
@@ -397,25 +304,6 @@ const setNetwork = async (
           {
             method: MessageMethod.changeChainId,
             params: [(currentNetwork.value as EvmNetwork).chainID],
-          },
-        ],
-      }),
-      provider: currentNetwork.value.provider,
-      tabId,
-    });
-  }
-
-  if (
-    curSavedNetwork !== network.name &&
-    currentNetwork.value.provider === ProviderName.kadena
-  ) {
-    await sendToBackgroundFromAction({
-      message: JSON.stringify({
-        method: InternalMethods.sendToTab,
-        params: [
-          {
-            method: KadenaMessageMethod.changeNetwork,
-            params: [currentNetwork.value.name],
           },
         ],
       }),
@@ -510,12 +398,6 @@ const checkAddress = async (activeAccount: EnkryptAccount) => {
   }
 };
 
-const onSelectedSubnetworkChange = async (id: string) => {
-  await domainState.setSelectedSubNetwork(id);
-  currentSubNetwork.value = id;
-  setNetwork(currentNetwork.value);
-};
-
 const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
   accountHeaderData.value.selectedAccount = newAccount;
   await checkAddress(newAccount);
@@ -530,7 +412,6 @@ const showNetworkMenu = computed(() => {
     !!selected &&
     (route.name == 'activity' ||
       route.name == 'assets' ||
-      route.name == 'nfts' ||
       route.name == 'dapps')
   );
 });

@@ -26,8 +26,6 @@
           </div>
         </div>
 
-        <hardware-wallet-msg :wallet-type="account.walletType" />
-
         <!-- Security Notice -->
         <div class="sign-message__security-notice">
           <div class="sign-message__security-icon">
@@ -101,7 +99,6 @@ import { hexToUtf8 } from 'web3-utils';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { ProviderRequestOptions } from '@/types/provider';
 import { isUtf8 } from '@polkadot/util';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { EvmNetwork } from '../types/evm-network';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { MessageSigner } from './libs/signer';

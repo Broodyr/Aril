@@ -21,7 +21,6 @@ const NetworkEndpoints: Record<string, string> = {
   [NetworkNames.Aurora]: 'https://explorer.mainnet.aurora.dev/api?',
   [NetworkNames.PuppyNet]: 'https://puppyscan.shib.io/api?',
   [NetworkNames.Shibarium]: 'https://www.shibariumscan.io/api?',
-  [NetworkNames.MaticZK]: 'https://api.etherscan.io/v2/api?chainid=1101&',
   // Fork: Etherscan's free API no longer serves Base.
   [NetworkNames.Base]: 'https://base.blockscout.com/api?',
   [NetworkNames.Sepolia]: 'https://eth-sepolia.blockscout.com/api?',
@@ -32,9 +31,7 @@ const NetworkEndpoints: Record<string, string> = {
   [NetworkNames.Rollux]: 'https://explorer.rollux.com/api?',
   [NetworkNames.Blast]:
     'https://api.routescan.io/v2/network/mainnet/evm/81457/etherscan/api?',
-  [NetworkNames.Sanko]: 'https://explorer.sanko.xyz/api?',
   [NetworkNames.Sonic]: 'https://api.etherscan.io/v2/api?chainid=146&',
-  [NetworkNames.Degen]: 'https://explorer.degen.tips/api?',
   [NetworkNames.Ink]: 'https://explorer.inkonchain.com/api?',
   [NetworkNames.ImmutableZkevm]: 'https://explorer.immutable.com/api?',
   [NetworkNames.Forma]: 'https://explorer.forma.art/api?',
@@ -53,7 +50,6 @@ const NetworkEndpoints: Record<string, string> = {
   [NetworkNames.Hemi]: 'https://explorer.hemi.xyz/api?',
   [NetworkNames.AppLayerTestnet]:
     'https://testnet-explorer.applayer.com/api/api?',
-  [NetworkNames.EthereumClassic]: 'https://etc.blockscout.com/api?',
   [NetworkNames.TAC]: 'https://explorer.tac.build/api?',
 };
 

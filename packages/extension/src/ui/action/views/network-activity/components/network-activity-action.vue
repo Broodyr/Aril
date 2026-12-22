@@ -10,7 +10,7 @@
       <router-link
         :to="{
           name: 'send-transaction',
-          params: { id: route.params.id, isToken: 'true' },
+          params: { id: route.params.id },
         }"
         class="network-activity__action-item"
       >
@@ -28,7 +28,6 @@ const route = useRoute();
 
 defineEmits<{
   (e: 'toggle:deposit'): void;
-  (e: 'open:buyAction'): void;
 }>();
 </script>
 

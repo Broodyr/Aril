@@ -65,16 +65,6 @@ class API extends HaskoinAPI {
     return json;
   }
 
-  async getRawTransaction(hash: string): Promise<string | null> {
-    return fetch(`${this.node}/api/v1/tx/${hash}/raw`)
-      .then(res => res.json())
-      .then((tx: { hex: string; error: unknown }) => {
-        if ((tx as any).error) return null;
-        if (!tx.hex) return null;
-        return `0x${tx.hex}`;
-      });
-  }
-
   async getTransaction(hash: string): Promise<HaskoinTxType | null> {
     const res = await fetchWithRetry(`${this.node}/api/v1/tx/${hash}`);
     const tx = await res.json();

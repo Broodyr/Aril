@@ -28,8 +28,6 @@
           </div>
         </div>
 
-        <hardware-wallet-msg :wallet-type="account.walletType" />
-
         <!-- Security Notice -->
         <div
           class="sign-typedata__security-notice"
@@ -160,7 +158,6 @@ import { JsonTreeView } from '@/libs/json-tree-view';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';

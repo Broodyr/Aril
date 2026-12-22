@@ -7,7 +7,6 @@ const existing = new Map<NetworkNames, Partial<EnkryptAccount>[]>();
 const usedAccounts = new Set<string>();
 
 vi.mock('webextension-polyfill', () => ({ default: {} }));
-vi.mock('../backup-state', () => ({ default: class {} }));
 vi.mock('@/libs/keyring/keyring', () => ({ default: class {} }));
 vi.mock('@/libs/utils/accounts', () => ({
   getAccountsByNetworkName: async (name: NetworkNames) =>

@@ -7,7 +7,7 @@
       You can rename your account or continue with a default name.
     </p>
 
-    <hardware-importing-account
+    <importing-account-info
       :no-index="true"
       :network="network"
       :address="keypair.address"
@@ -56,7 +56,7 @@
 import { computed, onMounted, PropType, ref } from 'vue';
 import ImportAccountHeader from '../components/import-account-header.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import HardwareImportingAccount from '@/ui/onboard/hardware-wallet/components/hardware-importing-account.vue';
+import ImportingAccountInfo from '../components/importing-account-info.vue';
 import ImportAccountProcess from '../components/import-account-process.vue';
 import { BaseNetwork } from '@/types/base-network';
 import API from '@/providers/ethereum/libs/api';

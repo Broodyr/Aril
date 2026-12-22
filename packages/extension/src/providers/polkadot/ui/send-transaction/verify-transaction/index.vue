@@ -1,30 +1,25 @@
 <template>
-  <div class="container" :class="{ popup: isPopup }">
+  <div class="container">
     <div v-if="!!selectedNetwork" class="verify-transaction">
       <custom-scrollbar
         ref="verifyScrollRef"
         class="verify-transaction__scroll-area"
       >
-        <div class="verify-transaction__header" :class="{ popup: isPopup }">
+        <div class="verify-transaction__header">
           <h3>Verify Transaction</h3>
-          <a v-if="!isPopup" class="verify-transaction__close" @click="close">
+          <a class="verify-transaction__close" @click="close">
             <close-icon />
           </a>
         </div>
-        <hardware-wallet-msg :wallet-type="account?.walletType" />
-        <p
-          class="verify-transaction__description"
-          style="color: red"
-          :class="{ popup: isPopup }"
-        >
+        <p class="verify-transaction__description" style="color: red">
           {{ errorMsg }}
         </p>
-        <p class="verify-transaction__description" :class="{ popup: isPopup }">
+        <p class="verify-transaction__description">
           Double check the information and confirm transaction
         </p>
         <div
           class="verify-transaction__info"
-          :class="{ popup: isPopup, border: isHasScroll() }"
+          :class="{ border: isHasScroll() }"
         >
           <verify-transaction-network :network="network" />
           <verify-transaction-account
@@ -44,7 +39,7 @@
 
       <div
         class="verify-transaction__buttons"
-        :class="{ popup: isPopup, border: isHasScroll() }"
+        :class="{ border: isHasScroll() }"
       >
         <div class="verify-transaction__buttons-cancel">
           <base-button
@@ -68,11 +63,9 @@
       v-if="isProcessing"
       v-model="isProcessing"
       :is-done="isSendDone"
-      :is-nft="false"
       :to-address="txData.toAddress"
       :network="network"
       :token="txData.toToken"
-      :is-window-popup="isWindowPopup"
     />
   </div>
 </template>
@@ -86,10 +79,8 @@ import VerifyTransactionNetwork from '@/providers/common/ui/verify-transaction/v
 import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/verify-transaction-account.vue';
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
 import VerifyTransactionFee from '@/providers/common/ui/verify-transaction/verify-transaction-fee.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import SendProcess from '@action/views/send-process/index.vue';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { getCurrentContext } from '@/libs/messenger/extension';
 import { VerifyTransactionParams } from '@/providers/polkadot/ui/types';
 import { ApiPromise } from '@polkadot/api';
 import { u8aToHex } from '@polkadot/util';
@@ -107,19 +98,10 @@ import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import { BaseNetwork } from '@/types/base-network';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
-import RateState from '@/libs/rate-state';
-import { useRateStore } from '@action/store/rate-store';
-
-/** -------------------
- * Rate
- -------------------*/
-const rateStore = useRateStore();
-const { toggleRatePopup } = rateStore;
 
 const isSendDone = ref(false);
 const account = ref<EnkryptAccount>();
 const KeyRing = new PublicKeyRing();
-const rateState = new RateState();
 const route = useRoute();
 const router = useRouter();
 const selectedNetwork: string = route.query.id as string;
@@ -128,8 +110,6 @@ const txData: VerifyTransactionParams = JSON.parse(
 );
 const errorMsg = ref('');
 const isProcessing = ref(false);
-const isPopup: boolean = getCurrentContext() === 'new-window';
-const isWindowPopup = ref(false);
 const verifyScrollRef = ref<ComponentPublicInstance<HTMLElement>>();
 defineExpose({ verifyScrollRef });
 
@@ -138,17 +118,12 @@ onBeforeMount(async () => {
   network.value = (await getNetworkByName(selectedNetwork))!;
   trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
   account.value = await KeyRing.getAccount(txData.fromAddress);
-  isWindowPopup.value = account.value.isHardware;
 });
 const close = () => {
   trackSendEvents(SendEventType.SendDecline, {
     network: network.value.name,
   });
-  if (getCurrentContext() === 'popup') {
-    router.go(-1);
-  } else {
-    window.close();
-  }
+  router.go(-1);
 };
 
 const sendAction = async () => {
@@ -213,19 +188,10 @@ const sendAction = async () => {
           network: network.value.name,
         });
         isSendDone.value = true;
-        if (getCurrentContext() === 'popup') {
-          setTimeout(() => {
-            isProcessing.value = false;
-            callToggleRatePopup();
-            router.go(-2);
-          }, 2500);
-        } else {
-          setTimeout(() => {
-            isProcessing.value = false;
-            callToggleRatePopup();
-            window.close();
-          }, 1500);
-        }
+        setTimeout(() => {
+          isProcessing.value = false;
+          router.go(-2);
+        }, 2500);
       })
       .catch(error => {
         isProcessing.value = false;
@@ -251,16 +217,6 @@ const sendAction = async () => {
   }
 };
 
-const callToggleRatePopup = () => {
-  /**
-   * will only show the user if they haven't rated it
-   * and never been shown before
-   */
-  rateState.showPopup(true).then(show => {
-    if (show) toggleRatePopup(true);
-  });
-};
-
 const isHasScroll = () => {
   if (verifyScrollRef.value) {
     return verifyScrollRef.value.$el.classList.contains('ps--active-y');
@@ -282,11 +238,6 @@ const isHasScroll = () => {
   margin: 0;
   box-sizing: border-box;
   position: relative;
-
-  &.popup {
-    box-shadow: none;
-    padding: 0 23px;
-  }
 }
 
 .verify-transaction {
@@ -297,10 +248,6 @@ const isHasScroll = () => {
   &__header {
     position: relative;
     padding: 24px 72px 12px 32px;
-
-    &.popup {
-      padding: 24px 0 12px 0;
-    }
 
     h3 {
       font-style: normal;
@@ -333,10 +280,6 @@ const isHasScroll = () => {
     color: @secondaryLabel;
     padding: 4px 141px 16px 32px;
     margin: 0;
-
-    &.popup {
-      padding: 4px 0 16px 0;
-    }
   }
 
   &__info {
@@ -344,11 +287,6 @@ const isHasScroll = () => {
     box-sizing: border-box;
     border-radius: 10px;
     margin: 0 32px 0 32px;
-
-    &.popup {
-      margin: 0;
-      margin-bottom: 56px;
-    }
   }
 
   &__buttons {
@@ -363,11 +301,6 @@ const isHasScroll = () => {
     width: 100%;
     box-sizing: border-box;
     font-size: 0;
-
-    &.popup {
-      padding: 24px;
-      background: @primaryBg;
-    }
 
     &.border {
       box-shadow:

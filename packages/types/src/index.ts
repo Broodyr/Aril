@@ -13,13 +13,6 @@ export enum HWwalletType {
   trezor = WalletType.trezor,
 }
 
-export enum HWwalletCapabilities {
-  signMessage = "signMessage",
-  signTx = "signTx",
-  eip1559 = "eip1559",
-  typedMessage = "typedMessage",
-}
-
 enum SigningErrors {
   UnableToVerify = "Signing verification failed",
   NotSupported = "Sign type not supported",
@@ -78,10 +71,6 @@ interface EnkryptAccount extends KeyRecord {
   isHardware: boolean;
   isTestWallet?: boolean;
   HWOptions?: HWwalletOptions;
-}
-
-interface HWWalletAdd extends KeyRecord {
-  HWOptions: HWwalletOptions;
 }
 
 interface KeyPair {
@@ -213,7 +202,6 @@ export {
   ProviderError,
   EthEncryptedData,
   EnkryptAccount,
-  HWWalletAdd,
   KeyPairAdd,
   MnemonicWithExtraWord,
 };

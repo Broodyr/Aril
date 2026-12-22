@@ -58,7 +58,6 @@ import { sendToBackgroundFromAction } from '@/libs/messenger/extension';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount, KeyRecordAdd, WalletType } from '@enkryptcom/types';
 import Keyring from '@/libs/keyring/public-keyring';
-import BackupState from '@/libs/backup-state';
 import AppDialog from '@action/components/app-dialog/index.vue';
 
 const model = defineModel<boolean>();
@@ -138,10 +137,6 @@ const addAccount = async () => {
       params: [keyReq],
     }),
   }).then(() => {
-    const backupState = new BackupState();
-    backupState.backup(false).catch(() => {
-      console.error('Failed to backup');
-    });
     emit('update:init');
     closeWindow();
   });

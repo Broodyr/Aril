@@ -2,7 +2,6 @@ import icon from './icons/bera.webp';
 import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 import { EvmNetwork, EvmNetworkOptions } from '../types/evm-network';
 import assetsInfoHandler from '@/providers/ethereum/libs/assets-handlers/assetinfo-mew';
-import NFTHandler from '@/libs/nft-handlers/goldrush';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 
 const beraOptions: EvmNetworkOptions = {
@@ -19,7 +18,6 @@ const beraOptions: EvmNetworkOptions = {
   node: 'https://rpc.berachain.com/',
   icon,
   coingeckoPlatform: CoingeckoPlatform.Berachain,
-  NFTHandler,
   assetsInfoHandler,
   activityHandler: wrapActivityHandler(() => Promise.resolve([])),
 };

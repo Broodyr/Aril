@@ -79,15 +79,12 @@ import {
   BTCRawInfo,
   EthereumRawInfo,
   SubscanExtrinsicInfo,
-  KadenaRawInfo,
   SOLRawInfo,
-  MassaRawInfo,
 } from '@/types/activity';
 import NetworkActivityLoading from './components/network-activity-loading.vue';
 import { ProviderName } from '@/types/provider';
 import ActivityState from '@/libs/activity-state';
 import EvmAPI from '@/providers/ethereum/libs/api';
-import { OperationStatus } from '@massalabs/massa-web3';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { lookAlikes } from '@/libs/look-alike';
 
@@ -267,16 +264,6 @@ const handleActivityUpdate = (activity: Activity, info: any, timer: any) => {
     activity.status = ActivityStatus.success;
     activity.rawInfo = btcInfo;
     updateActivitySync(activity).then(() => updateVisibleActivity(activity));
-  } else if (props.network.provider === ProviderName.kadena) {
-    if (!info) return;
-    const kadenaInfo = info as KadenaRawInfo;
-    if (isActivityUpdating) return;
-    activity.status =
-      kadenaInfo.result.status == 'success'
-        ? ActivityStatus.success
-        : ActivityStatus.failed;
-    activity.rawInfo = kadenaInfo as KadenaRawInfo;
-    updateActivitySync(activity).then(() => updateVisibleActivity(activity));
   } else if (props.network.provider === ProviderName.solana) {
     if (info) {
       const solInfo = info as SOLRawInfo;
@@ -295,29 +282,6 @@ const handleActivityUpdate = (activity: Activity, info: any, timer: any) => {
     } else {
       return; /* Give the transaction more time to be mined */
     }
-  } else if (props.network.provider === ProviderName.massa) {
-    if (!info) return;
-    const massaInfo = info as MassaRawInfo;
-    if (isActivityUpdating || massaInfo === OperationStatus.PendingInclusion)
-      return;
-
-    let status = ActivityStatus.failed;
-    // if the transaction is not found, and it's been less than 1 minute, wait for it to be processed
-    if (
-      massaInfo === OperationStatus.NotFound &&
-      Date.now() < activity.timestamp + 60_000
-    ) {
-      return;
-    } else if (
-      massaInfo === OperationStatus.Success ||
-      massaInfo === OperationStatus.SpeculativeSuccess
-    ) {
-      status = ActivityStatus.success;
-    }
-
-    activity.status = status;
-    activity.rawInfo = massaInfo;
-    updateActivitySync(activity).then(() => updateVisibleActivity(activity));
   }
 
   // If we're this far in then the transaction has reached a terminal status

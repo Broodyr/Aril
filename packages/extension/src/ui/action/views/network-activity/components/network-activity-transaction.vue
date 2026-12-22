@@ -31,12 +31,6 @@
                 6,
               )
             }}
-            <span v-if="Number.isFinite(activity.crossChainId)">
-              <sup
-                class="network-activity__transaction-info-crosschain-superscript"
-                >⛓️{{ activity.crossChainId }}</sup
-              >
-            </span>
           </h4>
           <p>
             <span
@@ -52,12 +46,6 @@
               :date="activity.timestamp"
             />
             <span v-else-if="activity.timestamp !== 0">{{ date }}</span>
-            <span
-              v-if="network.subNetworks && activity.chainId !== undefined"
-              class="network-activity__transaction-info-chainid"
-              >{{ activity.isIncoming ? 'on' : 'from' }} chain
-              {{ activity.chainId }}</span
-            >
           </p>
           <p
             v-if="lookAlike"
@@ -493,17 +481,8 @@ onMounted(() => {
         }
       }
 
-      &-crosschain-superscript {
-        color: @secondaryLabel;
-        font-size: 10px;
-      }
-
       &-status {
         font-weight: 500;
-      }
-
-      &-chainid {
-        opacity: 0.7;
       }
     }
 

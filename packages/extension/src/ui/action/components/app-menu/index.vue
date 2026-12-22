@@ -54,15 +54,6 @@
           >
             <theme-toggle :mode="themeMode" /> <span>{{ themeLabel }}</span>
           </button>
-          <div v-if="updatesIsLoaded" class="app__menu-dropdown-divider"></div>
-          <button
-            v-if="updatesIsLoaded"
-            class="app__menu-dropdown-link"
-            @click="openUpdatesDialog(UpdatesOpenLocation.settings)"
-          >
-            <heart-icon class="app__menu-dropdown-link-heart"></heart-icon>
-            <span> Updates</span>
-          </button>
         </div>
       </div>
     </div>
@@ -148,7 +139,7 @@
               :is-pinned="getIsPinned(element.name)"
               :scroll-position="y"
               :can-drag="getCanDrag(element)"
-              :new-network-tags="newNetworksWithTags"
+              :is-new="newNetworksWithTag.includes(element.name)"
               :is-expanded="isExpanded"
               @click="setNetwork(element)"
               @update:gradient="updateGradient"
@@ -176,22 +167,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Banners -->
-    <Transition name="slide-fade">
-      <solana-staking-banner
-        v-if="isSolanaStakingBanner && isExpanded"
-        key="solana-banner"
-        @close="closeSolanaStakingBanner"
-      />
-
-      <!-- Leaving this here for future use -->
-      <!-- <survey-popup
-        v-else-if="isSurveyPopup && isExpanded"
-        key="survey-popup"
-        @close="closeSurveyPopup"
-      /> -->
-    </Transition>
   </div>
 </template>
 
@@ -206,7 +181,6 @@ import HoldIcon from '@action/icons/common/hold-icon.vue';
 import LogoMin from '@action/icons/common/logo-min.vue';
 import ManageNetworksIcon from '@action/icons/common/manage-networks-icon.vue';
 import SettingsIcon from '@action/icons/common/settings-icon.vue';
-import HeartIcon from '@/ui/action/icons/updates/heart.vue';
 import draggable from 'vuedraggable';
 import { BaseNetwork } from '@/types/base-network';
 import { NetworkNames } from '@enkryptcom/types';
@@ -220,22 +194,14 @@ import {
   NetworkSortDirection,
 } from '@action/types/network-sort';
 import { useScroll } from '@vueuse/core';
-import { newNetworks, newSwaps } from '@/providers/common/libs/new-features';
-import { trackNetwork, trackUpdatesEvents } from '@/libs/metrics';
-import {
-  NetworkChangeEvents,
-  NetworkType,
-  UpdatesEventType,
-  UpdatesOpenLocation,
-} from '@/libs/metrics/types';
+import { newNetworks } from '@/providers/common/libs/new-features';
+import { trackNetwork } from '@/libs/metrics';
+import { NetworkChangeEvents, NetworkType } from '@/libs/metrics/types';
 import { useNetworksStore } from '@action/store/networks-store';
-import { useUpdatesStore } from '@action/store/updates-store';
 import { storeToRefs } from 'pinia';
 import { onClickOutside } from '@vueuse/core';
 import SearchIcon from '@action/icons/common/search.vue';
 import { useMenuStore } from '@action/store/menu-store';
-import SolanaStakingBanner from './components/solana-staking-banner.vue';
-import BannersState from '@/libs/banners-state';
 import ThemeToggle from '@action/icons/actions/theme-toggle.vue';
 import { useThemeStore } from '@action/store/theme-store';
 import PortfolioIcon from '@action/icons/common/portfolio-icon.vue';
@@ -258,29 +224,20 @@ const { orderedNetworks, pinnedNetworks, pinnedNetworkNames } =
 
 const emit = defineEmits<{
   (e: 'update:network', network: BaseNetwork): void;
-  (e: 'show:updates-dialog'): void;
   (e: 'show:settings-dialog'): void;
   (e: 'action:lock-enkrypt'): void;
   (e: 'show:other-networks-dialog'): void;
   (e: 'show:portfolio'): void;
 }>();
 
-const newNetworksWithTags = ref<{ networks: string[]; swap: string[] }>({
-  networks: [],
-  swap: [],
-});
+const newNetworksWithTag = ref<string[]>([]);
 
 const setNetwork = async (
   network: BaseNetwork & { isCustomNetwork: boolean },
 ) => {
   if (newNetworks.includes(network.name)) {
     await networksStore.networksState.setUsedFeature('networks', network.name);
-    newNetworksWithTags.value.networks =
-      newNetworksWithTags.value.networks.filter(net => net !== network.name);
-  }
-  if (newSwaps.includes(network.name)) {
-    await networksStore.networksState.setUsedFeature('swap', network.name);
-    newNetworksWithTags.value.swap = newNetworksWithTags.value.swap.filter(
+    newNetworksWithTag.value = newNetworksWithTag.value.filter(
       net => net !== network.name,
     );
   }
@@ -299,13 +256,9 @@ const setNetwork = async (
 
 onMounted(async () => {
   const usedNetworks = await networksStore.networksState.getUsedFeatures();
-  newNetworksWithTags.value.networks = newNetworks.filter(
+  newNetworksWithTag.value = newNetworks.filter(
     net => !usedNetworks.networks.includes(net),
   );
-  newNetworksWithTags.value.swap = newSwaps.filter(
-    net => !usedNetworks.swap.includes(net),
-  );
-  isSolanaStakingBanner.value = await bannersState.showSolanaStakingBanner();
 });
 
 /** -------------------
@@ -326,25 +279,6 @@ const themeLabel = computed(
   () =>
     `Theme: ${{ system: 'System', light: 'Light', dark: 'Dark' }[themeMode.value]}`,
 );
-
-/** -------------------
- * Updates
- -------------------*/
-const updatesStore = useUpdatesStore();
-const { updatesIsLoaded } = storeToRefs(updatesStore);
-
-const openUpdatesDialog = (_location: UpdatesOpenLocation) => {
-  if (isOpenMore.value) {
-    closeMoreMenu();
-  }
-  emit('show:updates-dialog');
-  if (props.activeNetwork) {
-    trackUpdatesEvents(UpdatesEventType.UpdatesOpen, {
-      network: props.activeNetwork.name,
-      location: _location,
-    });
-  }
-};
 
 /** ------------------
  *  Search
@@ -494,7 +428,7 @@ const showMessage = computed(() => {
   } else if (activeCategory.value === NetworksCategory.Pinned) {
     return pinnedNetworkNames.value.length < 1;
   } else if (activeCategory.value === NetworksCategory.New) {
-    return newNetworksWithTags.value.networks.length < 1;
+    return newNetworksWithTag.value.length < 1;
   }
   return searchNetworks.value.length < 1;
 });
@@ -580,18 +514,6 @@ const updateGradient = (newGradient: string) => {
   if (appMenuRef.value)
     (appMenuRef.value as HTMLElement).style.background =
       `var(--enkrypt-radialBg), linear-gradient(180deg, ${newGradient} 80%, #684CFF 100%)`;
-};
-
-/** ------------------
- * Banners
- ------------------*/
-const isSolanaStakingBanner = ref(false);
-
-const bannersState = new BannersState();
-
-const closeSolanaStakingBanner = () => {
-  isSolanaStakingBanner.value = false;
-  bannersState.hideSolanaStakingBanner();
 };
 </script>
 

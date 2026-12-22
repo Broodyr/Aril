@@ -37,19 +37,15 @@ export type SupportedNetworkNames =
   | NetworkNames.ArbitrumNova
   | NetworkNames.Gnosis
   | NetworkNames.Avalanche
-  | NetworkNames.Fantom
   | NetworkNames.Aurora
   | NetworkNames.TomoChain
   | NetworkNames.Shibarium
-  | NetworkNames.MaticZK
   | NetworkNames.Celo
   | NetworkNames.ZkSync
   | NetworkNames.Telos
   | NetworkNames.SyscoinNEVM
   | NetworkNames.Rollux
   | NetworkNames.Sonic
-  | NetworkNames.Sanko
-  | NetworkNames.Degen
   | NetworkNames.Blast
   | NetworkNames.Solana
   | NetworkNames.Linea

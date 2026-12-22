@@ -10,7 +10,6 @@
 
     <template #content>
       <h2>Verify transaction</h2>
-      <hardware-wallet-msg :wallet-type="account?.walletType" />
       <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__account">
           <img
@@ -135,7 +134,6 @@ import SendAlert from './send-transaction/components/send-alert.vue';
 import { AlertType } from './types';
 import { TransferProps } from './custom-views/types';
 import { SubstrateNativeToken } from '../types/substrate-native-token';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';

@@ -1,12 +1,5 @@
 import { NetworkNames } from '@enkryptcom/types';
 import { BaseTokenOptions } from './base-token';
-import {
-  TokenType,
-  TokenTypeTo,
-  StatusOptionsResponse,
-} from '@enkryptcom/swap';
-import { ICommandResult } from '@kadena/client';
-import { OperationStatus } from '@massalabs/massa-web3';
 
 interface BTCIns {
   address: string;
@@ -75,25 +68,6 @@ interface SubstrateRawInfo {
   asset_type: string;
 }
 
-type KadenaRawInfo = ICommandResult;
-
-interface KadenaDBInfo {
-  amount: string;
-  blockHash: string;
-  blockTime: string;
-  chain: number;
-  crossChainAccount: string | null;
-  crossChainId: number | null;
-  fromAccount: string;
-  height: number;
-  idx: number;
-  requestKey: string;
-  toAccount: string;
-  token: string;
-}
-
-type MassaRawInfo = OperationStatus;
-
 enum ActivityStatus {
   pending = 'pending',
   success = 'success',
@@ -105,17 +79,15 @@ enum ActivityType {
   transaction = 'transaction',
   swap = 'swap',
 }
+/** What the list shows of a swap made before swaps were removed. */
 interface SwapRawInfo {
-  fromToken: TokenType;
-  toToken: TokenTypeTo;
-  status: StatusOptionsResponse;
+  fromToken: { symbol: string };
+  toToken: { symbol: string; logoURI: string; networkInfo: { name: string } };
 }
 interface Activity {
   network: NetworkNames;
   from: string;
   to: string;
-  chainId?: string;
-  crossChainId?: number;
   value: string;
   timestamp: number;
   nonce?: string;
@@ -138,9 +110,7 @@ interface Activity {
     | SubscanExtrinsicInfo
     | BTCRawInfo
     | SwapRawInfo
-    | KadenaRawInfo
-    | SOLRawInfo
-    | MassaRawInfo;
+    | SOLRawInfo;
 }
 
 export {
@@ -152,8 +122,5 @@ export {
   SubscanExtrinsicInfo,
   BTCRawInfo,
   SwapRawInfo,
-  KadenaRawInfo,
-  KadenaDBInfo,
   SOLRawInfo,
-  MassaRawInfo,
 };

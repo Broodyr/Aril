@@ -47,17 +47,11 @@ const nextAction = () => {
       password: unref(store.password),
       extraWord: unref(store.extraWord),
     })
-      .then(res => {
+      .then(() => {
         isInitializing.value = false;
-        if (res.backupsFound) {
-          router.push({
-            name: routes.backupDetected.name,
-          });
-        } else {
-          router.push({
-            name: routes.walletReady.name,
-          });
-        }
+        router.push({
+          name: routes.walletReady.name,
+        });
       })
       .catch(error => {
         isInitializing.value = false;

@@ -4,7 +4,6 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import { FeeMarketEIP1559Transaction, LegacyTransaction } from '@ethereumjs/tx';
 import { GasPriceTypes } from '@/providers/common/types';
 import type { GasFeeInfo } from '@/providers/common/types';
-import type { NFTItemWithCollectionName } from '@/types/nft';
 
 export interface SendTransactionDataType {
   chainId: `0x${string}`;
@@ -14,8 +13,6 @@ export interface SendTransactionDataType {
   data: `0x${string}`;
 }
 export interface VerifyTransactionParams {
-  isNFT: boolean;
-  NFTData?: NFTItemWithCollectionName;
   fromAddress: string;
   fromAddressName: string;
   toAddress: string;

@@ -4,7 +4,6 @@ import { EvmNetwork, EvmNetworkOptions } from '../types/evm-network';
 import { EtherscanActivity } from '../libs/activity-handlers';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import assetsInfoHandler from '@/providers/ethereum/libs/assets-handlers/assetinfo-mew';
-import NFTHandler from '@/libs/nft-handlers/goldrush';
 
 const opOptions: EvmNetworkOptions = {
   name: NetworkNames.Optimism,
@@ -21,7 +20,6 @@ const opOptions: EvmNetworkOptions = {
   coingeckoID: 'ethereum',
   coingeckoPlatform: CoingeckoPlatform.Optimism,
   assetsInfoHandler,
-  NFTHandler,
   activityHandler: wrapActivityHandler(EtherscanActivity),
 };
 

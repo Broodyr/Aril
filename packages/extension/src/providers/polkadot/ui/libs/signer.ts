@@ -1,8 +1,6 @@
 import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
-import { HWwalletType, SignerType } from '@enkryptcom/types';
-import HWwallet from '@enkryptcom/hw-wallets';
+import { SignerType } from '@enkryptcom/types';
 import { SignerMessageOptions, SignerTransactionOptions } from '../types';
-import { getCustomError } from '@/libs/error';
 import { payloadSignTransform, signPayload } from '../../libs/signing-utils';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import {
@@ -18,74 +16,41 @@ const KEY_TYPES = [SignerType.sr25519, SignerType.ed25519, SignerType.ecdsa];
 const TransactionSigner = (
   options: SignerTransactionOptions,
 ): Promise<InternalOnMessageResponse> => {
-  const { account, network, payload } = options;
-  if (account.isHardware) {
-    const hwWallet = new HWwallet();
-    return hwWallet
-      .signTransaction({
-        transaction: payload,
-        networkName: network.name,
-        pathIndex: account.pathIndex.toString(),
-        pathType: {
-          basePath: account.basePath,
-          path: account.HWOptions!.pathTemplate,
-        },
-        wallet: account.walletType as unknown as HWwalletType,
-      })
-      .then((signature: string) => ({
-        result: JSON.stringify(signature),
-      }))
-      .catch(e => {
-        return Promise.reject({
-          error: getCustomError(e.message),
-        });
-      });
-  } else {
-    const signMsg = signPayload(payload);
-    return sendUsingInternalMessengers({
-      method: InternalMethods.sign,
-      params: [signMsg, account, KEY_TYPES],
-    }).then(res => {
-      if (res.error) return res;
+  const { account, payload } = options;
+  const signMsg = signPayload(payload);
+  return sendUsingInternalMessengers({
+    method: InternalMethods.sign,
+    params: [signMsg, account, KEY_TYPES],
+  }).then(res => {
+    if (res.error) return res;
 
-      const signed = payloadSignTransform(
-        JSON.parse(res.result as string),
-        account.signerType,
-        true,
-      );
-      return {
-        result: JSON.stringify(signed),
-      };
-    });
-  }
+    const signed = payloadSignTransform(
+      JSON.parse(res.result as string),
+      account.signerType,
+      true,
+    );
+    return {
+      result: JSON.stringify(signed),
+    };
+  });
 };
 
 const MessageSigner = (
   options: SignerMessageOptions,
 ): Promise<InternalOnMessageResponse> => {
   const { account, payload } = options;
-  if (account.isHardware) {
-    return Promise.reject({
-      error: getCustomError('polkadot-hardware-wallets cant sign raw messages'),
-    });
-  } else {
-    const bytes = isAscii(payload)
-      ? u8aToBuffer(u8aUnwrapBytes(payload))
-      : payload;
-    return sendUsingInternalMessengers({
-      method: InternalMethods.sign,
-      params: [
-        bufferToHex(u8aToBuffer(u8aWrapBytes(bytes))),
-        account,
-        KEY_TYPES,
-      ],
-    }).then(res => {
-      if (res.error) return res;
-      return {
-        result: res.result,
-      };
-    });
-  }
+  const bytes = isAscii(payload)
+    ? u8aToBuffer(u8aUnwrapBytes(payload))
+    : payload;
+  return sendUsingInternalMessengers({
+    method: InternalMethods.sign,
+    params: [bufferToHex(u8aToBuffer(u8aWrapBytes(bytes))), account, KEY_TYPES],
+  }).then(res => {
+    if (res.error) return res;
+    return {
+      result: res.result,
+    };
+  });
 };
 
 export { TransactionSigner, MessageSigner };

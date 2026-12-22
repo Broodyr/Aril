@@ -22,7 +22,6 @@ import {
 import sign from '../internal/sign';
 
 vi.mock('webextension-polyfill', () => ({ default: {} }));
-vi.mock('@enkryptcom/hw-wallets', () => ({ default: class {} }));
 vi.mock('@/libs/exposed-keys', () => ({ recordExposedKey: vi.fn() }));
 vi.mock('@/providers/polkadot/libs/signing-utils', () => ({
   signPayload: () => '0x00',

@@ -37,7 +37,6 @@
     "tsup": "^8.5.1",
     "typescript": "^5.9.3",
     "typescript-eslint": "8.67.0",
-    "viem": "^2.55.16",
     "vitest": "^4.1.10"
   },
   "repository": {
@@ -48,10 +47,8 @@
   "author": "kvhnuke",
   "license": "MIT",
   "dependencies": {
-    "@bonfida/spl-name-service": "3.0.26",
     "@ensdomains/address-encoder": "^1.1.4",
     "@unstoppabledomains/resolution": "^9.3.3",
-    "@web3-name-sdk/core": "0.4.2",
     "ethers": "^5.8.0"
   }
 }

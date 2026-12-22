@@ -5,7 +5,6 @@ import BitcoinNetworks from '@/providers/bitcoin/networks';
 import SolanaNetworks from '@/providers/solana/networks';
 import { NetworkNames, WalletType } from '@enkryptcom/types';
 import { getAccountsByNetworkName } from '@/libs/utils/accounts';
-import BackupState from '../backup-state';
 import type BitcoinAPI from '@/providers/bitcoin/libs/api';
 import type { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import { isHDAccountUsed } from '@/providers/bitcoin/libs/hd-account';
@@ -135,32 +134,6 @@ export const onboardInitializeWallets = async (options: {
   mnemonic: string;
   password: string;
   extraWord?: string;
-}): Promise<{ backupsFound: boolean }> => {
-  const kr = new KeyRing();
-  const backupsState = new BackupState();
-  const { mnemonic, password, extraWord } = options;
-  await kr.init({ mnemonic, password, extraWord });
-  try {
-    await kr.unlock(password);
-    const mainAccount = await kr.getNewAccount({
-      basePath: EthereumNetworks.ethereum.basePath,
-      signerType: EthereumNetworks.ethereum.signer[0],
-    });
-    const sigHash = backupsState.getListBackupMsgHash(mainAccount.publicKey);
-    const signature = await kr.sign(sigHash as `0x${string}`, {
-      basePath: EthereumNetworks.ethereum.basePath,
-      signerType: EthereumNetworks.ethereum.signer[0],
-      pathIndex: 0,
-      walletType: WalletType.mnemonic,
-    });
-    const backups = await backupsState.listBackups({
-      pubkey: mainAccount.publicKey,
-      signature,
-    });
-    kr.lock();
-    return { backupsFound: backups.length > 0 };
-  } catch (e) {
-    console.error(e);
-    return { backupsFound: false };
-  }
+}): Promise<void> => {
+  await new KeyRing().init(options);
 };

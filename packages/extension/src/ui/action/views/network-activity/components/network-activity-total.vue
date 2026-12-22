@@ -19,7 +19,6 @@
         {{ cryptoAmount }} <span>{{ symbol }}</span>
       </h3>
       <p>
-        <span v-if="subnetwork !== ''">Chain {{ subnetwork }} &middot;</span>
         {{ $filters.parseCurrency(fiatAmount) }}
       </p>
     </div>
@@ -68,10 +67,6 @@ const props = defineProps({
     default: '0',
   },
   symbol: {
-    type: String,
-    default: '',
-  },
-  subnetwork: {
     type: String,
     default: '',
   },

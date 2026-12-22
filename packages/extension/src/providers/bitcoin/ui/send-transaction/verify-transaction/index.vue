@@ -1,23 +1,22 @@
 <template>
-  <div class="container" :class="{ popup: isPopup }">
+  <div class="container">
     <div v-if="!!selectedNetwork" class="verify-transaction">
       <custom-scrollbar
         ref="verifyScrollRef"
         class="verify-transaction__scroll-area"
       >
-        <div class="verify-transaction__header" :class="{ popup: isPopup }">
+        <div class="verify-transaction__header">
           <h3>Verify Transaction</h3>
-          <a v-if="!isPopup" class="verify-transaction__close" @click="close">
+          <a class="verify-transaction__close" @click="close">
             <close-icon />
           </a>
         </div>
-        <hardware-wallet-msg :wallet-type="account?.walletType" />
-        <p class="verify-transaction__description" :class="{ popup: isPopup }">
+        <p class="verify-transaction__description">
           Double check the information and confirm transaction
         </p>
         <div
           class="verify-transaction__info"
-          :class="{ popup: isPopup, border: isHasScroll() }"
+          :class="{ border: isHasScroll() }"
         >
           <verify-transaction-network :network="network" />
           <verify-transaction-account
@@ -50,10 +49,9 @@
             </div>
           </div>
           <verify-transaction-amount
-            v-if="!isNft && !txData.splitOutputs"
+            v-if="!txData.splitOutputs"
             :token="txData.toToken"
           />
-          <verify-transaction-nft v-if="isNft" :item="txData.NFTData!" />
           <verify-transaction-fee :fee="txData.gasFee" />
           {{ errorMsg }}
         </div>
@@ -61,7 +59,7 @@
 
       <div
         class="verify-transaction__buttons"
-        :class="{ popup: isPopup, border: isHasScroll() }"
+        :class="{ border: isHasScroll() }"
       >
         <div class="verify-transaction__buttons-cancel">
           <base-button
@@ -84,13 +82,10 @@
     <send-process
       v-if="isProcessing"
       v-model="isProcessing"
-      :is-nft="isNft"
       :to-address="txData.toAddress"
       :network="network"
       :token="txData.toToken"
       :is-done="isSendDone"
-      :nft="txData.NFTData"
-      :is-window-popup="isWindowPopup"
     />
   </div>
 </template>
@@ -104,12 +99,9 @@ import VerifyTransactionNetwork from '@/providers/common/ui/verify-transaction/v
 import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/verify-transaction-account.vue';
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
 import VerifyTransactionFee from '@/providers/common/ui/verify-transaction/verify-transaction-fee.vue';
-import VerifyTransactionNft from '@/providers/common/ui/send-transaction/verify-transaction-nft.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import SendProcess from '@action/views/send-process/index.vue';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { VerifyTransactionParams } from '../../types';
-import { getCurrentContext } from '@/libs/messenger/extension';
 import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { TransactionSigner } from '../../libs/signer';
 import { ActivityStatus, Activity, ActivityType } from '@/types/activity';
@@ -127,49 +119,32 @@ import { fromBase } from '@enkryptcom/utils';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
-import RateState from '@/libs/rate-state';
-import { useRateStore } from '@action/store/rate-store';
-
-/** -------------------
- * Rate
- -------------------*/
-const rateStore = useRateStore();
-const { toggleRatePopup } = rateStore;
 
 const KeyRing = new PublicKeyRing();
 const route = useRoute();
 const router = useRouter();
-const rateState = new RateState();
 const selectedNetwork: string = route.query.id as string;
 const txData: VerifyTransactionParams = JSON.parse(
   Buffer.from(route.query.txData as string, 'base64').toString('utf8'),
 );
-const isNft = ref(txData.isNFT);
 const isProcessing = ref(false);
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
 const isSendDone = ref(false);
 const account = ref<EnkryptAccount>();
-const isPopup: boolean = getCurrentContext() === 'new-window';
 const verifyScrollRef = ref<ComponentPublicInstance<HTMLElement>>();
-const isWindowPopup = ref(false);
 const errorMsg = ref('');
 defineExpose({ verifyScrollRef });
 onBeforeMount(async () => {
   network.value = (await getNetworkByName(selectedNetwork)!) as BitcoinNetwork;
   trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
   account.value = await KeyRing.getAccount(txData.fromAddress);
-  isWindowPopup.value = account.value.isHardware;
 });
 const toCoin = (sats: number) =>
   formatFloatingPointValue(fromBase(String(sats), network.value.decimals))
     .value;
 
 const close = () => {
-  if (getCurrentContext() === 'popup') {
-    router.go(-1);
-  } else {
-    window.close();
-  }
+  router.go(-1);
 };
 
 const sendAction = async () => {
@@ -185,16 +160,14 @@ const sendAction = async () => {
     status: ActivityStatus.pending,
     timestamp: new Date().getTime(),
     token: {
-      decimals: isNft.value ? 0 : txData.toToken.decimals,
-      icon: isNft.value ? txData.NFTData!.image : txData.toToken.icon,
-      name: isNft.value ? txData.NFTData!.name : txData.toToken.name,
-      symbol: isNft.value
-        ? txData.NFTData!.collectionName
-        : txData.toToken.symbol,
-      price: isNft.value ? '0' : txData.toToken.price,
+      decimals: txData.toToken.decimals,
+      icon: txData.toToken.icon,
+      name: txData.toToken.name,
+      symbol: txData.toToken.symbol,
+      price: txData.toToken.price,
     },
     type: ActivityType.transaction,
-    value: isNft.value ? '1' : txData.toToken.amount,
+    value: txData.toToken.amount,
     transactionHash: '',
   };
   const activityState = new ActivityState();
@@ -242,19 +215,10 @@ const sendAction = async () => {
             },
           );
           isSendDone.value = true;
-          if (getCurrentContext() === 'popup') {
-            setTimeout(() => {
-              isProcessing.value = false;
-              callToggleRate();
-              router.go(-2);
-            }, 4500);
-          } else {
-            setTimeout(() => {
-              isProcessing.value = false;
-              callToggleRate();
-              window.close();
-            }, 1500);
-          }
+          setTimeout(() => {
+            isProcessing.value = false;
+            router.go(-2);
+          }, 4500);
         })
         .catch(error => {
           trackSendEvents(SendEventType.SendFailed, {
@@ -277,16 +241,6 @@ const sendAction = async () => {
       console.error('error', error);
       errorMsg.value = JSON.stringify(error);
     });
-};
-
-const callToggleRate = () => {
-  /**
-   * will only show the user if they haven't rated it
-   * and never been shown before
-   */
-  rateState.showPopup(true).then(show => {
-    if (show) toggleRatePopup(true);
-  });
 };
 const isHasScroll = () => {
   if (verifyScrollRef.value) {
@@ -340,10 +294,6 @@ const isHasScroll = () => {
   margin: 0;
   box-sizing: border-box;
   position: relative;
-
-  &.popup {
-    box-shadow: none;
-  }
 }
 
 .verify-transaction {
@@ -355,10 +305,6 @@ const isHasScroll = () => {
   &__header {
     position: relative;
     padding: 24px 72px 12px 32px;
-
-    &.popup {
-      padding: 24px 0 12px 0;
-    }
 
     h3 {
       font-style: normal;
@@ -391,10 +337,6 @@ const isHasScroll = () => {
     color: @secondaryLabel;
     padding: 4px 141px 16px 32px;
     margin: 0;
-
-    &.popup {
-      padding: 4px 0 16px 0;
-    }
   }
 
   &__info {
@@ -402,11 +344,6 @@ const isHasScroll = () => {
     box-sizing: border-box;
     border-radius: 10px;
     margin: 0 32px 0 32px;
-
-    &.popup {
-      margin: 0;
-      margin-bottom: 56px;
-    }
   }
 
   &__buttons {
@@ -420,11 +357,6 @@ const isHasScroll = () => {
     flex-direction: row;
     width: 100%;
     box-sizing: border-box;
-
-    &.popup {
-      padding: 24px;
-      background: @primaryBg;
-    }
 
     &.border {
       box-shadow:

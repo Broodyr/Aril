@@ -3,7 +3,6 @@ import TypePassword from './type-password.vue';
 import RecoveryPhrase from './recovery-phrase.vue';
 import CheckPhrase from './double-check-phrase.vue';
 import WalletReady from './wallet-ready.vue';
-import UserAnalytics from '../user-analytics.vue';
 import { RouteRecordRaw } from 'vue-router';
 
 export const routes = {
@@ -26,11 +25,6 @@ export const routes = {
     path: 'check-phrase',
     name: 'check-phrase',
     component: CheckPhrase,
-  },
-  userAnalytics: {
-    path: 'user-analytics',
-    name: 'user-analytics',
-    component: UserAnalytics,
   },
   walletReady: {
     path: 'wallet-ready',

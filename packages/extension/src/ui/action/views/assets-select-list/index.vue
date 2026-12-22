@@ -2,9 +2,7 @@
   <app-dialog v-model="model" @close:dialog="close">
     <div class="assets-select-list">
       <div class="assets-select-list__header">
-        <h3 v-if="!isSelectToToken && !isSend">Select token to swap</h3>
-        <h3 v-if="isSelectToToken">Select token to receive</h3>
-        <h3 v-if="isSend">Select asset to send</h3>
+        <h3>Select asset to send</h3>
       </div>
       <assets-select-list-search v-model="searchQuery" />
 
@@ -13,9 +11,6 @@
         :settings="scrollSettings({ suppressScrollX: true })"
         @ps-y-reach-end="yEnd"
       >
-        <div v-show="isSelectToToken" class="assets-select-list__fast-tokens">
-          <swap-token-fast-list v-bind="$attrs" />
-        </div>
         <assets-select-list-item
           v-for="(item, index) in listedAssets"
           :key="index"
@@ -37,7 +32,6 @@
 import AssetsSelectListItem from './components/assets-select-list-item.vue';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
 import AssetsSelectListSearch from './components/assets-select-list-search.vue';
-import SwapTokenFastList from '@action/views/swap/components/swap-token-fast-list/index.vue';
 import scrollSettings from '@/libs/utils/scroll-settings';
 import { computed, PropType, ref } from 'vue';
 import AssetsSelectLoading from './components/assets-select-loading.vue';
@@ -50,18 +44,6 @@ const emit = defineEmits<{
 }>();
 
 const props = defineProps({
-  isSelectToToken: {
-    type: Boolean,
-    default: () => {
-      return false;
-    },
-  },
-  isSend: {
-    type: Boolean,
-    default: () => {
-      return false;
-    },
-  },
   assets: {
     type: Array as PropType<BaseToken[]>,
     default: () => [],
@@ -161,14 +143,6 @@ const model = defineModel<boolean>();
 
     .ps__rail-y {
       right: 4px !important;
-    }
-  }
-
-  &__fast-tokens {
-    padding-top: 12px;
-
-    .swap-token-fast-list__all {
-      display: none;
     }
   }
 

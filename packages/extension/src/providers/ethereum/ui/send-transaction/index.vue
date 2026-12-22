@@ -9,12 +9,7 @@
     </div>
 
     <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
-      <send-header
-        :is-send-token="isSendToken"
-        :is-nft-available="false"
-        @close="close"
-        @toggle-type="toggleSelector"
-      />
+      <send-header @close="close" />
 
       <send-address-input
         ref="addressInputFrom"
@@ -60,37 +55,18 @@
       />
 
       <send-token-select
-        v-if="isSendToken"
         :token="selectedAsset"
         @update:toggle-token-select="toggleSelectToken"
       />
 
       <assets-select-list
         v-model="isOpenSelectToken"
-        :is-send="true"
         :assets="accountAssets"
         :is-loading="isLoadingAssets"
         @update:select-asset="selectToken"
       />
 
-      <send-nft-select
-        v-if="!isSendToken"
-        :item="selectedNft"
-        :is-sending-disabled="isInputsValid && !isEstimateValid"
-        @toggle-select="toggleSelectNft"
-      />
-
-      <nft-select-list
-        v-if="!isSendToken"
-        v-model="isOpenSelectNft"
-        :address="addressFrom"
-        :network="network"
-        :selected-nft="tokenParamData"
-        @select-nft="selectNFT"
-      />
-
       <send-input-amount
-        v-if="isSendToken"
         :amount="amount"
         :show-max="showMax"
         :fiat-value="selectedAsset.price"
@@ -141,15 +117,12 @@ import SendAddressInput from './components/send-address-input.vue';
 import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
 import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
 import AssetsSelectList from '@action/views/assets-select-list/index.vue';
-import NftSelectList from '@/providers/common/ui/send-transaction/nft-select-list/index.vue';
 import SendTokenSelect from './components/send-token-select.vue';
 import SendAlert from './components/send-alert.vue';
-import SendNftSelect from '@/providers/common/ui/send-transaction/send-nft-select.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import { NFTItemWithCollectionName, NFTItem, NFTType } from '@/types/nft';
 import { AccountsHeaderData } from '@action/types/account';
 import { numberToHex, toBN } from 'web3-utils';
 import { GasPriceTypes, GasFeeType } from '@/providers/common/types';
@@ -165,17 +138,12 @@ import {
 } from '../../libs/common';
 import { fromBase, toBase, isValidDecimals } from '@enkryptcom/utils';
 import erc20 from '../../libs/abi/erc20';
-import erc721 from '../../libs/abi/erc721';
-import erc1155 from '../../libs/abi/erc1155';
 import { SendTransactionDataType, VerifyTransactionParams } from '../types';
 import {
   formatFloatingPointValue,
   isNumericPositive,
 } from '@/libs/utils/number-formatter';
 import { routes as RouterNames } from '@/ui/action/router';
-import getUiPath from '@/libs/utils/get-ui-path';
-import Browser from 'webextension-polyfill';
-import { ProviderName } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
 import { NetworkNames } from '@enkryptcom/types';
@@ -212,10 +180,9 @@ const router = useRouter();
 const nameResolver = new GenericNameResolver();
 const addressInputTo = ref();
 const selected: string = route.params.id as string;
-const tokenParamData: NFTItem = JSON.parse(
+const tokenParamData: { contract?: string } = JSON.parse(
   route.params.tokenData ? (route.params.tokenData as string) : '{}',
-) as NFTItem;
-const isSendToken = ref<boolean>(JSON.parse(route.params.isToken as string));
+);
 const accountAssets = ref<Erc20Token[]>([]);
 const selectedAsset = ref<Erc20Token | Partial<Erc20Token>>(loadingAsset);
 const amount = ref<string>('');
@@ -276,16 +243,6 @@ const addressFrom = ref<string>(
 const addressTo = ref<string>('');
 const isLoadingAssets = ref(true);
 
-const selectedNft = ref<NFTItemWithCollectionName>({
-  id: '',
-  contract: '',
-  image: '',
-  name: 'Loading',
-  url: '',
-  collectionName: '',
-  type: NFTType.ERC721,
-});
-
 const showMax = computed(() => {
   if (selectedAsset.value.contract !== NATIVE_TOKEN_ADDRESS) return true;
   if (MAX_UNAVAILABLE_NETWORKS.includes(props.network.name)) return false;
@@ -324,45 +281,23 @@ onMounted(async () => {
 const TxInfo = computed<SendTransactionDataType>(() => {
   const web3 = new Web3Eth();
   const value =
-    isSendToken.value && selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
+    selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
       ? numberToHex(toBase(sendAmount.value, props.network.decimals))
       : '0x0';
   const toAddress =
-    isSendToken.value && selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
+    selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
       ? addressTo.value
-      : isSendToken.value
-        ? selectedAsset.value.contract
-        : selectedNft.value.contract;
+      : selectedAsset.value.contract;
   const erc20Contract = new web3.Contract(erc20 as any);
-  const erc721Contract = new web3.Contract(erc721 as any);
-  const erc1155Contract = new web3.Contract(erc1155 as any);
   const data =
-    isSendToken.value && selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
+    selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS
       ? '0x'
-      : isSendToken.value
-        ? erc20Contract.methods
-            .transfer(
-              addressTo.value.toLowerCase(),
-              toBase(sendAmount.value, selectedAsset.value.decimals!),
-            )
-            .encodeABI()
-        : selectedNft.value.type === NFTType.ERC721
-          ? erc721Contract.methods
-              .transferFrom(
-                addressFrom.value,
-                addressTo.value,
-                selectedNft.value.id,
-              )
-              .encodeABI()
-          : erc1155Contract.methods
-              .safeTransferFrom(
-                addressFrom.value,
-                addressTo.value,
-                selectedNft.value.id,
-                1,
-                [],
-              )
-              .encodeABI();
+      : erc20Contract.methods
+          .transfer(
+            addressTo.value.toLowerCase(),
+            toBase(sendAmount.value, selectedAsset.value.decimals!),
+          )
+          .encodeABI();
   return {
     chainId: props.network.chainID,
     from: addressFrom.value as `0x{string}`,
@@ -383,7 +318,6 @@ const Tx = computed(() => {
  */
 const nativeBalanceAfterTransactionInBaseUnits = computed(() => {
   if (
-    isSendToken.value &&
     nativeBalance.value &&
     selectedAsset.value &&
     selectedAsset.value.contract &&
@@ -409,21 +343,6 @@ const nativeBalanceAfterTransactionInBaseUnits = computed(() => {
       ),
     );
 
-    return endingAmount;
-  } else if (
-    !isSendToken.value &&
-    nativeBalance.value &&
-    selectedNft.value.id
-  ) {
-    let endingAmount = toBN(nativeBalance.value);
-    endingAmount = endingAmount.sub(
-      toBN(
-        toBase(
-          gasCostValues.value[selectedFee.value].nativeValue,
-          props.network.decimals,
-        ),
-      ),
-    );
     return endingAmount;
   }
 
@@ -481,20 +400,8 @@ const errorMsg = computed(() => {
     return `Invalid to address.`;
   }
 
-  if (
-    isSendToken.value &&
-    !isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
+  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
     return `Invalid decimals for ${selectedAsset.value.symbol}.`;
-  }
-
-  if (
-    !isSendToken.value &&
-    !selectedNft.value.id &&
-    selectedNft.value.name !== 'No NFTs found' &&
-    selectedNft.value.name !== 'Loading'
-  ) {
-    return `Invalid NFT selected.`;
   }
 
   if (new BigNumber(sendAmount.value).gt(assetMaxValue.value)) {
@@ -577,8 +484,7 @@ const fetchAssets = () => {
   isLoadingAssets.value = true;
   return props.network.getAllTokens(addressFrom.value).then(allAssets => {
     accountAssets.value = allAssets as (Erc20Token & { contract: string })[];
-    const hasParamData =
-      isSendToken.value && tokenParamData && tokenParamData.contract;
+    const hasParamData = tokenParamData.contract;
     if (hasParamData) {
       const selectedToken = accountAssets.value.find(
         asset => asset.contract === tokenParamData.contract,
@@ -601,9 +507,7 @@ const sendButtonTitle = computed(() => {
       formatFloatingPointValue(sendAmount.value).value +
       ' ' +
       selectedAsset.value?.symbol; // Fork: real casing (stETH)
-  if (!isSendToken.value) {
-    title = 'Send NFT';
-  }
+
   return title;
 });
 
@@ -617,15 +521,10 @@ const isValidSend = computed<boolean>(() => {
 
 const isInputsValid = computed<boolean>(() => {
   if (!props.network.isAddress(addressTo.value)) return false;
-  if (
-    isSendToken.value &&
-    !isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
+  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
     return false;
   }
-  if (!isSendToken.value && !selectedNft.value.id) {
-    return false;
-  }
+
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
   if (sendAmountBigNumber.gt(assetMaxValue.value)) return false;
@@ -652,19 +551,10 @@ const isOpenSelectToken = ref<boolean>(false);
 
 const isOpenSelectFee = ref<boolean>(false);
 
-const isOpenSelectNft = ref(false);
-
-watch(
-  [isInputsValid, addressTo, selectedAsset, selectedNft, isSendToken],
-  () => {
-    if (isInputsValid.value) {
-      updateTransactionFees(Tx.value);
-    }
-  },
-);
-
-watch([isSendToken], () => {
-  inputAmount('0');
+watch([isInputsValid, addressTo, selectedAsset], () => {
+  if (isInputsValid.value) {
+    updateTransactionFees(Tx.value);
+  }
 });
 
 const close = () => {
@@ -675,9 +565,6 @@ const close = () => {
 };
 
 const assetMaxValue = computed(() => {
-  if (!isSendToken.value) {
-    return '0';
-  }
   if (selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS) {
     return fromBase(
       toBN(selectedAsset.value.balance || '0')
@@ -711,11 +598,7 @@ const inputAddressFrom = (text: string) => {
 const inputAddressTo = async (text: string) => {
   const debounceResolve = debounce(() => {
     nameResolver
-      .resolveName(
-        text,
-        [props.network.name as CoinType, 'ETH'],
-        props.network.provider as string,
-      )
+      .resolveName(text, [props.network.name as CoinType, 'ETH'])
       .then(resolved => {
         if (resolved) {
           addressTo.value = resolved;
@@ -793,8 +676,6 @@ const sendAction = async () => {
   );
   const txVerifyInfo: VerifyTransactionParams = {
     TransactionData: TxInfo.value,
-    isNFT: !isSendToken.value,
-    NFTData: !isSendToken.value ? selectedNft.value : undefined,
     toToken: {
       amount: toBase(sendAmount.value, selectedAsset.value.decimals!),
       decimals: selectedAsset.value.decimals!,
@@ -823,50 +704,7 @@ const sendAction = async () => {
     },
   });
 
-  if (fromAccountInfo.isHardware) {
-    await Browser.windows.create({
-      url: Browser.runtime.getURL(
-        getUiPath(
-          `eth-hw-verify?id=${routedRoute.query.id}&txData=${routedRoute.query.txData}`,
-          ProviderName.ethereum,
-        ),
-      ),
-      type: 'popup',
-      focused: true,
-      height: 600,
-      width: 460,
-    });
-    window.close();
-  } else {
-    router.push(routedRoute);
-  }
-};
-
-const toggleSelector = (isTokenSend: boolean) => {
-  isSendToken.value = isTokenSend;
-};
-
-const toggleSelectNft = (open: boolean) => {
-  isOpenSelectNft.value = open;
-};
-
-const selectNFT = (item: NFTItemWithCollectionName) => {
-  selectedNft.value = item;
-  if (item.contract) {
-    const web3 = new Web3Eth(props.network.node);
-    const selectedNFTContract = new web3.Contract(
-      erc1155 as any,
-      item.contract,
-    );
-    selectedNFTContract.methods
-      .supportsInterface('0xd9b67a26')
-      .call()
-      .then((is1155: boolean) => {
-        selectedNft.value.type = is1155 ? NFTType.ERC1155 : NFTType.ERC721;
-      });
-  }
-
-  isOpenSelectNft.value = false;
+  router.push(routedRoute);
 };
 </script>
 

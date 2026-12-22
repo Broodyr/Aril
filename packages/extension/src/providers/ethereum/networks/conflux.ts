@@ -4,7 +4,6 @@ import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import { EtherscanActivity } from '../libs/activity-handlers';
 import icon from './icons/conflux.png';
 import assetsInfoHandler from '@/providers/ethereum/libs/assets-handlers/assetinfo-mew';
-import NFTHandler from '@/libs/nft-handlers/conflux';
 
 const confluxOptions: EvmNetworkOptions = {
   name: NetworkNames.Conflux,
@@ -18,7 +17,6 @@ const confluxOptions: EvmNetworkOptions = {
   currencyNameLong: 'CFX',
   node: 'https://evm.confluxrpc.com',
   icon,
-  NFTHandler,
   coingeckoID: 'conflux-token',
   assetsInfoHandler,
   activityHandler: wrapActivityHandler(EtherscanActivity),

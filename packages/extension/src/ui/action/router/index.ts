@@ -3,11 +3,8 @@ import AddNetwork from '@action/views/add-network/index.vue';
 import NetworkActivity from '@action/views/network-activity/index.vue';
 import NetworkAssets from '@action/views/network-assets/index.vue';
 import NetworkDApps from '@action/views/network-dapps/index.vue';
-import NetworkNFTs from '@action/views/network-nfts/index.vue';
 import LockScreen from '@action/views/lock-screen/index.vue';
 import Intro from '@action/views/intro/index.vue';
-import Swap from '@action/views/swap/index.vue';
-import SwapBestOffer from '@action/views/swap/views/swap-best-offer/index.vue';
 import VerifyTransaction from '@action/views/verify-transaction/index.vue';
 import SendTransaction from '@action/views/send-transaction/index.vue';
 import Portfolio from '@action/views/portfolio/index.vue';
@@ -48,15 +45,8 @@ const routes = {
     },
     name: 'dapps',
   },
-  nfts: {
-    path: '/nfts/:id?',
-    components: {
-      view: NetworkNFTs,
-    },
-    name: 'nfts',
-  },
   send: {
-    path: '/send/:id/:isToken/:tokenData?',
+    path: '/send/:id/:tokenData?',
     components: {
       view: SendTransaction,
     },
@@ -68,25 +58,6 @@ const routes = {
       view: VerifyTransaction,
     },
     name: 'verify-transaction',
-  },
-  swap: {
-    path: '/swap/:id?',
-    components: {
-      view: Swap,
-    },
-    name: 'swap',
-  },
-  swapBestOffer: {
-    path: '/swap-best-offer/:id?',
-    components: {
-      view: SwapBestOffer,
-    },
-    name: 'swap-best-offer',
-  },
-  swapBestOfferHW: {
-    path: '/swap-best-offer-hw/:id?',
-    component: SwapBestOffer,
-    name: 'swap-best-offer-hw',
   },
   // Fork (WP7): every pinned network's balances in one list.
   portfolio: {

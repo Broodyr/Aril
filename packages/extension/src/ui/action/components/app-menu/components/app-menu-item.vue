@@ -23,40 +23,18 @@
       >
         <img ref="imageTag" :src="network.icon" alt="" />
         <new-icon
-          v-if="newNetworkTags.networks.includes(network.name)"
+          v-if="isNew"
           class="app-menu-network-tag app-menu-network-tag-new"
         />
-        <div
-          v-if="
-            !newNetworkTags.networks.includes(network.name) &&
-            newNetworkTags.swap.includes(network.name)
-          "
-          class="app-menu-network-tag app-menu-network-tag-swap"
-        >
-          <swap-added-icon
-            class="app-menu-network-tag-swap-icon"
-          ></swap-added-icon>
-        </div>
       </div>
     </tooltip>
     <div v-show="isExpanded" class="app-menu__button-network__block">
       <div class="app-menu__button-network__logo">
         <img ref="imageTag" :src="network.icon" alt="" />
         <new-icon
-          v-if="newNetworkTags.networks.includes(network.name)"
+          v-if="isNew"
           class="app-menu-network-tag app-menu-network-tag-new"
         />
-        <div
-          v-if="
-            !newNetworkTags.networks.includes(network.name) &&
-            newNetworkTags.swap.includes(network.name)
-          "
-          class="app-menu-network-tag app-menu-network-tag-swap"
-        >
-          <swap-added-icon
-            class="app-menu-network-tag-swap-icon"
-          ></swap-added-icon>
-        </div>
       </div>
       <span v-show="isExpanded">{{ network.name_long }} </span
       ><test-network-icon
@@ -84,7 +62,6 @@ import { NodeType } from '@/types/provider';
 import { PropType, ref, watch, onMounted, nextTick, onUnmounted } from 'vue';
 import TestNetworkIcon from '@action/icons/common/test-network-icon.vue';
 import NewIcon from '@action/icons/asset/new-icon.vue';
-import SwapAddedIcon from '@/ui/action/icons/asset/swap-added-icon.vue';
 import PinIcon from '@action/icons/actions/pin.vue';
 import DragIcon from '@action/icons/common/drag-icon.vue';
 import { useNetworksStore } from '@action/store/networks-store';
@@ -120,11 +97,9 @@ const props = defineProps({
     required: false,
     default: false,
   },
-  newNetworkTags: {
-    type: Object as PropType<{ networks: string[]; swap: string[] }>,
-    default: () => {
-      return { networks: [], swap: [] };
-    },
+  isNew: {
+    type: Boolean,
+    default: false,
   },
   isExpanded: {
     type: Boolean,
@@ -299,17 +274,6 @@ onUnmounted(() => {
     padding: 1px 3px 0px 3px;
     height: 9px;
     border-radius: 6px;
-  }
-  &-swap {
-    height: 13px;
-    width: 22px;
-    border-radius: 8px;
-    &-icon {
-      display: absolute;
-      padding-left: 2px;
-      padding-top: 1px;
-      width: 19px;
-    }
   }
 }
 

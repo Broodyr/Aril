@@ -57,11 +57,6 @@ class FallbackAPI extends HaskoinAPI {
     );
   }
 
-  async getRawTransaction(hash: string): Promise<string | null> {
-    const raw = await super.getRawTransaction(hash).catch(() => null);
-    return raw ?? this.fallback.getRawTransaction(hash);
-  }
-
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
     return this.withFallback(super.getTransactionStatus(hash), () =>
       this.fallback.getTransactionStatus(hash),

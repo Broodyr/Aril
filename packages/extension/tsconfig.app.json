@@ -14,7 +14,7 @@
     "verbatimModuleSyntax": false,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
     "baseUrl": ".",
-    "types": ["./node_modules/.kadena/pactjs-generated"],
+    "types": [],
     "paths": {
       "@/*": ["./src/*"],
       "@action/*": ["./src/ui/action/*"]

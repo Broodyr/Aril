@@ -22,7 +22,7 @@
     <router-link
       :to="{
         name: 'send-transaction',
-        params: { id: route.params.id, isToken: 'true' },
+        params: { id: route.params.id },
         query: { move: 'exposed' },
       }"
       class="btc-exposed-banner__button"

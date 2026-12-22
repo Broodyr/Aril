@@ -53,7 +53,6 @@
 
       <assets-select-list
         v-model="isOpenSelectToken"
-        :is-send="true"
         :assets="accountAssets"
         :is-loading="isLoadingAssets"
         @update:select-asset="selectToken"
@@ -142,9 +141,6 @@ import { routes as RouterNames } from '@/ui/action/router';
 import { SendOptions } from '@/types/base-token';
 import { SubstrateToken } from '../../types/substrate-token';
 import { SubstrateNativeToken } from '../../types/substrate-native-token';
-import Browser from 'webextension-polyfill';
-import getUiPath from '@/libs/utils/get-ui-path';
-import { ProviderName } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { polkadotEncodeAddress } from '@enkryptcom/utils';
 import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
@@ -653,23 +649,7 @@ const sendAction = async () => {
     },
   });
 
-  if (fromAccount.isHardware) {
-    await Browser.windows.create({
-      url: Browser.runtime.getURL(
-        getUiPath(
-          `dot-hw-verify?id=${routedRoute.query.id}&txData=${routedRoute.query.txData}`,
-          ProviderName.polkadot,
-        ),
-      ),
-      type: 'popup',
-      focused: true,
-      height: 600,
-      width: 460,
-    });
-    window.close();
-  } else {
-    router.push(routedRoute);
-  }
+  router.push(routedRoute);
 };
 </script>
 

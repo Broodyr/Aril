@@ -50,7 +50,7 @@ class NetworksState {
     await this.setState(state);
   }
 
-  async setUsedFeature(feature: 'networks' | 'swap', networkName: string) {
+  async setUsedFeature(feature: 'networks', networkName: string) {
     const state: IState | undefined = await this.getState();
     if (state) {
       const newUsedFeatures = state.newUsedFeatures || {

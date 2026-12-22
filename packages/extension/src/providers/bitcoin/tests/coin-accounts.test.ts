@@ -25,7 +25,6 @@ let keyring: KeyRing;
 const stored: { accounts: EnkryptAccount[] } = { accounts: [] };
 
 vi.mock('webextension-polyfill', () => ({ default: {} }));
-vi.mock('@enkryptcom/hw-wallets', () => ({ default: class {} }));
 vi.mock('@/libs/utils/networks', async () => {
   const networks = (await import('../networks')).default;
   return {

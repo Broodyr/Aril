@@ -68,11 +68,7 @@
       </div>
 
       <!-- Actions -->
-      <asset-detail-action
-        @open:buy-action="openBuySell"
-        :token="token"
-        v-if="!isCustomToken"
-      />
+      <asset-detail-action :token="token" v-if="!isCustomToken" />
 
       <!-- Custom Token Delete -->
       <div class="asset-detail-view__custom-action" v-if="isCustomToken">
@@ -172,13 +168,7 @@ const option = ref({
 
 const emit = defineEmits<{
   (e: 'close:popup'): void;
-  (e: 'open:buy-action', token: AssetsType): void;
 }>();
-
-const openBuySell = () => {
-  emit('open:buy-action', props.token);
-  emit('close:popup');
-};
 
 const close = () => {
   emit('close:popup');

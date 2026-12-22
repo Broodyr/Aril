@@ -14,9 +14,4 @@ export default {
     name: 'solConnectDApp',
     component: {},
   },
-  solHWVerify: {
-    path: 'sol-hw-verify',
-    name: 'solHWVerify',
-    component: {},
-  },
 };

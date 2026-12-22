@@ -138,15 +138,13 @@ export const selectCoins = <T extends { value: number }>(options: {
   feeRate: number;
   paymentType: PaymentType;
   dust: number;
-  /** inputs spent alongside the selection that fund neither the amount nor the fee (an ordinal) */
-  fixedInputs?: number;
   /** coins with the same key are spent together or not at all (see groupCoins) */
   groupKey?: (coin: T) => string;
 }): CoinSelection<T> => {
-  const { amount, feeRate, paymentType, dust, fixedInputs = 0 } = options;
+  const { amount, feeRate, paymentType, dust } = options;
   const planWith = (coins: T[]) =>
     planBTCSend({
-      inputCount: coins.length + fixedInputs,
+      inputCount: coins.length,
       inputTotal: coins.reduce((sum, c) => sum + c.value, 0),
       amount,
       isMax: false,
@@ -168,7 +166,7 @@ export const selectCoins = <T extends { value: number }>(options: {
       candidates[i].value -
       candidates[i].coins.length * inputFee;
   // fee of a tx with no selected coins; each coin adds about inputFee
-  const baseFee = feeForSize(fixedInputs, 1, feeRate, paymentType);
+  const baseFee = feeForSize(0, 1, feeRate, paymentType);
 
   // assigned inside search(); the cast stops TS narrowing it to null here
   let best = null as { picked: number[]; waste: number } | null;
@@ -181,9 +179,8 @@ export const selectCoins = <T extends { value: number }>(options: {
     coinCount: number,
   ) => {
     if (++tries > BNB_MAX_TRIES) return;
-    const inputs = coinCount + fixedInputs;
-    const low = amount + feeForSize(inputs, 1, feeRate, paymentType);
-    const high = amount + feeForSize(inputs, 2, feeRate, paymentType) + dust;
+    const low = amount + feeForSize(coinCount, 1, feeRate, paymentType);
+    const high = amount + feeForSize(coinCount, 2, feeRate, paymentType) + dust;
     if (picked.length > 0 && total >= low && total < high) {
       const waste = total - low;
       if (!best || waste < best.waste) best = { picked: [...picked], waste };

@@ -73,7 +73,6 @@ const isUnisatEnabled = ref(true);
 const store = useCurrencyStore();
 const { setSelectedCurrency } = store;
 const { currentSelectedCurrency, currencyList } = storeToRefs(store);
-defineEmits<{ (e: 'open:backups'): void }>();
 
 onMounted(async () => {
   const allSettings: SettingsType = await settingsState.getAllSettings();

@@ -48,9 +48,7 @@ class BackgroundHandler {
       [ProviderName.ethereum]: {},
       [ProviderName.polkadot]: {},
       [ProviderName.bitcoin]: {},
-      [ProviderName.kadena]: {},
       [ProviderName.solana]: {},
-      [ProviderName.massa]: {},
     };
     this.#providers = Providers;
     this.#geoRestricted = undefined;

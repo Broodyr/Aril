@@ -2,7 +2,6 @@ import ENSResolver from "./ens";
 import type { CoinType, NameResolverOptions } from "./types";
 import UDResolver from "./ud";
 import RNSResolver from "./rns";
-import SIDResolver from "./sid";
 
 class NameResolver {
   ens: ENSResolver;
@@ -11,20 +10,16 @@ class NameResolver {
 
   ud: UDResolver;
 
-  sid: SIDResolver;
-
   initDone: Promise<void[]>;
 
   constructor(options: NameResolverOptions) {
     this.ens = new ENSResolver(options.ens);
     this.rns = new RNSResolver();
     this.ud = new UDResolver();
-    this.sid = new SIDResolver(options.sid);
     this.initDone = Promise.all([
       this.ens.init(),
       this.rns.init(),
       this.ud.init(),
-      // this.sid.init(),
     ]);
   }
 
@@ -32,7 +27,6 @@ class NameResolver {
     return this.initDone.then(() =>
       Promise.all([
         this.ens.resolveReverseName(address),
-        // this.sid.resolveReverseName(address),
         this.rns.resolveReverseName(address),
         this.ud.resolveReverseName(address),
       ]).then((results) => {
@@ -48,15 +42,12 @@ class NameResolver {
   public async resolveAddress(
     name: string,
     coin: CoinType = "ETH",
-    _paymentIdChain?: string,
   ): Promise<string | null> {
     return this.initDone.then(() => {
       if (this.rns.isSupportedName(name))
         return this.rns.resolveAddress(name, coin);
       if (this.ud.isSupportedName(name))
         return this.ud.resolveAddress(name, coin);
-      // if (this.sid.isSupportedName(name))
-      //   return this.sid.resolveAddress(name, paymentIdChain);
       if (this.ens.isSupportedName(name))
         return this.ens.resolveAddress(name, coin);
 

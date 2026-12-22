@@ -7,8 +7,6 @@ const lists: Partial<Record<NetworkNames, string>> = {
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/bsc.json',
   [NetworkNames.Matic]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/matic.json',
-  [NetworkNames.EthereumClassic]:
-    'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/etc.json',
   [NetworkNames.Kusama]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/ksm.json',
   [NetworkNames.Polkadot]:
@@ -39,16 +37,12 @@ const lists: Partial<Record<NetworkNames, string>> = {
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/arb.json',
   [NetworkNames.Avalanche]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/avax.json',
-  [NetworkNames.Fantom]:
-    'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/ftm.json',
   [NetworkNames.Aurora]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/aurora.json',
   [NetworkNames.Base]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/base.json',
   [NetworkNames.Celo]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/celo.json',
-  [NetworkNames.MaticZK]:
-    'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/matic-zkevm.json',
   [NetworkNames.Bitcoin]:
     'https://raw.githubusercontent.com/enkryptcom/dynamic-data/main/dapps/btc.json',
   [NetworkNames.Blast]:

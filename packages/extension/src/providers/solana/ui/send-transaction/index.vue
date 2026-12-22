@@ -9,12 +9,7 @@
     </div>
 
     <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
-      <send-header
-        :is-send-token="isSendToken"
-        :is-nft-available="false"
-        @close="close"
-        @toggle-type="toggleSelector"
-      />
+      <send-header @close="close" />
 
       <send-address-input
         ref="addressInputFrom"
@@ -60,37 +55,18 @@
       />
 
       <send-token-select
-        v-if="isSendToken"
         :token="selectedAsset"
         @update:toggle-token-select="toggleSelectToken"
       />
 
       <assets-select-list
         v-model="isOpenSelectToken"
-        :is-send="true"
         :assets="accountAssets"
         :is-loading="isLoadingAssets"
         @update:select-asset="selectToken"
       />
 
-      <send-nft-select
-        v-if="!isSendToken"
-        :item="selectedNft"
-        :is-sending-disabled="isInputsValid && !isEstimateValid"
-        @toggle-select="toggleSelectNft"
-      />
-
-      <nft-select-list
-        v-if="!isSendToken"
-        v-model="isOpenSelectNft"
-        :address="addressFrom"
-        :network="network"
-        :selected-nft="tokenParamData"
-        @select-nft="selectNFT"
-      />
-
       <send-input-amount
-        v-if="isSendToken"
         :amount="amount"
         :show-max="true"
         :fiat-value="selectedAsset.price"
@@ -131,14 +107,11 @@ import SendAddressInput from './components/send-address-input.vue';
 import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
 import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
 import AssetsSelectList from '@action/views/assets-select-list/index.vue';
-import NftSelectList from '@/providers/common/ui/send-transaction/nft-select-list/index.vue';
 import SendTokenSelect from './components/send-token-select.vue';
 import SendAlert from './components/send-alert.vue';
-import SendNftSelect from '@/providers/common/ui/send-transaction/send-nft-select.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import { NFTItemWithCollectionName, NFTItem, NFTType } from '@/types/nft';
 import { AccountsHeaderData } from '@action/types/account';
 import { numberToHex, toBN } from 'web3-utils';
 import { GasPriceTypes, GasFeeType } from '@/providers/common/types';
@@ -153,20 +126,11 @@ import {
   isNumericPositive,
 } from '@/libs/utils/number-formatter';
 import { routes as RouterNames } from '@/ui/action/router';
-import getUiPath from '@/libs/utils/get-ui-path';
-import Browser from 'webextension-polyfill';
-import { ProviderName } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import { NATIVE_TOKEN_ADDRESS } from '@/providers/ethereum/libs/common';
-import { createUmi } from '@metaplex-foundation/umi-bundle-defaults';
-import {
-  getAssetWithProof,
-  transfer,
-  mplBubblegum,
-} from '@metaplex-foundation/mpl-bubblegum';
 import {
   Transaction as SolTransaction,
   SystemProgram,
@@ -220,10 +184,9 @@ const solConnection = ref<SolanaAPI>();
 const nameResolver = new GenericNameResolver();
 const addressInputTo = ref();
 const selected: string = route.params.id as string;
-const tokenParamData: NFTItem = JSON.parse(
+const tokenParamData: { contract?: string } = JSON.parse(
   route.params.tokenData ? (route.params.tokenData as string) : '{}',
-) as NFTItem;
-const isSendToken = ref<boolean>(JSON.parse(route.params.isToken as string));
+);
 const accountAssets = ref<SOLToken[]>([]);
 const selectedAsset = ref<SOLToken>(loadingAsset);
 const amount = ref<string>('');
@@ -269,16 +232,6 @@ const addressFrom = ref<string>(
 const addressTo = ref<string>('');
 const isLoadingAssets = ref(true);
 
-const selectedNft = ref<NFTItemWithCollectionName>({
-  id: '',
-  contract: '',
-  image: '',
-  name: 'Loading',
-  url: '',
-  collectionName: '',
-  type: NFTType.SolanaToken,
-});
-
 // Fork: the exact balance. Upstream read the header's display value, which is
 // '~' while loading and read as "not enough funds".
 const nativeBalance = computed(
@@ -307,12 +260,10 @@ const TxInfo = computed<SendTransactionDataType>(() => {
   const value = sendAmount.value
     ? numberToHex(toBase(sendAmount.value, selectedAsset.value.decimals))
     : '0x0';
-  const contract = isSendToken.value
-    ? selectedAsset.value.contract
-    : selectedNft.value.contract;
+  const contract = selectedAsset.value.contract;
   return {
     from: addressFrom.value,
-    value: isSendToken.value ? value : '0x1',
+    value,
     to: addressTo.value,
     contract,
   };
@@ -324,7 +275,6 @@ const TxInfo = computed<SendTransactionDataType>(() => {
  */
 const nativeBalanceAfterTransactionInBaseUnits = computed(() => {
   if (
-    isSendToken.value &&
     nativeBalance.value &&
     selectedAsset.value &&
     selectedAsset.value.contract &&
@@ -338,21 +288,6 @@ const nativeBalanceAfterTransactionInBaseUnits = computed(() => {
       );
       endingAmount = endingAmount.sub(rawAmount);
     }
-    endingAmount = endingAmount.sub(
-      toBN(
-        toBase(
-          gasCostValues.value[selectedFee.value].nativeValue,
-          props.network.decimals,
-        ),
-      ),
-    );
-    return endingAmount;
-  } else if (
-    !isSendToken.value &&
-    nativeBalance.value &&
-    selectedNft.value.id
-  ) {
-    let endingAmount = toBN(nativeBalance.value);
     endingAmount = endingAmount.sub(
       toBN(
         toBase(
@@ -440,15 +375,8 @@ const errorMsg = computed(() => {
     return `Invalid to address.`;
   }
 
-  if (
-    isSendToken.value &&
-    !isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
+  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
     return `Invalid decimals for ${selectedAsset.value.symbol}.`;
-  }
-
-  if (!isSendToken.value && !selectedNft.value.id) {
-    return `Invalid NFT selected.`;
   }
 
   if (new BigNumber(sendAmount.value).gt(assetMaxValue.value)) {
@@ -496,8 +424,7 @@ const fetchAssets = () => {
     .getAllTokens(addressFrom.value)
     .then(allAssets => {
       accountAssets.value = allAssets as SOLToken[];
-      const hasParamData =
-        isSendToken.value && tokenParamData && tokenParamData.contract;
+      const hasParamData = tokenParamData.contract;
       const selectedToken = hasParamData
         ? accountAssets.value.find(
             asset => asset.contract === tokenParamData.contract,
@@ -524,9 +451,7 @@ const sendButtonTitle = computed(() => {
       formatFloatingPointValue(sendAmount.value).value +
       ' ' +
       selectedAsset.value?.symbol!.toUpperCase();
-  if (!isSendToken.value) {
-    title = 'Send NFT';
-  }
+
   return title;
 });
 
@@ -543,15 +468,10 @@ const isValidSend = computed<boolean>(() => {
 
 const isInputsValid = computed<boolean>(() => {
   if (!props.network.isAddress(getAddress(addressTo.value))) return false;
-  if (
-    isSendToken.value &&
-    !isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
+  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
     return false;
   }
-  if (!isSendToken.value && !selectedNft.value.id) {
-    return false;
-  }
+
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
   if (sendAmountBigNumber.isNaN()) return false;
   if (sendAmountBigNumber.gt(assetMaxValue.value)) return false;
@@ -596,7 +516,7 @@ const buildTransaction = async (build: number) => {
   let txStorageFee = 0;
   let belowRent = false;
 
-  if (isSendToken.value && info.contract === NATIVE_TOKEN_ADDRESS) {
+  if (info.contract === NATIVE_TOKEN_ADDRESS) {
     // Fork: upstream used a token account's rent and topped up any recipient
     // below it, so sending to a new address quietly paid them that much more,
     // labelled as a fee. A plain account needs less, and the amount sent can
@@ -606,7 +526,9 @@ const buildTransaction = async (build: number) => {
       solConnection.value!.web3.getMinimumBalanceForRentExemption(0),
     ]);
     belowRent =
-      !!info.to && amount > 0n && breaksRent(BigInt(toBalance) + amount, BigInt(rent));
+      !!info.to &&
+      amount > 0n &&
+      breaksRent(BigInt(toBalance) + amount, BigInt(rent));
     transaction.add(
       ComputeBudgetProgram.setComputeUnitLimit({
         units: NATIVE_TRANSFER_COMPUTE_LIMIT,
@@ -619,10 +541,7 @@ const buildTransaction = async (build: number) => {
         lamports: amount,
       }),
     );
-  } else if (
-    isSendToken.value ||
-    (!isSendToken.value && selectedNft.value.type === NFTType.SolanaToken)
-  ) {
+  } else {
     const contract = new PublicKey(info.contract);
     const programId = await solConnection.value!.web3.getAccountInfo(contract);
     // Fork: "checked" makes the chain refuse a wrong decimals value, and
@@ -635,7 +554,7 @@ const buildTransaction = async (build: number) => {
         destination,
         from,
         amount,
-        isSendToken.value ? selectedAsset.value.decimals! : 0,
+        selectedAsset.value.decimals!,
         [],
         programId!.owner,
       );
@@ -668,7 +587,9 @@ const buildTransaction = async (build: number) => {
         throw e;
       });
     if (validATA) {
-      transaction.add(transferInstruction(associatedTokenFrom, associatedTokenTo));
+      transaction.add(
+        transferInstruction(associatedTokenFrom, associatedTokenTo),
+      );
     } else {
       transaction.add(
         createAssociatedTokenAccountInstruction(
@@ -679,34 +600,14 @@ const buildTransaction = async (build: number) => {
           programId!.owner,
         ),
       );
-      transaction.add(transferInstruction(associatedTokenFrom, associatedTokenTo));
+      transaction.add(
+        transferInstruction(associatedTokenFrom, associatedTokenTo),
+      );
       txStorageFee =
         await solConnection.value!.web3.getMinimumBalanceForRentExemption(
           ACCOUNT_SIZE,
         );
     }
-  } else if (
-    !isSendToken.value &&
-    selectedNft.value.type === NFTType.SolanaBGUM
-  ) {
-    const umi = createUmi(solConnection.value!.web3).use(mplBubblegum());
-    const assetWithProof = await getAssetWithProof(
-      umi,
-      new PublicKey(selectedNft.value.contract) as any,
-    );
-    const txData = transfer(umi, {
-      ...assetWithProof,
-      leafOwner: from as any,
-      newLeafOwner: to as any,
-    });
-    txData.getInstructions().forEach(i => {
-      i.keys = i.keys.map(k => {
-        k.pubkey = new PublicKey(k.pubkey) as any;
-        return k;
-      });
-      i.programId = new PublicKey(i.programId) as any;
-      transaction.add(i as any);
-    });
   }
   transaction.feePayer = from;
   const { blockhash } = await solConnection.value!.web3.getLatestBlockhash();
@@ -729,19 +630,11 @@ const buildTransaction = async (build: number) => {
 const isOpenSelectContactFrom = ref<boolean>(false);
 const isOpenSelectContactTo = ref<boolean>(false);
 const isOpenSelectToken = ref<boolean>(false);
-const isOpenSelectNft = ref(false);
 
-watch(
-  [isInputsValid, addressTo, selectedAsset, selectedNft, isSendToken],
-  () => {
-    if (isInputsValid.value) {
-      updateTransactionFees();
-    }
-  },
-);
-
-watch([isSendToken], () => {
-  inputAmount('0');
+watch([isInputsValid, addressTo, selectedAsset], () => {
+  if (isInputsValid.value) {
+    updateTransactionFees();
+  }
 });
 
 const close = () => {
@@ -752,9 +645,6 @@ const close = () => {
 };
 
 const assetMaxValue = computed(() => {
-  if (!isSendToken.value) {
-    return '0';
-  }
   if (selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS) {
     return fromBase(
       toBN(selectedAsset.value.balance || '0')
@@ -791,11 +681,7 @@ const inputAddressFrom = (text: string) => {
 const inputAddressTo = async (text: string) => {
   const debounceResolve = debounce(() => {
     nameResolver
-      .resolveName(
-        text,
-        [props.network.name as CoinType, 'ETH'],
-        props.network.provider as string,
-      )
+      .resolveName(text, [props.network.name as CoinType, 'ETH'])
       .then(resolved => {
         if (resolved) {
           addressTo.value = resolved;
@@ -861,8 +747,6 @@ const sendAction = async () => {
   );
   const txVerifyInfo: VerifyTransactionParams = {
     TransactionData: TxInfo.value,
-    isNFT: !isSendToken.value,
-    NFTData: !isSendToken.value ? selectedNft.value : undefined,
     toToken: {
       amount: toBase(sendAmount.value, selectedAsset.value.decimals!),
       decimals: selectedAsset.value.decimals!,
@@ -895,36 +779,7 @@ const sendAction = async () => {
       ),
     },
   });
-  if (fromAccountInfo.isHardware) {
-    await Browser.windows.create({
-      url: Browser.runtime.getURL(
-        getUiPath(
-          `sol-hw-verify?id=${routedRoute.query.id}&txData=${routedRoute.query.txData}`,
-          ProviderName.solana,
-        ),
-      ),
-      type: 'popup',
-      focused: true,
-      height: 600,
-      width: 460,
-    });
-    window.close();
-  } else {
-    router.push(routedRoute);
-  }
-};
-
-const toggleSelector = (isTokenSend: boolean) => {
-  isSendToken.value = isTokenSend;
-};
-
-const toggleSelectNft = (open: boolean) => {
-  isOpenSelectNft.value = open;
-};
-
-const selectNFT = (item: NFTItemWithCollectionName) => {
-  selectedNft.value = item;
-  isOpenSelectNft.value = false;
+  router.push(routedRoute);
 };
 </script>
 

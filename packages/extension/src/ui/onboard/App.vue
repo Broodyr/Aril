@@ -54,11 +54,8 @@ const isShowBackButton = () => {
   return (
     route.name &&
     route.name != 'new-wallet' &&
-    route.name != 'user-analytics' &&
     route.name != 'create-wallet-wallet-ready' &&
-    route.name != 'restore-wallet-wallet-ready' &&
-    route.name != 'restore-wallet-backup-detected' &&
-    !(route.name as string).includes('hardware-wallet')
+    route.name != 'restore-wallet-wallet-ready'
   );
 };
 
@@ -66,9 +63,7 @@ const wrapClassObject = () => {
   return {
     'onboard__wrap--ready':
       route.name == 'create-wallet-wallet-ready' ||
-      route.name == 'restore-wallet-wallet-ready' ||
-      route.name == 'restore-wallet-backup-detected',
-    'onboard__wrap--auto-height': route.path.match(/hardware-wallet/),
+      route.name == 'restore-wallet-wallet-ready',
   };
 };
 </script>
@@ -142,11 +137,6 @@ body {
     &--ready {
       background: transparent;
       box-shadow: none;
-    }
-
-    &--auto-height {
-      height: auto;
-      max-height: 600px;
     }
   }
 

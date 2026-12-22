@@ -164,11 +164,6 @@ class EsploraAPI extends HaskoinAPI {
     return fetchPaced(url, this.node, this.spacingMs);
   }
 
-  async getRawTransaction(hash: string): Promise<string | null> {
-    const res = await this.get(`${this.node}tx/${hash}/hex`);
-    return res.ok ? `0x${await res.text()}` : null;
-  }
-
   async getTransaction(hash: string): Promise<HaskoinTxType | null> {
     const res = await this.get(`${this.node}tx/${hash}`);
     if (res.status === 404) return null;

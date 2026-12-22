@@ -1,15 +1,6 @@
 <template>
-  <component
-    :is="isWindowPopup ? 'div' : AppDialog"
-    v-model="model"
-    is-centered
-    width="320px"
-  >
-    <div
-      :class="{
-        'send-process__container send-process__container__popup': isWindowPopup,
-      }"
-    >
+  <app-dialog v-model="model" is-centered width="320px">
+    <div>
       <div class="send-process">
         <div class="send-process__wrap">
           <div class="send-process__animation">
@@ -23,8 +14,7 @@
             />
           </div>
           <div class="send-process__info">
-            <send-process-amount v-if="!isNft" :token="token" />
-            <send-process-nft v-if="isNft" :item="nft" />
+            <send-process-amount :token="token" />
             <div class="send-process__info-arrow">
               <arrow-down />
             </div>
@@ -33,7 +23,7 @@
         </div>
       </div>
     </div>
-  </component>
+  </app-dialog>
 </template>
 
 <script setup lang="ts">
@@ -44,10 +34,8 @@ import SendCheckmarkAnimation from '@action/icons/send/send-checkmark-animation.
 import ArrowDown from '@action/icons/send/arrow-down.vue';
 import SendProcessAccount from './components/send-process-account.vue';
 import SendProcessAmount from './components/send-process-amount.vue';
-import SendProcessNft from './components/send-process-nft.vue';
 import { ToTokenData } from '../../types/token';
 import { BaseNetwork } from '@/types/base-network';
-import { NFTItemWithCollectionName } from '@/types/nft';
 
 defineProps({
   network: {
@@ -68,19 +56,6 @@ defineProps({
     type: String,
     default: '',
   },
-  isNft: {
-    type: Boolean,
-    default: () => {
-      return false;
-    },
-  },
-  nft: {
-    type: Object as PropType<NFTItemWithCollectionName>,
-    default: () => {
-      return {};
-    },
-  },
-  isWindowPopup: Boolean,
 });
 
 const model = defineModel<boolean>();
@@ -119,21 +94,6 @@ const model = defineModel<boolean>();
   justify-content: center;
   align-items: center;
   flex-direction: row;
-
-  &__container {
-    width: 800px;
-    height: 600px;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
-    margin: 0;
-    box-sizing: border-box;
-    position: absolute;
-    z-index: 101;
-    top: 0;
-    &__popup {
-      left: -195px;
-    }
-  }
 
   &__wrap {
     position: relative;

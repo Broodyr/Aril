@@ -1,7 +1,7 @@
 <template>
-  <div class="hardware-importing-account">
-    <div class="hardware-importing-account__wrap">
-      <div v-if="!noIndex" class="hardware-importing-account__number">
+  <div class="importing-account-info">
+    <div class="importing-account-info__wrap">
+      <div v-if="!noIndex" class="importing-account-info__number">
         {{ index }}
       </div>
       <img
@@ -11,8 +11,8 @@
             : ''
         "
       />
-      <div class="hardware-importing-account__info">
-        <p class="hardware-importing-account__info-name">
+      <div class="importing-account-info__info">
+        <p class="importing-account-info__info-name">
           {{
             $filters.replaceWithEllipsis(
               network.displayAddress ? network.displayAddress(address) : '',
@@ -21,7 +21,7 @@
             )
           }}
         </p>
-        <p class="hardware-importing-account__info-amount">
+        <p class="importing-account-info__info-amount">
           {{ balance }}
           <span>{{ network.currencyName ? network.currencyName : '' }}</span>
         </p>
@@ -31,7 +31,7 @@
     <label-input
       type="text"
       label="Account nickname"
-      class="hardware-importing-account__input"
+      class="importing-account-info__input"
       :value="nameValue"
       :is-error="isError"
       v-bind="$attrs"
@@ -72,7 +72,7 @@ defineProps({
 <style lang="less" scoped>
 @import '@action/styles/theme.less';
 
-.hardware-importing-account {
+.importing-account-info {
   margin: 0 0 16px 0;
 
   &__wrap {

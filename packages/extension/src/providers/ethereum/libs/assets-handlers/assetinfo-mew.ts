@@ -70,10 +70,6 @@ const supportedNetworks: Record<SupportedNetworkNames, SupportedNetwork> = {
     tbName: 'avax',
     cgPlatform: CoingeckoPlatform.Avalanche,
   },
-  [NetworkNames.Fantom]: {
-    tbName: 'ftm',
-    cgPlatform: CoingeckoPlatform.Fantom,
-  },
   [NetworkNames.Aurora]: {
     tbName: 'aurora',
     cgPlatform: CoingeckoPlatform.Aurora,
@@ -81,10 +77,6 @@ const supportedNetworks: Record<SupportedNetworkNames, SupportedNetwork> = {
   [NetworkNames.ZkSync]: {
     tbName: 'era',
     cgPlatform: CoingeckoPlatform.Zksync,
-  },
-  [NetworkNames.MaticZK]: {
-    tbName: 'pze',
-    cgPlatform: CoingeckoPlatform.MaticZK,
   },
   [NetworkNames.Celo]: {
     tbName: 'celo',
@@ -121,15 +113,6 @@ const supportedNetworks: Record<SupportedNetworkNames, SupportedNetwork> = {
   [NetworkNames.Blast]: {
     tbName: 'blast',
     cgPlatform: CoingeckoPlatform.Blast,
-  },
-  [NetworkNames.Sanko]: {
-    tbName: '',
-    cgPlatform: CoingeckoPlatform.Sanko,
-    bsEndpoint: true,
-  },
-  [NetworkNames.Degen]: {
-    tbName: 'degen',
-    cgPlatform: CoingeckoPlatform.Degen,
   },
   [NetworkNames.Linea]: {
     tbName: 'linea',

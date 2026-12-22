@@ -6,7 +6,6 @@
           name: 'send-transaction',
           params: {
             id: route.params.id,
-            isToken: 'true',
             tokenData: JSON.stringify(token),
           },
         }"
@@ -25,11 +24,6 @@ import type { AssetsType } from '@/types/provider';
 import { useRoute } from 'vue-router';
 import { PropType } from 'vue';
 const route = useRoute();
-
-defineEmits<{
-  (e: 'toggle:deposit'): void;
-  (e: 'open:buyAction'): void;
-}>();
 
 defineProps({
   token: {

@@ -9,12 +9,7 @@
     </div>
 
     <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
-      <send-header
-        :is-send-token="isSendToken"
-        :is-nft-available="false"
-        @close="close"
-        @toggle-type="toggleSelector"
-      />
+      <send-header @close="close" />
 
       <send-address-input
         ref="addressInputFrom"
@@ -61,37 +56,19 @@
       />
 
       <send-token-select
-        v-if="isSendToken"
         :token="selectedAsset"
         @update:toggle-token-select="toggleSelectToken"
       />
 
       <assets-select-list
         v-model="isOpenSelectToken"
-        :is-send="true"
         :assets="accountAssets"
         :is-loading="isLoadingAssets"
         @update:select-asset="selectToken"
       />
 
-      <send-nft-select
-        v-if="!isSendToken"
-        :item="selectedNft"
-        :is-sending-disabled="false"
-        @toggle-select="toggleSelectNft"
-      />
-
-      <nft-select-list
-        v-if="!isSendToken"
-        v-model="isOpenSelectNft"
-        :address="addressFrom"
-        :network="network"
-        :selected-nft="paramNFTData"
-        @select-nft="selectNFT"
-      />
-
       <send-input-amount
-        v-if="isSendToken && !isSplitMove"
+        v-if="!isSplitMove"
         :amount="amount"
         :show-max="showMax"
         :fiat-value="selectedAsset.price"
@@ -193,8 +170,6 @@ import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-a
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import SendNftSelect from '@/providers/common/ui/send-transaction/send-nft-select.vue';
-import NftSelectList from '@/providers/common/ui/send-transaction/nft-select-list/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { toBN } from 'web3-utils';
 import {
@@ -212,9 +187,6 @@ import {
   isNumericPositive,
 } from '@/libs/utils/number-formatter';
 import { routes as RouterNames } from '@/ui/action/router';
-import getUiPath from '@/libs/utils/get-ui-path';
-import Browser from 'webextension-polyfill';
-import { ProviderName } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 
 import { isAddress } from '../../libs/utils';
@@ -237,7 +209,6 @@ import { BTCAddressPath, NetworkNames } from '@enkryptcom/types';
 import { WalletCoin } from '../../types';
 import { VerifyTransactionParams } from '../types';
 import { getTxInfo as getBTCTxInfo } from '@/providers/bitcoin/libs/utils';
-import { NFTItem, NFTItemWithCollectionName, NFTType } from '@/types/nft';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
@@ -265,10 +236,6 @@ const addressInputTo = ref();
 const route = useRoute();
 const router = useRouter();
 const selected: string = route.params.id as string;
-const paramNFTData: NFTItem = JSON.parse(
-  route.params.tokenData ? (route.params.tokenData as string) : '{}',
-) as NFTItem;
-const isSendToken = ref<boolean>(JSON.parse(route.params.isToken as string));
 const accountAssets = ref<BTCToken[]>([]);
 const selectedAsset = ref<BTCToken>(loadingAsset);
 const amount = ref<string>('');
@@ -282,7 +249,6 @@ const accountUTXOs = computed(() =>
     c => isSpendable(c) && (!isMovingExposed || c.keyPublic),
   ),
 );
-const isOpenSelectNft = ref(false);
 const isOpenSelectToken = ref(false);
 
 const sendAmount = computed(() => {
@@ -444,8 +410,6 @@ const UTXOBalance = computed(() => {
   return toBN(accountUTXOs.value.reduce((a, c) => a + c.value, 0));
 });
 
-// An ordinal send spends the ordinal input into its own output, so the plan
-// only covers the regular UTXOs: amount 0, the fee and change come from them.
 // Max spends every coin; any other send picks only the coins it needs.
 const selectionFor = (
   feeRate: number,
@@ -454,7 +418,7 @@ const selectionFor = (
   const network = props.network as BitcoinNetwork;
   const paymentType = network.networkInfo.paymentType;
   const dust = Number(toBase(network.dust.toString(), network.decimals));
-  if (isSendToken.value && isMax) {
+  if (isMax) {
     return {
       coins: accountUTXOs.value,
       plan: planBTCSend({
@@ -470,7 +434,6 @@ const selectionFor = (
   }
   let sendSats = 0;
   if (
-    isSendToken.value &&
     isNumericPositive(sendAmount.value) &&
     isValidDecimals(sendAmount.value, network.decimals)
   ) {
@@ -482,7 +445,6 @@ const selectionFor = (
     feeRate,
     paymentType,
     dust,
-    fixedInputs: isSendToken.value ? 0 : 1,
     // Fork: spend every coin of an address together, so none is left behind
     // the public key this send publishes. A single-address account gets its
     // change back on that address anyway, so it gains nothing from it.
@@ -606,11 +568,7 @@ const displayedFee = computed<GasFeeInfo>(() => {
 const isInsufficient = computed(() => {
   // Fork: coins still loading (changeTarget is set with them) isn't "not enough".
   if (!changeTarget.value || !currentPlan.value?.insufficient) return false;
-  return (
-    !isSendToken.value ||
-    isMaxSelected.value ||
-    isNumericPositive(sendAmount.value)
-  );
+  return isMaxSelected.value || isNumericPositive(sendAmount.value);
 });
 
 const isAlertShown = computed(
@@ -723,19 +681,11 @@ const isInputsValid = computed<boolean>(() => {
     !isAddress(addressTo.value, (props.network as BitcoinNetwork).networkInfo)
   )
     return false;
-  if (
-    isSendToken.value &&
-    !isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
+  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
     return false;
   }
-  if (!isSendToken.value && !selectedNft.value.id) {
-    return false;
-  }
-  if (
-    Number(sendAmount.value) < (props.network as BitcoinNetwork).dust &&
-    isSendToken.value
-  )
+
+  if (Number(sendAmount.value) < (props.network as BitcoinNetwork).dust)
     return false;
 
   const sendAmountBigNumber = new BigNumber(sendAmount.value);
@@ -756,16 +706,6 @@ const isOpenSelectContactFrom = ref<boolean>(false);
 const isOpenSelectContactTo = ref<boolean>(false);
 
 const isOpenSelectFee = ref<boolean>(false);
-
-const selectedNft = ref<NFTItemWithCollectionName>({
-  id: '',
-  contract: '',
-  image: '',
-  name: 'Loading',
-  url: '',
-  collectionName: '',
-  type: NFTType.Ordinals,
-});
 
 const close = () => {
   trackSendEvents(SendEventType.SendDecline, {
@@ -837,15 +777,6 @@ const selectFee = (type: GasPriceTypes) => {
   if (isMaxSelected.value) setMaxValue();
 };
 
-const toggleSelectNft = (open: boolean) => {
-  isOpenSelectNft.value = open;
-};
-
-const selectNFT = (item: NFTItemWithCollectionName) => {
-  selectedNft.value = item;
-  isOpenSelectNft.value = false;
-};
-
 const recentlySentAddresses = new RecentlySentAddressesState();
 
 const goToSplit = async (plan: SplitPlan<WalletCoin>) => {
@@ -865,7 +796,6 @@ const goToSplit = async (plan: SplitPlan<WalletCoin>) => {
   const plainTo = splitOutputs.filter(o => !o.asset).pop() ?? splitOutputs[0];
   const txVerifyInfo: VerifyTransactionParams = {
     TxInfo: JSON.stringify(txInfo),
-    isNFT: false,
     toToken: {
       amount: plan.freed.toString(),
       decimals: selectedAsset.value.decimals!,
@@ -916,35 +846,12 @@ const sendAction = async () => {
   const selection = currentSelection.value;
   if (!selection || selection.plan.insufficient) return;
   const { coins, plan } = selection;
-  let txInfo = getBTCTxInfo(coins);
-  let toAmount = toBN(plan.amount);
-  if (isSendToken.value) {
-    txInfo.outputs.push({
-      address: addressTo.value,
-      value: plan.amount,
-    });
-  } else {
-    const api = (await props.network.api()) as BitcoinAPI;
-    const [txid, index] = selectedNft.value.id.split(':');
-    const ordinalTx = await api.getTransactionStatus(txid);
-    const ordinalOutput = ordinalTx!.outputs[parseInt(index)];
-    txInfo = getBTCTxInfo(coins, {
-      address: ordinalOutput.address,
-      block: {
-        height: ordinalTx!.blockNumber,
-        position: -1, // not needed
-      },
-      index: parseInt(index),
-      pkscript: ordinalOutput.pkscript,
-      txid,
-      value: ordinalOutput.value,
-    });
-    toAmount = toBN(ordinalOutput.value);
-    txInfo.outputs.push({
-      address: addressTo.value,
-      value: ordinalOutput.value,
-    });
-  }
+  const txInfo = getBTCTxInfo(coins);
+  const toAmount = toBN(plan.amount);
+  txInfo.outputs.push({
+    address: addressTo.value,
+    value: plan.amount,
+  });
   const change = plan.change > 0 ? changeTarget.value : null;
   if (plan.change > 0) {
     if (!change) return;
@@ -956,8 +863,6 @@ const sendAction = async () => {
 
   const txVerifyInfo: VerifyTransactionParams = {
     TxInfo: JSON.stringify(txInfo),
-    isNFT: !isSendToken.value,
-    NFTData: !isSendToken.value ? selectedNft.value : undefined,
     toToken: {
       amount: toAmount.toString(),
       decimals: selectedAsset.value.decimals!,
@@ -987,27 +892,7 @@ const sendAction = async () => {
     },
   });
 
-  if (fromAccountInfo.isHardware) {
-    await Browser.windows.create({
-      url: Browser.runtime.getURL(
-        getUiPath(
-          `btc-hw-verify?id=${routedRoute.query.id}&txData=${routedRoute.query.txData}`,
-          ProviderName.bitcoin,
-        ),
-      ),
-      type: 'popup',
-      focused: true,
-      height: 600,
-      width: 460,
-    });
-    window.close();
-  } else {
-    router.push(routedRoute);
-  }
-};
-
-const toggleSelector = (isTokenSend: boolean) => {
-  isSendToken.value = isTokenSend;
+  router.push(routedRoute);
 };
 </script>
 

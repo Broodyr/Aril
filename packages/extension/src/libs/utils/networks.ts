@@ -10,19 +10,13 @@ import { CustomEvmNetwork } from '@/providers/ethereum/types/custom-evm-network'
 import Ethereum from '@/providers/ethereum/networks/eth';
 import Polkadot from '@/providers/polkadot/networks/polkadot';
 import Bitcoin from '@/providers/bitcoin/networks/bitcoin';
-import Kadena from '@/providers/kadena/networks/kadena';
 import Solana from '@/providers/solana/networks/solana';
-import Massa from '@/providers/massa/networks/mainnet';
 
-// Fork: Kadena and Massa are cut (2026-10-30). Their code stays, unreachable, to
-// keep upstream merges small.
 const providerNetworks: Record<ProviderName, Record<string, BaseNetwork>> = {
   [ProviderName.ethereum]: EthereumNetworks,
   [ProviderName.polkadot]: PolkadotNetworks,
   [ProviderName.bitcoin]: BitcoinNetworks,
-  [ProviderName.kadena]: {},
   [ProviderName.solana]: SolanaNetworks,
-  [ProviderName.massa]: {},
   [ProviderName.enkrypt]: {},
 };
 const getAllNetworks = async (
@@ -68,16 +62,12 @@ const getProviderNetworkByName = async (
 const DEFAULT_EVM_NETWORK_NAME = NetworkNames.Ethereum;
 const DEFAULT_SUBSTRATE_NETWORK_NAME = NetworkNames.Polkadot;
 const DEFAULT_BTC_NETWORK_NAME = NetworkNames.Bitcoin;
-const DEFAULT_KADENA_NETWORK_NAME = NetworkNames.Kadena;
 const DEFAULT_SOLANA_NETWORK_NAME = NetworkNames.Solana;
-const DEFAULT_MASSA_NETWORK_NAME = NetworkNames.Massa;
 
 const DEFAULT_EVM_NETWORK = Ethereum;
 const DEFAULT_SUBSTRATE_NETWORK = Polkadot;
 const DEFAULT_BTC_NETWORK = Bitcoin;
-const DEFAULT_KADENA_NETWORK = Kadena;
 const DEFAULT_SOLANA_NETWORK = Solana;
-const DEFAULT_MASSA_NETWORK = Massa;
 
 const POPULAR_NAMES = [
   NetworkNames.Bitcoin,
@@ -101,10 +91,6 @@ export {
   DEFAULT_EVM_NETWORK,
   DEFAULT_SUBSTRATE_NETWORK,
   DEFAULT_BTC_NETWORK,
-  DEFAULT_KADENA_NETWORK,
-  DEFAULT_KADENA_NETWORK_NAME,
   DEFAULT_SOLANA_NETWORK,
   DEFAULT_SOLANA_NETWORK_NAME,
-  DEFAULT_MASSA_NETWORK,
-  DEFAULT_MASSA_NETWORK_NAME,
 };

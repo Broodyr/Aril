@@ -10,7 +10,6 @@
 
     <template #content>
       <h2>Verify transaction</h2>
-      <hardware-wallet-msg :wallet-type="account.walletType" />
       <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__account">
           <img :src="identicon" />
@@ -90,7 +89,10 @@
             if you trust this site.
           </p>
         </div>
-        <div v-if="changesTokenControl" class="provider-verify-transaction__error">
+        <div
+          v-if="changesTokenControl"
+          class="provider-verify-transaction__error"
+        >
           <alert-icon />
           <p>
             Warning: This transaction gives someone else control of tokens or of
@@ -140,7 +142,6 @@ import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SendFeeSelect from './send-transaction/components/send-fee-select.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import { getCustomError, getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';

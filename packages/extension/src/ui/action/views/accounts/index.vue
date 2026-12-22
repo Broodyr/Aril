@@ -62,11 +62,7 @@
           class="accounts__action-divider"
         />
 
-        <a
-          v-if="network.provider !== ProviderName.kadena"
-          class="accounts__action-button import"
-          @click="importAction"
-        >
+        <a class="accounts__action-button import" @click="importAction">
           <import-account-icon />
           Import account from another wallet
         </a>
@@ -121,7 +117,6 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import { SignerType } from '@enkryptcom/types';
 import { BaseNetwork } from '@/types/base-network';
 import { WalletType } from '@enkryptcom/types';
-import { ProviderName } from '@/types/provider';
 
 const emit = defineEmits<{
   (e: 'addressChanged', account: EnkryptAccount): void;
@@ -405,10 +400,6 @@ const displayInactive = computed(() => {
       width: 144px;
       transition: background 300ms ease-in-out;
       border-radius: 10px;
-
-      &.hardware {
-        width: 100%;
-      }
 
       &.import {
         width: 100%;

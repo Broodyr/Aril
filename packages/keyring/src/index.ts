@@ -5,7 +5,6 @@ import {
   SignOptions,
   EnkryptAccount,
   KeyRecordAdd,
-  HWWalletAdd,
   HWwalletType,
   KeyPairAdd,
   WalletType,
@@ -19,7 +18,6 @@ import { PolkadotSigner } from "@enkryptcom/signer-polkadot";
 import { EthereumSigner } from "@enkryptcom/signer-ethereum";
 import { BitcoinSigner } from "@enkryptcom/signer-bitcoin";
 import { KadenaSigner } from "@enkryptcom/signer-kadena";
-import { MassaSigner } from "@enkryptcom/signer-massa";
 import assert from "assert";
 import configs from "./configs";
 import { isBTCAccountBasePath, pathParser } from "./utils";
@@ -29,7 +27,7 @@ class KeyRing {
 
   #isLocked: boolean;
 
-  #signers: { [key in SignerType]: SignerInterface };
+  #signers: Record<string, SignerInterface>;
 
   #mnemonic: MnemonicWithExtraWord;
 
@@ -52,7 +50,6 @@ class KeyRing {
       [SignerType.secp256k1btc]: new BitcoinSigner(),
       [SignerType.ed25519kda]: new KadenaSigner(),
       [SignerType.ed25519sol]: new KadenaSigner(),
-      [SignerType.ed25519mas]: new MassaSigner(),
     };
   }
 
@@ -295,15 +292,6 @@ class KeyRing {
 
   async getKeysArray(): Promise<EnkryptAccount[]> {
     return Object.values(await this.getKeysObject());
-  }
-
-  async addHWAccount(account: HWWalletAdd): Promise<EnkryptAccount> {
-    const existingKeys = await this.getKeysObject();
-    assert(!existingKeys[account.address], Errors.KeyringErrors.AddressExists);
-    const hwAcc: EnkryptAccount = { isHardware: true, ...account };
-    existingKeys[account.address] = hwAcc;
-    await this.#storage.set(configs.STORAGE_KEYS.KEY_INFO, existingKeys);
-    return hwAcc;
   }
 
   async renameAccount(

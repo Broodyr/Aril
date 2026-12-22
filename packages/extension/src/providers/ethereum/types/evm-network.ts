@@ -7,7 +7,6 @@ import { fromBase } from '@enkryptcom/utils';
 import { Activity } from '@/types/activity';
 import { BaseNetwork } from '@/types/base-network';
 import { BaseToken } from '@/types/base-token';
-import { NFTCollection } from '@/types/nft';
 import { AssetsType, ProviderName } from '@/types/provider';
 import { CoingeckoPlatform, NetworkNames, SignerType } from '@enkryptcom/types';
 import BigNumber from 'bignumber.js';
@@ -35,10 +34,6 @@ export interface EvmNetworkOptions {
   coingeckoID?: string;
   coingeckoPlatform?: CoingeckoPlatform;
   basePath?: string;
-  NFTHandler?: (
-    network: BaseNetwork,
-    address: string,
-  ) => Promise<NFTCollection[]>;
   assetsInfoHandler?: (
     network: BaseNetwork,
     address: string,
@@ -59,11 +54,6 @@ export class EvmNetwork extends BaseNetwork {
     network: BaseNetwork,
     address: string,
   ) => Promise<AssetsType[]>;
-
-  NFTHandler?: (
-    network: BaseNetwork,
-    address: string,
-  ) => Promise<NFTCollection[]>;
 
   private activityHandler: (
     network: BaseNetwork,
@@ -100,7 +90,6 @@ export class EvmNetwork extends BaseNetwork {
 
     this.chainID = options.chainID;
     this.assetsInfoHandler = options.assetsInfoHandler;
-    this.NFTHandler = options.NFTHandler;
     this.activityHandler = options.activityHandler;
     this.isAddress = options.isAddress
       ? options.isAddress

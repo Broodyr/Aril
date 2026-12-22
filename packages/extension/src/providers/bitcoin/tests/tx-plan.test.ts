@@ -166,19 +166,6 @@ describe('selectCoins', () => {
     }
   });
 
-  it('counts fixed inputs (an ordinal) in the fee', () => {
-    const plain = select(coins(50_000), 0);
-    const withOrdinal = selectCoins({
-      utxos: coins(50_000),
-      amount: 0,
-      feeRate: 10,
-      paymentType: P2WPKH,
-      dust: DUST,
-      fixedInputs: 1,
-    });
-    expect(withOrdinal.plan.fee - plain.plan.fee).toBe(680);
-  });
-
   describe('every coin of an address together', () => {
     const at = (address: string, ...values: number[]) =>
       values.map((value, i) => ({ value, address, id: `${address}${i}` }));

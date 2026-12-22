@@ -2,7 +2,6 @@ import { CoingeckoPlatform, NetworkNames } from '@enkryptcom/types';
 import { SolanaNetwork, SolanaNetworkOptions } from '../types/sol-network';
 import wrapActivityHandler from '@/libs/activity-state/wrap-activity-handler';
 import assetsInfoHandler from '@/providers/ethereum/libs/assets-handlers/assetinfo-mew';
-import heliusNFTHandler from '@/libs/nft-handlers/helius-solana';
 import solanaActivity from '../libs/activity-handler';
 import icon from './icons/sol.webp';
 
@@ -22,7 +21,6 @@ const solanaOptions: SolanaNetworkOptions = {
   activityHandler: wrapActivityHandler(solanaActivity),
   basePath: "m/44'/501'",
   assetsInfoHandler,
-  NFTHandler: heliusNFTHandler,
   coingeckoPlatform: CoingeckoPlatform.Solana,
 };
 

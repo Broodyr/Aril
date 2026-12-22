@@ -5,7 +5,6 @@
       <settings-start
         v-if="isStart"
         @action:reset="resetAction"
-        @action:about="aboutAction"
         @action:general="generalAction"
         @action:recovery-phrase="recoveryPhraseAction"
         @action:support="supportAction"
@@ -13,17 +12,6 @@
       />
       <settings-general
         v-if="isGeneral"
-        @open:backups="backupsAction"
-        @window:close="close"
-        @window:back="startAction"
-      />
-      <settings-support
-        v-if="isSupport"
-        @window:close="close"
-        @window:back="startAction"
-      />
-      <settings-about
-        v-if="isAbout"
         @window:close="close"
         @window:back="startAction"
       />
@@ -39,12 +27,6 @@
         @window:close="close"
         @window:back="startAction"
       />
-      <settings-backups
-        v-if="isBackups"
-        v-bind="$attrs"
-        @window:close="close"
-        @window:back="generalAction"
-      />
     </div>
   </div>
 </template>
@@ -53,20 +35,14 @@
 import { ref } from 'vue';
 import SettingsStart from './views/settings-start/index.vue';
 import SettingsGeneral from './views/settings-general/index.vue';
-import SettingsSupport from './views/settings-support/index.vue';
-import SettingsAbout from './views/settings-about/index.vue';
 import SettingsRecovery from './views/settings-recovery/index.vue';
 import ResetWallet from '@action/views/reset-wallet/index.vue';
-import SettingsBackups from './views/settings-backups/index.vue';
 import { MnemonicWithExtraWord } from '@enkryptcom/types';
 
 const isStart = ref(true);
 const isGeneral = ref(false);
-const isAbout = ref(false);
-const isSupport = ref(false);
 const isPhrase = ref(false);
 const isReset = ref(false);
-const isBackups = ref(false);
 const mnemonic = ref<MnemonicWithExtraWord>({ mnemonic: '', extraWord: '' });
 
 const emit = defineEmits<{
@@ -78,11 +54,8 @@ const close = () => {
 const setAllToFalse = () => {
   isStart.value = false;
   isGeneral.value = false;
-  isAbout.value = false;
-  isSupport.value = false;
   isPhrase.value = false;
   isReset.value = false;
-  isBackups.value = false;
   mnemonic.value = { mnemonic: '', extraWord: '' };
 };
 const recoveryPhraseAction = (phrase: MnemonicWithExtraWord) => {
@@ -105,19 +78,9 @@ const generalAction = () => {
   isGeneral.value = true;
 };
 
-const aboutAction = () => {
-  setAllToFalse();
-  isAbout.value = true;
-};
-
 const startAction = () => {
   setAllToFalse();
   isStart.value = true;
-};
-
-const backupsAction = () => {
-  setAllToFalse();
-  isBackups.value = true;
 };
 </script>
 

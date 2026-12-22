@@ -10,7 +10,6 @@
 
     <template #content>
       <h2>Verify transaction</h2>
-      <hardware-wallet-msg :wallet-type="account.walletType" />
       <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__account">
           <img :src="identicon" />
@@ -149,7 +148,6 @@ import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
-import HardwareWalletMsg from '@/providers/common/ui/verify-transaction/hardware-wallet-msg.vue';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';

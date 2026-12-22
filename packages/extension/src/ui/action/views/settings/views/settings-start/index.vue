@@ -64,7 +64,6 @@ defineEmits<{
   (e: 'action:reset'): void;
   (e: 'action:support'): void;
   (e: 'action:general'): void;
-  (e: 'action:about'): void;
 }>();
 
 const privacyAction = () => {

@@ -19,9 +19,4 @@ export default {
     component: {},
     name: 'dotUpdateMetadata',
   },
-  dotHWVerify: {
-    path: 'dot-hw-verify',
-    name: 'dotHWVerify',
-    component: {},
-  },
 };

@@ -12,7 +12,6 @@ import BigNumber from 'bignumber.js';
 import { CoinGeckoTokenMarket } from '@/libs/market-data/types';
 import Sparkline from '@/libs/sparkline';
 import { SOLToken, SolTokenOptions } from './sol-token';
-import { NFTCollection } from '@/types/nft';
 import { fromBase, hexToBuffer } from '@enkryptcom/utils';
 import bs58 from 'bs58';
 import { isAddress as isSolanaAddress } from '../libs/utils';
@@ -32,10 +31,6 @@ export interface SolanaNetworkOptions {
   coingeckoID?: string;
   coingeckoPlatform: CoingeckoPlatform;
   basePath: string;
-  NFTHandler?: (
-    network: BaseNetwork,
-    address: string,
-  ) => Promise<NFTCollection[]>;
   activityHandler: (
     network: BaseNetwork,
     address: string,
@@ -57,10 +52,6 @@ export class SolanaNetwork extends BaseNetwork {
     network: BaseNetwork,
     address: string,
   ) => Promise<Activity[]>;
-  NFTHandler?: (
-    network: BaseNetwork,
-    address: string,
-  ) => Promise<NFTCollection[]>;
   assetsInfoHandler?: (
     network: BaseNetwork,
     address: string,
@@ -82,7 +73,6 @@ export class SolanaNetwork extends BaseNetwork {
     };
     super(baseOptions);
     this.activityHandler = options.activityHandler;
-    this.NFTHandler = options.NFTHandler;
     this.assetsInfoHandler = options.assetsInfoHandler;
   }
 

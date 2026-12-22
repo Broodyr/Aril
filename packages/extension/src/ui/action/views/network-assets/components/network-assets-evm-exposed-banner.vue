@@ -105,7 +105,6 @@ const moveRoute = computed(() => {
     name: 'send-transaction',
     params: {
       id: route.params.id,
-      isToken: 'true',
       ...(next && !isNative(next)
         ? { tokenData: JSON.stringify({ contract: next.contract }) }
         : {}),

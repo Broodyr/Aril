@@ -108,15 +108,6 @@ class API implements ProviderAPIInterface {
   }
 
   async init(): Promise<void> {}
-  async getRawTransaction(hash: string): Promise<string | null> {
-    return fetch(`${this.node}transaction/${hash}/raw`)
-      .then(res => res.json())
-      .then((tx: { result: string; error: unknown }) => {
-        if ((tx as any).error) return null;
-        if (!tx.result) return null;
-        return `0x${tx.result}`;
-      });
-  }
   /** A transaction by id, or null if the node doesn't know it. Rejects when the
    * node can't answer. */
   async getTransaction(hash: string): Promise<HaskoinTxType | null> {

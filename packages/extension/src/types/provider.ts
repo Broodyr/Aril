@@ -1,7 +1,6 @@
 import type { InjectedProvider as EthereumProvider } from '../providers/ethereum/types';
 import type { InjectedProvider as PolkadotProvider } from '@/providers/polkadot/types';
 import type { InjectedProvider as BitcoinProvider } from '@/providers/bitcoin/types';
-import type { InjectedProvider as KadenaProvider } from '@/providers/kadena/types';
 import type { InjectedProvider as SolanaProvider } from '@/providers/solana/types';
 import EventEmitter from 'eventemitter3';
 import {
@@ -14,16 +13,13 @@ import {
 import { RouteRecordRaw } from 'vue-router';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { RoutesType } from './ui';
-import { NFTCollection } from './nft';
 import { BaseNetwork } from './base-network';
 import { BaseToken } from './base-token';
 import {
   BTCRawInfo,
   EthereumRawInfo,
   SubscanExtrinsicInfo,
-  KadenaRawInfo,
   SOLRawInfo,
-  MassaRawInfo,
 } from './activity';
 
 export enum ProviderName {
@@ -31,10 +27,10 @@ export enum ProviderName {
   ethereum = 'ethereum',
   bitcoin = 'bitcoin',
   polkadot = 'polkadot',
-  kadena = 'kadena',
   solana = 'solana',
-  massa = 'massa',
 }
+// Resetting the wallet clears every namespace listed here, so the names of
+// deleted features stay: an older version may have stored something in them.
 export enum InternalStorageNamespace {
   keyring = 'KeyRing',
   persistentEvents = 'PersistentEvents',
@@ -74,9 +70,7 @@ export enum ProviderType {
   evm,
   substrate,
   bitcoin,
-  kadena,
   solana,
-  massa,
 }
 
 export type SendMessageHandler = (
@@ -149,13 +143,7 @@ export abstract class ProviderAPIInterface {
     hash: string,
     from?: string,
   ): Promise<
-    | EthereumRawInfo
-    | SubscanExtrinsicInfo
-    | BTCRawInfo
-    | KadenaRawInfo
-    | SOLRawInfo
-    | MassaRawInfo
-    | null
+    EthereumRawInfo | SubscanExtrinsicInfo | BTCRawInfo | SOLRawInfo | null
   >;
 }
 
@@ -168,19 +156,9 @@ export type handleOutgoingMessage = (
   provider: Provider,
   message: string,
 ) => Promise<any>;
-export {
-  EthereumProvider,
-  PolkadotProvider,
-  BitcoinProvider,
-  KadenaProvider,
-  SolanaProvider,
-};
+export { EthereumProvider, PolkadotProvider, BitcoinProvider, SolanaProvider };
 export type Provider =
-  | EthereumProvider
-  | PolkadotProvider
-  | BitcoinProvider
-  | KadenaProvider
-  | SolanaProvider;
+  EthereumProvider | PolkadotProvider | BitcoinProvider | SolanaProvider;
 
 export interface ProviderRequestOptions {
   url: string;
@@ -213,7 +191,6 @@ export interface NodeType {
   api?: () => Promise<ProviderAPIInterface>;
   provider: ProviderName;
   coingeckoID?: string;
-  NFTHandler?: (network: NodeType, address: string) => Promise<NFTCollection[]>;
   identicon: (address: string, options?: any) => string;
   assetsHandler?: (network: NodeType, address: string) => Promise<AssetsType[]>;
   basePath: string;

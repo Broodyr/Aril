@@ -8,32 +8,17 @@ describe("Name Resolver resolving", () => {
       ens: {
         node: "https://nodes.mewapi.io/rpc/eth",
       },
-      sid: {
-        node: {
-          bnb: "https://nodes.mewapi.io/rpc/bsc",
-          arb: "https://nodes.mewapi.io/rpc/arb",
-        },
-      },
     });
     let address = await resolver.resolveAddress("test.eth", "ETH");
     expect(address).to.be.eq("0x54fd548fFD6Ff54943d6863F1d485Cc2Fb495574");
     address = await resolver.resolveAddress("brad.crypto", "ETH");
     expect(address).to.be.eq("0x8aaD44321A86b170879d7A244c1e8d360c99DdA8");
-    address = await resolver.resolveAddress("spaceid.arb", "ARB1");
-    // expect(address).to.be.eq("0xb5932a6B7d50A966AEC6C74C97385412Fb497540");
-    expect(address).to.be.eq(null);
   });
 
   it("it should properly reverse resolve", { timeout: 20_000 }, async () => {
     const resolver = new NameResolver({
       ens: {
         node: "https://nodes.mewapi.io/rpc/eth",
-      },
-      sid: {
-        node: {
-          bnb: "https://nodes.mewapi.io/rpc/bsc",
-          arb: "https://nodes.mewapi.io/rpc/arb",
-        },
       },
     });
     let name = await resolver.resolveReverseName(
