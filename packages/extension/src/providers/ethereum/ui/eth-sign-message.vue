@@ -5,27 +5,28 @@
     </template>
 
     <template #content>
-      <!-- Loading Screen -->
-      <div v-if="isLoading" class="sign-message__loading">
-        <div class="sign-message__loading-spinner"></div>
-        <p>Loading message...</p>
+      <!-- DApp Request Header -->
+      <div class="sign-message__dapp-header">
+        <img
+          :src="Options.faviconURL"
+          class="sign-message__dapp-favicon"
+          @error="handleFaviconError"
+        />
+        <div class="sign-message__dapp-text">
+          <span class="sign-message__dapp-label">Signature request from</span>
+          <h4 class="sign-message__dapp-domain">{{ Options.domain }}</h4>
+        </div>
       </div>
+
+      <signing-status
+        v-if="!shown"
+        :error="loadError"
+        loading="Loading message..."
+        @retry="reload"
+      />
 
       <!-- Main Content -->
       <div v-else class="sign-message__main">
-        <!-- DApp Request Header -->
-        <div class="sign-message__dapp-header">
-          <img
-            :src="Options.faviconURL"
-            class="sign-message__dapp-favicon"
-            @error="handleFaviconError"
-          />
-          <div class="sign-message__dapp-text">
-            <span class="sign-message__dapp-label">Signature request from</span>
-            <h4 class="sign-message__dapp-domain">{{ Options.domain }}</h4>
-          </div>
-        </div>
-
         <!-- Security Notice -->
         <div class="sign-message__security-notice">
           <div class="sign-message__security-icon">
@@ -59,6 +60,8 @@
           </div>
         </div>
 
+        <signing-notices :notices="shown.notices" />
+
         <!-- Message Content -->
         <div class="sign-message__message-section">
           <div class="sign-message__message-header">
@@ -66,7 +69,7 @@
             <span class="sign-message__message-type">personal_sign</span>
           </div>
           <div class="sign-message__message-content">
-            <p>{{ message }}</p>
+            <p>{{ shown.text }}</p>
           </div>
         </div>
       </div>
@@ -80,7 +83,7 @@
       <base-button
         :title="isProcessing ? 'Signing...' : 'Sign'"
         :click="approve"
-        :disabled="isProcessing"
+        :disabled="!shown || isProcessing"
       />
     </template>
   </common-popup>
@@ -90,19 +93,17 @@
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import { getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import { useDescription } from '@/libs/signing/use-description';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { onBeforeMount, ref } from 'vue';
-import { hexToBuffer } from '@enkryptcom/utils';
-import { hexToUtf8 } from 'web3-utils';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { ProviderRequestOptions } from '@/types/provider';
-import { isUtf8 } from '@polkadot/util';
+import { describeMessage } from '../libs/describe-message';
 import { EvmNetwork } from '../types/evm-network';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { MessageSigner } from './libs/signer';
-import { getRTLOLTLOSafeString } from '@/libs/utils/unicode-detection';
 
 const windowPromise = WindowPromiseHandler(3);
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
@@ -119,8 +120,6 @@ const Options = ref<ProviderRequestOptions>({
   tabId: 0,
 });
 const isProcessing = ref(false);
-const isLoading = ref(true);
-const message = ref<string>('');
 
 // Handle favicon load errors
 const handleFaviconError = (e: Event) => {
@@ -128,34 +127,32 @@ const handleFaviconError = (e: Event) => {
   img.src = network.value.icon;
 };
 
-onBeforeMount(async () => {
-  try {
-    const { Request, options } = await windowPromise;
-    network.value = (await getNetworkByName(
-      Request.value.params![2],
-    )) as EvmNetwork;
-    account.value = Request.value.params![1] as EnkryptAccount;
-    identicon.value = network.value.identicon(account.value.address);
-    Options.value = options;
-    message.value = isUtf8(Request.value.params![0])
-      ? getRTLOLTLOSafeString(hexToUtf8(Request.value.params![0]))
-      : Request.value.params![0];
-  } catch (e) {
-    console.error(e);
-  } finally {
-    isLoading.value = false;
-  }
+const {
+  description: shown,
+  loadError,
+  reload,
+  refusal,
+} = useDescription(async () => {
+  const { Request, options } = await windowPromise;
+  Options.value = options;
+  network.value = (await getNetworkByName(
+    Request.value.params![2],
+  )) as EvmNetwork;
+  account.value = Request.value.params![1] as EnkryptAccount;
+  identicon.value = network.value.identicon(account.value.address);
+  return describeMessage(Request.value.params![0]);
 });
+onBeforeMount(reload);
 
 const approve = async () => {
-  if (isProcessing.value) return;
-  const { Request, Resolve } = await windowPromise;
-  const msg = Request.value.params![0] as `0x{string}`;
+  if (isProcessing.value || !shown.value) return;
   isProcessing.value = true;
+  const { bytes } = shown.value;
+  const { Resolve } = await windowPromise;
   MessageSigner({
     account: account.value,
     network: network.value,
-    payload: hexToBuffer(msg),
+    payload: bytes,
   })
     .then(Resolve.value)
     .catch(Resolve.value);
@@ -163,9 +160,7 @@ const approve = async () => {
 
 const deny = async () => {
   const { Resolve } = await windowPromise;
-  Resolve.value({
-    error: getError(ErrorCodes.userRejected),
-  });
+  Resolve.value(refusal());
 };
 </script>
 
@@ -174,37 +169,6 @@ const deny = async () => {
 @import '@/providers/ethereum/ui/styles/common-popup.less';
 
 .sign-message {
-  // Loading Screen
-  &__loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 400px;
-    gap: 16px;
-
-    p {
-      font-size: 14px;
-      color: @secondaryLabel;
-      margin: 0;
-    }
-  }
-
-  &__loading-spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid @gray01;
-    border-top-color: @primary;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   // Main Content
   &__main {
     width: 100%;
@@ -402,28 +366,13 @@ const deny = async () => {
 
   &__message-content {
     padding: 12px;
-    max-height: 200px;
-    overflow-y: auto;
-
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: @gray02;
-      border-radius: 2px;
-    }
 
     p {
       font-size: 14px;
       line-height: 1.5;
       color: @primaryLabel;
       margin: 0;
-      word-break: break-word;
+      overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
   }

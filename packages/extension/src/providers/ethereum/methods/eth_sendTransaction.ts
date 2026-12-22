@@ -1,20 +1,15 @@
 import type EthereumProvider from '..';
 import { DappMethod, invalidParams } from '@/libs/dapp-gate';
-import { asList, asObject, asText } from '@/libs/dapp-gate/params';
+import { asList, asObject } from '@/libs/dapp-gate/params';
 import { isActiveChainId, toHexChainId } from '../libs/transaction/chain-id';
+import { readTransaction } from '../libs/transaction/call-data';
 import { EthereumTransaction } from '../libs/transaction/types';
 
 const method: DappMethod<EthereumProvider, EthereumTransaction> = {
   names: ['eth_sendTransaction'],
   needs: 'account',
-  parse: params => {
-    const tx = asObject<EthereumTransaction>(
-      asList(params, 1)[0],
-      'transaction',
-    );
-    asText(tx.from, 'from');
-    return tx;
-  },
+  parse: params =>
+    readTransaction(asObject(asList(params, 1)[0], 'transaction')),
   account: tx => tx.from,
   run: ({ provider, method, params: tx, account, network, popup }) => {
     // Fork: the site's chain ID used to be signed as given, while the popup

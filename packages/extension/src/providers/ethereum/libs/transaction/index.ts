@@ -33,6 +33,35 @@ import {
 } from './op-data';
 import { bufferToHex } from '@enkryptcom/utils';
 import type { FeeFields } from './replace';
+import { maxGasCost, PreparedTransaction } from './prepared';
+
+/** Fork: what a transaction needs from the network before it can be signed. */
+interface MarketBase {
+  /** the next one the network expects */
+  nonce: number;
+  gasLimit: `0x${string}`;
+}
+type Market = MarketBase &
+  (
+    | { gasPrice: string }
+    | {
+        gasPrice?: undefined;
+        baseFeePerGas: string;
+        formattedFeeHistory: FormattedFeeHistory;
+      }
+  );
+
+interface FinalizedTransaction {
+  transaction:
+    FinalizedFeeMarketEthereumTransaction | FinalizedLegacyEthereumTransaction;
+  gasPrice?: string;
+  baseFeePerGas?: string;
+  maxPriorityFeePerGas?: string;
+  maxFeePerGas?: string;
+  gasLimit: string;
+  formattedFeeHistory?: FormattedFeeHistory;
+  finalizedTransaction: LegacyTransaction | FeeMarketEIP1559Transaction;
+}
 
 /** Represents an EVM transaction */
 class Transaction {
@@ -116,18 +145,14 @@ class Transaction {
   /**
    * Gathers the last bits of data required to serialize a transaction eg gas price, nonce, etc
    */
-  async finalizeTransaction(options: TransactionOptions): Promise<{
-    transaction:
-      | FinalizedFeeMarketEthereumTransaction
-      | FinalizedLegacyEthereumTransaction;
-    gasPrice?: string;
-    baseFeePerGas?: string;
-    maxPriorityFeePerGas?: string;
-    maxFeePerGas?: string;
-    gasLimit: string;
-    formattedFeeHistory?: FormattedFeeHistory;
-    finalizedTransaction: LegacyTransaction | FeeMarketEIP1559Transaction;
-  }> {
+  async finalizeTransaction(
+    options: TransactionOptions,
+  ): Promise<FinalizedTransaction> {
+    return this.buildTransaction(await this.lookUpMarket(), options);
+  }
+
+  /** What the network says now; everything else is in the request. */
+  private async lookUpMarket(): Promise<Market> {
     const latestBlock = await this.web3.getBlock('latest', false);
     const { isFeeMarketNetwork, feeHistory } = await this.web3
       .getFeeHistory(6, 'latest', GAS_PERCENTILES)
@@ -160,6 +185,32 @@ class Transaction {
           await safeGasForStaking(this.tx.chainId, Number(gasLimit)),
         ) as `0x${string}`;
       }
+      return { nonce, gasLimit, gasPrice };
+    }
+    // Fork: the last entry is the next block's base fee, which is already
+    // fixed; the latest block's (upstream used -2) left Economy no headroom.
+    const baseFeePerGas =
+      feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 1];
+    const formattedFeeHistory = formatFeeHistory(feeHistory);
+    if (needsNoRewardTip(formattedFeeHistory)) {
+      formattedFeeHistory.noRewardTip = await this.web3
+        .getGasPrice()
+        .then(gasPrice => getNoRewardTip(gasPrice, baseFeePerGas!))
+        .catch(() => undefined);
+    }
+    const gasLimit =
+      this.tx.gasLimit ||
+      (numberToHex(await this.estimateGas()) as `0x${string}`);
+    return { nonce, gasLimit, baseFeePerGas, formattedFeeHistory };
+  }
+
+  private async buildTransaction(
+    market: Market,
+    options: TransactionOptions,
+  ): Promise<FinalizedTransaction> {
+    const { nonce, gasLimit } = market;
+    if (market.gasPrice !== undefined) {
+      const { gasPrice } = market;
       const legacyTx: FinalizedLegacyEthereumTransaction = {
         to: this.tx.to || undefined,
         chainId: this.tx.chainId,
@@ -213,17 +264,7 @@ class Transaction {
       };
     } else {
       // Fee market transaction (post EIP1559)
-      // Fork: the last entry is the next block's base fee, which is already
-      // fixed; the latest block's (upstream used -2) left Economy no headroom.
-      const baseFeePerGas =
-        feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 1];
-      const formattedFeeHistory = formatFeeHistory(feeHistory);
-      if (needsNoRewardTip(formattedFeeHistory)) {
-        formattedFeeHistory.noRewardTip = await this.web3
-          .getGasPrice()
-          .then(gasPrice => getNoRewardTip(gasPrice, baseFeePerGas!))
-          .catch(() => undefined);
-      }
+      const { baseFeePerGas, formattedFeeHistory } = market;
       const feeMarket = this.getFeeMarketGasInfo(
         baseFeePerGas!,
         formattedFeeHistory,
@@ -234,9 +275,6 @@ class Transaction {
           if (!al.storageKeys) al.storageKeys = [];
         });
       }
-      const gasLimit =
-        this.tx.gasLimit ||
-        (numberToHex(await this.estimateGas()) as `0x${string}`);
       let maxFeePerGas = !options.totalGasPrice
         ? feeMarket.maxFeePerGas
         : options.totalGasPrice.div(toBN(gasLimit));
@@ -314,6 +352,43 @@ class Transaction {
   ): Promise<LegacyTransaction | FeeMarketEIP1559Transaction> {
     const { finalizedTransaction } = await this.finalizeTransaction(options);
     return finalizedTransaction;
+  }
+
+  /**
+   * Fork: the transaction of every fee tier, all from one look at the network,
+   * so what a popup shows for a tier is the transaction it signs.
+   */
+  async prepareTiers(): Promise<PreparedTransaction> {
+    const market = await this.lookUpMarket();
+    const types = [
+      GasPriceTypes.ECONOMY,
+      GasPriceTypes.REGULAR,
+      GasPriceTypes.FAST,
+      GasPriceTypes.FASTEST,
+    ] as const;
+    const transactions = await Promise.all(
+      types.map(gasPriceType =>
+        this.buildTransaction(market, { gasPriceType }).then(
+          ({ finalizedTransaction }) => finalizedTransaction,
+        ),
+      ),
+    );
+    const l1Fee = BigInt((await this.getOPfees(transactions[0])).toString());
+    return {
+      tiers: Object.fromEntries(
+        types.map((type, i) => [
+          type,
+          {
+            transaction: transactions[i],
+            fee: maxGasCost(transactions[i]) + l1Fee,
+          },
+        ]),
+      ) as PreparedTransaction['tiers'],
+      l1Fee,
+      nextNonce: BigInt(market.nonce),
+      goingPrice: BigInt(market.gasPrice ?? market.baseFeePerGas),
+      preparedAt: Date.now(),
+    };
   }
 
   async getMessageToSign(options: TransactionOptions): Promise<Uint8Array> {

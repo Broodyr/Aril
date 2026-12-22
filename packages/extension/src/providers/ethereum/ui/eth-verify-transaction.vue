@@ -9,62 +9,62 @@
     </template>
 
     <template #content>
-      <!-- Loading Screen -->
-      <div v-if="isLoading" class="provider-verify-transaction__loading">
-        <div class="provider-verify-transaction__loading-spinner"></div>
-        <p>Loading transaction...</p>
+      <!-- DApp Request Header -->
+      <div class="provider-verify-transaction__dapp-header">
+        <img
+          :src="Options.faviconURL"
+          class="provider-verify-transaction__dapp-favicon"
+        />
+        <div class="provider-verify-transaction__dapp-text">
+          <span class="provider-verify-transaction__dapp-label"
+            >Request from</span
+          >
+          <h4 class="provider-verify-transaction__dapp-domain">
+            {{ Options.domain }}
+          </h4>
+        </div>
+        <span v-if="shown" class="provider-verify-transaction__kind">{{
+          shown.description.title
+        }}</span>
       </div>
+
+      <signing-status
+        v-if="!shown"
+        :error="loadError"
+        loading="Loading transaction..."
+        @retry="reload"
+      />
 
       <!-- Main Content -->
       <div v-else class="provider-verify-transaction__main">
-        <!-- DApp Request Header -->
-        <div class="provider-verify-transaction__dapp-header">
-          <img
-            :src="Options.faviconURL"
-            class="provider-verify-transaction__dapp-favicon"
-          />
-          <div class="provider-verify-transaction__dapp-text">
-            <span class="provider-verify-transaction__dapp-label"
-              >Request from</span
-            >
-            <h4 class="provider-verify-transaction__dapp-domain">
-              {{ Options.domain }}
-            </h4>
-          </div>
-        </div>
+        <signing-notices v-if="topNotices.length" :notices="topNotices" />
 
         <!-- Amount Card -->
         <div
+          v-if="shown.description.sends.length"
           class="provider-verify-transaction__amount-card"
-          v-if="decodedTx && decodedTx?.tokenValue !== '0x0'"
         >
           <div class="provider-verify-transaction__amount-label">
-            You're sending
+            {{ shown.description.sendsLabel }}
           </div>
-          <div class="provider-verify-transaction__amount-main">
-            <div class="provider-verify-transaction__amount-token">
-              <img :src="decodedTx?.tokenImage || network.icon" />
+          <div
+            v-for="(sent, index) in shown.description.sends"
+            :key="index"
+            class="provider-verify-transaction__amount-main"
+          >
+            <div
+              v-if="sent.icon"
+              class="provider-verify-transaction__amount-token"
+            >
+              <img :src="sent.icon" />
             </div>
             <div class="provider-verify-transaction__amount-info">
               <div class="provider-verify-transaction__amount-value">
-                {{
-                  $filters.formatFloatingPointValue(
-                    fromBase(
-                      decodedTx?.tokenValue || '0x0',
-                      decodedTx?.tokenDecimals || 18,
-                    ),
-                  ).value
-                }}
-                <span>{{
-                  decodedTx?.tokenSymbol || network.currencyName
-                }}</span>
+                {{ sent.value }}
+                <span>{{ sent.unit }}</span>
               </div>
               <div class="provider-verify-transaction__amount-fiat">
-                {{
-                  fiatValue !== '~'
-                    ? $filters.parseCurrency(fiatValue)
-                    : fiatValue
-                }}
+                {{ fiatOf(sent) }}
               </div>
             </div>
           </div>
@@ -72,19 +72,19 @@
 
         <!-- Approval Notice -->
         <div
-          v-if="isApproval"
+          v-if="shown.description.allowance"
           class="provider-verify-transaction__approval-notice"
         >
           <div class="provider-verify-transaction__approval-badge">
             <span>Approval</span>
           </div>
           <p>
-            <strong>{{ Options.domain }}</strong> asks you to let the address
-            below (TO) spend
+            <strong>{{ Options.domain }}</strong> asks you to
+            {{ shown.description.allowance.before }}
             <span class="provider-verify-transaction__approval-amount">{{
-              approvalAmount
+              shown.description.allowance.amount
             }}</span>
-            {{ decodedTx?.tokenName || network.currencyName }}
+            {{ shown.description.allowance.after }}
           </p>
         </div>
 
@@ -131,7 +131,7 @@
           <!-- To -->
           <div class="provider-verify-transaction__flow-card">
             <div class="provider-verify-transaction__flow-indicator to">
-              <span>TO</span>
+              <span>{{ shown.description.target.label }}</span>
             </div>
             <div class="provider-verify-transaction__flow-content">
               <img
@@ -140,29 +140,21 @@
               />
               <div class="provider-verify-transaction__flow-details full">
                 <p class="provider-verify-transaction__flow-address">
-                  {{
-                    approvalSpender ||
-                    decodedTx?.tokenTo ||
-                    decodedTx?.toAddress
-                      ? network.displayAddress(
-                          (approvalSpender ||
-                            decodedTx?.tokenTo ||
-                            decodedTx?.toAddress) as string,
-                        )
-                      : '~'
-                  }}
+                  {{ shown.description.target.address }}
                 </p>
               </div>
             </div>
           </div>
         </div>
 
+        <signing-rows :rows="shown.description.rows" />
+
         <!-- Fee Section -->
         <div class="provider-verify-transaction__fee-card">
           <send-fee-select
             :in-swap="true"
             :selected="selectedFee"
-            :fee="gasCostValues[selectedFee]"
+            :fee="fees[selectedFee]"
             @open-popup="toggleSelectFee"
           />
         </div>
@@ -178,18 +170,14 @@
         </button>
 
         <div v-show="isOpenData" class="provider-verify-transaction__data-box">
-          <code>{{ decodedTx?.dataHex || '0x' }}</code>
-        </div>
-
-        <div v-if="errorMsg != ''" class="provider-verify-transaction__error">
-          <alert-icon />
-          <p>{{ errorMsg }}</p>
+          <code>{{ shown.description.data }}</code>
         </div>
       </div>
 
       <transaction-fee-view
+        v-if="shown"
         v-model="isOpenSelectFee"
-        :fees="gasCostValues"
+        :fees="fees"
         :selected="selectedFee"
         :is-header="true"
         is-popup
@@ -207,36 +195,47 @@
     </template>
 
     <template #button-right>
-      <base-button
-        title="Send"
-        :click="approve"
-        :disabled="isProcessing || errorMsg != ''"
-      />
+      <base-button title="Send" :click="approve" :disabled="!canSend" />
     </template>
   </common-popup>
 </template>
 
 <script setup lang="ts">
-import { ref, ComponentPublicInstance, onBeforeMount } from 'vue';
+import { ref, computed, ComponentPublicInstance, onBeforeMount } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import SigningRows from '@action/views/common-popup/signing-rows.vue';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
-import { getCustomError, getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
+import { getCustomError } from '@/libs/error';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
-import { DecodedTx, EthereumTransaction } from '../libs/transaction/types';
+import { parseCurrency } from '@action/utils/filters';
+import { useDescription } from '@/libs/signing/use-description';
+import { Notice } from '@/libs/signing/types';
+import { EthereumTransaction, GasCosts } from '../libs/transaction/types';
 import Transaction from '@/providers/ethereum/libs/transaction';
 import Web3Eth from 'web3-eth';
 import { EvmNetwork } from '../types/evm-network';
-import { decodeTx } from '../libs/transaction/decoder';
+import { getPrice } from '../libs/transaction/decoder';
+import {
+  describeTransaction,
+  SentAmount,
+  TransactionDescription,
+} from '../libs/transaction/describe';
+import {
+  FRESH_FOR,
+  PreparedTransaction,
+  stillStands,
+} from '../libs/transaction/prepared';
+import { lookUpToken } from '../libs/transaction/token-info';
 import { ProviderRequestOptions } from '@/types/provider';
 import BigNumber from 'bignumber.js';
 import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
-import MarketData from '@/libs/market-data';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { TransactionSigner } from './libs/signer';
@@ -246,35 +245,29 @@ import { generateAddress, bigIntToBytes } from '@ethereumjs/util';
 import ActivityState from '@/libs/activity-state';
 import { bigIntToHex, fromBase, bufferToHex } from '@enkryptcom/utils';
 import broadcastTx from '../libs/tx-broadcaster';
-import TokenSigs from '../libs/transaction/lists/tokenSigs';
-import AlertIcon from '@action/icons/send/alert-icon.vue';
-import { NetworkNames } from '@enkryptcom/types';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 
+/** What is on screen, and the very transactions it was read from. */
+interface Shown {
+  prepared: PreparedTransaction;
+  description: TransactionDescription;
+}
+
 const isProcessing = ref(false);
-const isLoading = ref(true);
 const isOpenSelectFee = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const isOpenData = ref(false);
 const TokenBalance = ref<string>('~');
-const fiatValue = ref<string>('~');
-const decodedTx = ref<DecodedTx>();
-const isApproval = ref(false);
-const approvalAmount = ref('');
-// Fork: the address an approve() hands the allowance to. TO used to show the
-// token contract, so the spender (who can move the tokens) was never shown.
-const approvalSpender = ref('');
+const nativePrice = ref<number>();
+const tokenPrice = ref<number>();
+const feeNotice = ref('');
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
-const marketdata = new MarketData();
-const gasCostValues = ref<GasFeeType>(defaultGasCostVals);
-const errorMsg = ref('');
 const account = ref<EnkryptAccount>({
   name: '',
   address: '',
 } as EnkryptAccount);
 const identicon = ref<string>('');
-const identiconTo = ref<string>(network.value.identicon(''));
 const windowPromise = WindowPromiseHandler(3);
 const Options = ref<ProviderRequestOptions>({
   domain: '',
@@ -283,260 +276,276 @@ const Options = ref<ProviderRequestOptions>({
   url: '',
   tabId: 0,
 });
-const selectedFee = ref<GasPriceTypes>(GasPriceTypes.ECONOMY);
+const selectedFee = ref<keyof GasCosts>(GasPriceTypes.REGULAR);
 
 defineExpose({ providerVerifyTransactionScrollRef });
 
-onBeforeMount(async () => {
+const getRequest = async () =>
+  (await windowPromise).Request.value.params![0] as EthereumTransaction;
+
+const prepare = async (): Promise<PreparedTransaction> =>
+  new Transaction(
+    { ...(await getRequest()) },
+    new Web3Eth(network.value.node),
+  ).prepareTiers();
+
+const describe = async (prepared: PreparedTransaction): Promise<Shown> => ({
+  prepared,
+  // the tiers only differ in their fee
+  description: await describeTransaction(
+    prepared.tiers[GasPriceTypes.REGULAR].transaction,
+    {
+      network: network.value,
+      from: account.value.address,
+      lookUpToken: contract =>
+        lookUpToken(network.value as EvmNetwork, contract),
+      nextNonce: prepared.nextNonce,
+      isNonceFromSite: (await getRequest()).nonce !== undefined,
+    },
+  ),
+});
+
+const {
+  description: shown,
+  loadError,
+  reload,
+  show,
+  fail,
+  refusal,
+} = useDescription<Shown>(async () => {
   const { Request, options } = await windowPromise;
+  Options.value = options;
   network.value = (await getNetworkByName(
     Request.value.params![2],
   )) as EvmNetwork;
-  selectedFee.value =
-    network.value.name === NetworkNames.Ethereum || NetworkNames.Binance
-      ? GasPriceTypes.REGULAR
-      : GasPriceTypes.ECONOMY;
   account.value = Request.value.params![1] as EnkryptAccount;
   identicon.value = network.value.identicon(account.value.address);
-  Options.value = options;
-  if (network.value.api) {
+  loadBalance();
+  const loaded = await describe(await prepare());
+  isOpenData.value = loaded.description.isDataOpen;
+  loadPrices(loaded.description);
+  return loaded;
+});
+onBeforeMount(reload);
+
+// Nice to have: neither is waited for, and both can fail.
+const loadBalance = async () => {
+  try {
     const api = await network.value.api();
     const balance = await api.getBalance(account.value.address);
     TokenBalance.value = fromBase(balance, network.value.decimals);
+  } catch (e) {
+    console.error(e);
   }
-  await decodeTx(
-    Request.value.params![0] as EthereumTransaction,
-    network.value as EvmNetwork,
-  ).then(decoded => {
-    if (
-      decoded.decoded &&
-      decoded.dataHex.startsWith(TokenSigs.approve) &&
-      decoded.tokenValue === '0x0'
-    ) {
-      isApproval.value = true;
-      approvalSpender.value = decoded.decodedHex![0];
-      if (
-        decoded.decodedHex![1] ===
-        '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff'
-      ) {
-        approvalAmount.value = 'any amount';
-      } else {
-        approvalAmount.value = fromBase(
-          decoded.decodedHex![1],
-          decoded.tokenDecimals,
-        );
-      }
-    }
-    const realToAddress =
-      approvalSpender.value || decoded.tokenTo || decoded.toAddress || '';
-    identiconTo.value = network.value.identicon(realToAddress!.toLowerCase());
-    decodedTx.value = decoded;
-    fiatValue.value = new BigNumber(
-      fromBase(decoded.tokenValue, decoded.tokenDecimals),
-    )
-      .times(decoded.currentPriceUSD)
-      .toFixed(2);
-  });
-  const web3 = new Web3Eth(network.value.node);
-  const tx = new Transaction(
-    Request.value.params![0] as EthereumTransaction,
-    web3,
-  );
-  await tx
-    .getGasCosts()
-    .then(async gasvals => {
-      let nativeVal = '0';
-      if (network.value.coingeckoID) {
-        await marketdata
-          .getTokenValue('1', network.value.coingeckoID, 'USD')
-          .then(val => (nativeVal = val));
-      }
-      const getConvertedVal = (type: GasPriceTypes) =>
-        fromBase(gasvals[type], network.value.decimals);
+};
+const loadPrices = ({ token }: TransactionDescription) => {
+  const net = network.value as EvmNetwork;
+  getPrice(net).then(price => (nativePrice.value = price));
+  if (token)
+    getPrice(net, token.contract).then(price => (tokenPrice.value = price));
+};
 
-      gasCostValues.value = {
-        [GasPriceTypes.ECONOMY]: {
-          nativeValue: getConvertedVal(GasPriceTypes.ECONOMY),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.ECONOMY))
-            .times(nativeVal)
-            .toString(),
-          nativeSymbol: network.value.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.REGULAR]: {
-          nativeValue: getConvertedVal(GasPriceTypes.REGULAR),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.REGULAR))
-            .times(nativeVal)
-            .toString(),
-          nativeSymbol: network.value.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.FAST]: {
-          nativeValue: getConvertedVal(GasPriceTypes.FAST),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.FAST))
-            .times(nativeVal)
-            .toString(),
-          nativeSymbol: network.value.currencyName,
-          fiatSymbol: 'USD',
-        },
-        [GasPriceTypes.FASTEST]: {
-          nativeValue: getConvertedVal(GasPriceTypes.FASTEST),
-          fiatValue: new BigNumber(getConvertedVal(GasPriceTypes.FASTEST))
-            .times(nativeVal)
-            .toString(),
-          nativeSymbol: network.value.currencyName,
-          fiatSymbol: 'USD',
-        },
-      };
-      selectedFee.value = GasPriceTypes.REGULAR;
-    })
-    .catch(e => {
-      console.log(e);
-      errorMsg.value = e.message;
-    })
-    .finally(() => {
-      isLoading.value = false;
-    });
+const identiconTo = computed(() =>
+  network.value.identicon(
+    shown.value?.description.target.address.toLowerCase() ?? '',
+  ),
+);
+const topNotices = computed<Notice[]>(() => {
+  if (!shown.value) return [];
+  const { notices, refusal: why } = shown.value.description;
+  return [
+    ...(why ? [{ level: 'danger' as const, text: why }] : []),
+    ...(feeNotice.value
+      ? [{ level: 'warning' as const, text: feeNotice.value }]
+      : []),
+    ...notices,
+  ];
+});
+const canSend = computed(
+  () =>
+    !!shown.value && !shown.value.description.refusal && !isProcessing.value,
+);
+
+const fiatOf = ({ base, token }: SentAmount): string => {
+  const price = token ? tokenPrice.value : nativePrice.value;
+  const decimals = token ? token.decimals : network.value.decimals;
+  if (price === undefined || decimals === undefined) return '~';
+  return parseCurrency(
+    new BigNumber(fromBase(base.toString(), decimals)).times(price).toFixed(2),
+  );
+};
+const fees = computed<GasFeeType>(() => {
+  if (!shown.value) return defaultGasCostVals;
+  const { tiers } = shown.value.prepared;
+  const read = (type: keyof GasCosts) => {
+    const nativeValue = fromBase(
+      tiers[type].fee.toString(),
+      network.value.decimals,
+    );
+    return {
+      nativeValue,
+      fiatValue: new BigNumber(nativeValue)
+        .times(nativePrice.value ?? 0)
+        .toString(),
+      nativeSymbol: network.value.currencyName,
+      fiatSymbol: 'USD',
+    };
+  };
+  return {
+    [GasPriceTypes.ECONOMY]: read(GasPriceTypes.ECONOMY),
+    [GasPriceTypes.REGULAR]: read(GasPriceTypes.REGULAR),
+    [GasPriceTypes.FAST]: read(GasPriceTypes.FAST),
+    [GasPriceTypes.FASTEST]: read(GasPriceTypes.FASTEST),
+  };
 });
 
+/**
+ * Whether what is on screen can still be signed as it is. After a while the
+ * network is asked again; if the transaction wouldn't do any more, the new one
+ * goes on screen instead and waits for another Send.
+ */
+const isCurrent = async (
+  { prepared }: Shown,
+  type: keyof GasCosts,
+): Promise<boolean> => {
+  if (Date.now() - prepared.preparedAt < FRESH_FOR) return true;
+  const now = await prepare();
+  if (stillStands(prepared, type, now)) return true;
+  show(await describe(now));
+  feeNotice.value =
+    'The network has moved on since this was shown, so the fee is a new one. Check it, then press Send again.';
+  // the second half of a double click must not land on the new one
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  return false;
+};
+
 const approve = async () => {
+  if (!canSend.value) return;
+  const approved = shown.value!;
+  const type = selectedFee.value;
   isProcessing.value = true;
+  feeNotice.value = '';
+  try {
+    if (!(await isCurrent(approved, type))) {
+      isProcessing.value = false;
+      return;
+    }
+  } catch (e) {
+    fail(e);
+    isProcessing.value = false;
+    return;
+  }
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value.name,
   });
-  const { Request, Resolve } = await windowPromise;
-  const web3 = new Web3Eth(network.value.node);
-  const tx = new Transaction(
-    Request.value.params![0] as EthereumTransaction,
-    web3,
-  );
-  tx.getFinalizedTransaction({ gasPriceType: selectedFee.value })
-    .then(finalizedTx => {
-      const activityState = new ActivityState();
-      TransactionSigner({
-        account: account.value,
-        network: network.value,
-        payload: finalizedTx,
-      })
-        .then(tx => {
-          const txActivity: Activity = {
-            from: account.value.address,
-            to: tx.to
-              ? tx.to.toString()
-              : bufferToHex(
-                  generateAddress(
-                    tx.getSenderAddress().toBytes(),
-                    bigIntToBytes(tx.nonce),
-                  ),
-                ),
-            // Fork: a send to yourself reads "Moving to yourself".
-            isIncoming: false,
-            isSelfTransfer: isSelfSend(
-              account.value.address,
-              tx.to?.toString(),
-              account.value.address,
-            ),
-            network: network.value.name,
-            status: ActivityStatus.pending,
-            timestamp: new Date().getTime(),
-            token: {
-              decimals: decodedTx.value?.tokenDecimals || 18,
-              icon: decodedTx.value?.tokenImage || '',
-              name: decodedTx.value?.tokenName || 'Unknown',
-              symbol: decodedTx.value?.tokenSymbol || 'UKNWN',
-              price: decodedTx.value?.currentPriceUSD.toString() || '0',
-            },
-            type: ActivityType.transaction,
-            value: decodedTx.value?.tokenValue || '0x0',
-            transactionHash: '',
-          };
-          const onHash = (hash: string) => {
-            trackSendEvents(SendEventType.SendAPIComplete, {
-              network: network.value.name,
-            });
-            activityState
-              .addActivities(
-                [
-                  {
-                    ...txActivity,
-                    ...{
-                      transactionHash: hash,
-                      nonce: bigIntToHex(finalizedTx.nonce),
-                      // Fork: so Speed up and Cancel can rebuild it.
-                      signedTx: bufferToHex(tx.serialize()),
-                    },
-                  },
-                ],
-                {
-                  address: txActivity.from,
-                  network: network.value.name,
-                },
-              )
-              .catch(console.error)
-              .then(() => {
-                Resolve.value({
-                  result: JSON.stringify(hash),
-                });
-              });
-          };
-          broadcastTx(bufferToHex(tx.serialize()), network.value.name)
-            .then(onHash)
-            .catch(() => {
-              web3
-                .sendSignedTransaction(bufferToHex(tx.serialize()))
-                .on('transactionHash', onHash)
-                .on('error', error => {
-                  txActivity.status = ActivityStatus.failed;
-                  activityState
-                    .addActivities([txActivity], {
-                      address: txActivity.from,
-                      network: network.value.name,
-                    })
-                    .catch(console.error)
-                    .then(() => {
-                      trackSendEvents(SendEventType.SendAPIFailed, {
-                        network: network.value.name,
-                        error: error.message,
-                      });
-                      Resolve.value({
-                        error: getCustomError(error.message),
-                      });
-                    });
-                });
-            });
-        })
-        .catch(err => {
-          trackSendEvents(SendEventType.SendAPIFailed, {
-            network: network.value.name,
-            error: err.error,
-          });
-          Resolve.value(err);
-        });
-    })
-    .catch(e => {
-      // Fork: a failed fee or gas lookup here left the popup spinning and
-      // the dApp without an answer; show it so the user can decline.
-      isProcessing.value = false;
-      errorMsg.value = e?.message ?? String(e);
-      console.error(e);
+  const { Resolve } = await windowPromise;
+  const { transaction } = approved.prepared.tiers[type];
+  try {
+    const signed = await TransactionSigner({
+      account: account.value,
+      network: network.value,
+      payload: transaction,
     });
+    const rawTx = bufferToHex(signed.serialize());
+    const { sends, token } = approved.description;
+    const [sent] = sends;
+    const listed = sent ? sent.token : token;
+    const txActivity: Activity = {
+      from: account.value.address,
+      to: signed.to
+        ? signed.to.toString()
+        : bufferToHex(
+            generateAddress(
+              signed.getSenderAddress().toBytes(),
+              bigIntToBytes(signed.nonce),
+            ),
+          ),
+      // Fork: a send to yourself reads "Moving to yourself".
+      isIncoming: false,
+      isSelfTransfer: isSelfSend(
+        account.value.address,
+        signed.to?.toString(),
+        account.value.address,
+      ),
+      network: network.value.name,
+      status: ActivityStatus.pending,
+      timestamp: new Date().getTime(),
+      token: listed
+        ? {
+            decimals: listed.decimals ?? 0,
+            icon: listed.icon ?? network.value.icon,
+            name: listed.name,
+            symbol: listed.symbol || 'UNKNWN',
+            price: (tokenPrice.value ?? 0).toString(),
+          }
+        : {
+            decimals: network.value.decimals,
+            icon: network.value.icon,
+            name: network.value.currencyName,
+            symbol: network.value.currencyName,
+            price: (nativePrice.value ?? 0).toString(),
+          },
+      type: ActivityType.transaction,
+      value: bigIntToHex(sent?.base ?? 0n),
+      transactionHash: '',
+    };
+    const addActivity = (activity: Activity) =>
+      new ActivityState()
+        .addActivities([activity], {
+          address: activity.from,
+          network: network.value.name,
+        })
+        .catch(console.error);
+    const onHash = async (hash: string) => {
+      trackSendEvents(SendEventType.SendAPIComplete, {
+        network: network.value.name,
+      });
+      await addActivity({
+        ...txActivity,
+        transactionHash: hash,
+        nonce: bigIntToHex(transaction.nonce),
+        // Fork: so Speed up and Cancel can rebuild it.
+        signedTx: rawTx,
+      });
+      Resolve.value({ result: JSON.stringify(hash) });
+    };
+    broadcastTx(rawTx, network.value.name)
+      .then(onHash)
+      .catch(() => {
+        new Web3Eth(network.value.node)
+          .sendSignedTransaction(rawTx)
+          .on('transactionHash', onHash)
+          .on('error', async error => {
+            await addActivity({ ...txActivity, status: ActivityStatus.failed });
+            trackSendEvents(SendEventType.SendAPIFailed, {
+              network: network.value.name,
+              error: error.message,
+            });
+            Resolve.value({ error: getCustomError(error.message) });
+          });
+      });
+  } catch (err: any) {
+    trackSendEvents(SendEventType.SendAPIFailed, {
+      network: network.value.name,
+      error: err?.error,
+    });
+    Resolve.value(err);
+  }
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {
     network: network.value.name,
   });
   const { Resolve } = await windowPromise;
-  Resolve.value({
-    error: getError(ErrorCodes.userRejected),
-  });
+  Resolve.value(refusal());
 };
 
 const toggleSelectFee = () => {
-  isOpenSelectFee.value = !isOpenSelectFee.value;
+  if (!isProcessing.value) isOpenSelectFee.value = !isOpenSelectFee.value;
 };
 const selectFee = (type: GasPriceTypes) => {
-  selectedFee.value = type;
-  toggleSelectFee();
+  selectedFee.value = type as keyof GasCosts;
+  isOpenSelectFee.value = false;
 };
 const toggleData = () => {
   isOpenData.value = !isOpenData.value;
@@ -551,37 +560,6 @@ const toggleData = () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-
-  // Loading Screen
-  &__loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 400px;
-    gap: 16px;
-
-    p {
-      font-size: 14px;
-      color: @secondaryLabel;
-      margin: 0;
-    }
-  }
-
-  &__loading-spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid @gray01;
-    border-top-color: @primary;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
 
   // Main Content
   &__main {
@@ -645,6 +623,20 @@ const toggleData = () => {
     text-overflow: ellipsis;
   }
 
+  &__kind {
+    flex-shrink: 0;
+    max-width: 45%;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: @primaryBg;
+    border: 1px solid @gray02;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+    color: @primaryLabel;
+    text-align: center;
+  }
+
   // Amount Card
   &__amount-card {
     width: 100%;
@@ -669,6 +661,10 @@ const toggleData = () => {
     display: flex;
     align-items: center;
     gap: 12px;
+
+    & + & {
+      margin-top: 12px;
+    }
   }
 
   &__amount-token {
@@ -697,6 +693,7 @@ const toggleData = () => {
     font-weight: 700;
     color: white;
     line-height: 1.2;
+    overflow-wrap: anywhere;
     display: flex;
     align-items: baseline;
     gap: 6px;
@@ -930,7 +927,7 @@ const toggleData = () => {
     border-radius: 8px;
     padding: 10px;
     margin-top: 6px;
-    max-height: 70px;
+    max-height: 140px;
     overflow-y: auto;
     box-sizing: border-box;
 
@@ -939,36 +936,6 @@ const toggleData = () => {
       font-size: 10px;
       color: @secondaryLabel;
       word-break: break-all;
-      line-height: 1.4;
-    }
-  }
-
-  // Error Message
-  &__error {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
-    padding: 10px 12px;
-    background: rgba(249, 89, 89, 0.08);
-    border-radius: 8px;
-    width: 100%;
-    box-sizing: border-box;
-
-    // Fork: other providers' unscoped popup styles position this icon absolutely.
-    svg {
-      position: static;
-      margin: 0;
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-      color: @error;
-    }
-
-    p {
-      font-size: 12px;
-      color: @error;
-      margin: 0;
       line-height: 1.4;
     }
   }

@@ -5,37 +5,36 @@
     </template>
 
     <template #content>
-      <!-- Loading Screen -->
-      <div v-if="isLoading" class="sign-typedata__loading">
-        <div class="sign-typedata__loading-spinner"></div>
-        <p>Loading message...</p>
+      <!-- DApp Request Header -->
+      <div class="sign-typedata__dapp-header">
+        <img
+          :src="Options.faviconURL"
+          class="sign-typedata__dapp-favicon"
+          @error="handleFaviconError"
+        />
+        <div class="sign-typedata__dapp-text">
+          <span class="sign-typedata__dapp-label">Signature request from</span>
+          <h4 class="sign-typedata__dapp-domain">{{ Options.domain }}</h4>
+        </div>
       </div>
+
+      <signing-status
+        v-if="!shown"
+        :error="loadError"
+        loading="Loading message..."
+        @retry="reload"
+      />
 
       <!-- Main Content -->
       <div v-else class="sign-typedata__main">
-        <!-- DApp Request Header -->
-        <div class="sign-typedata__dapp-header">
-          <img
-            :src="Options.faviconURL"
-            class="sign-typedata__dapp-favicon"
-            @error="handleFaviconError"
-          />
-          <div class="sign-typedata__dapp-text">
-            <span class="sign-typedata__dapp-label"
-              >Signature request from</span
-            >
-            <h4 class="sign-typedata__dapp-domain">{{ Options.domain }}</h4>
-          </div>
-        </div>
-
         <!-- Security Notice -->
         <div
           class="sign-typedata__security-notice"
-          :class="{ 'is-permit': isPermitSignature }"
+          :class="{ 'is-permit': shown.permit }"
         >
           <div class="sign-typedata__security-icon">
             <svg
-              v-if="isPermitSignature"
+              v-if="shown.permit"
               width="18"
               height="18"
               viewBox="0 0 24 24"
@@ -60,21 +59,18 @@
           </div>
           <div class="sign-typedata__security-text">
             <span class="sign-typedata__security-title">
-              {{
-                isPermitSignature
-                  ? 'Token Approval Signature'
-                  : 'Signature Request'
-              }}
+              {{ shown.permit?.title ?? 'Signature Request' }}
             </span>
             <p class="sign-typedata__security-desc">
               {{
-                isPermitSignature
-                  ? 'This signature authorizes token spending without a transaction.'
-                  : 'Only sign if you trust this site. Signing does not cost gas.'
+                shown.permit?.text ??
+                'Only sign if you trust this site. Signing does not cost gas.'
               }}
             </p>
           </div>
         </div>
+
+        <signing-notices :notices="shown.notices" />
 
         <!-- Signer Account -->
         <div class="sign-typedata__signer-card">
@@ -88,52 +84,51 @@
           </div>
         </div>
 
+        <!-- Permit Details (if applicable) -->
+        <div v-if="shown.permit" class="sign-typedata__permit-details">
+          <template v-for="token in shown.permit.tokens" :key="token.contract">
+            <div class="sign-typedata__permit-row">
+              <span class="sign-typedata__permit-label">Token</span>
+              <span class="sign-typedata__permit-value">{{ token.name }}</span>
+            </div>
+            <div class="sign-typedata__permit-row">
+              <span class="sign-typedata__permit-label">Amount</span>
+              <span
+                class="sign-typedata__permit-value"
+                :class="{ unlimited: token.isUnlimited }"
+              >
+                {{ token.amount }}
+              </span>
+            </div>
+            <div class="sign-typedata__permit-row stacked">
+              <span class="sign-typedata__permit-label">Token contract</span>
+              <span class="sign-typedata__permit-value address">{{
+                token.contract
+              }}</span>
+              <small v-if="token.note">{{ token.note }}</small>
+            </div>
+          </template>
+          <div class="sign-typedata__permit-row stacked">
+            <span class="sign-typedata__permit-label">Spender</span>
+            <span class="sign-typedata__permit-value address">{{
+              shown.permit.spender
+            }}</span>
+          </div>
+        </div>
+        <signing-rows v-if="shown.permit" :rows="shown.permit.rows" />
+
         <!-- Message Content -->
         <div class="sign-typedata__message-section">
           <div class="sign-typedata__message-header">
             <span class="sign-typedata__message-title">Message Details</span>
-            <span class="sign-typedata__message-type">{{
-              messageTypeLabel
-            }}</span>
+            <span class="sign-typedata__message-type">{{ shown.type }}</span>
           </div>
           <div class="sign-typedata__message-content">
             <JsonTreeView
-              v-if="message !== ''"
-              :data="message"
-              :max-depth="2"
-              :root-key-string="'Typed Data'"
+              :data="shown.fields"
+              :max-depth="100"
+              :root-key-string="'Signed data'"
             />
-            <div v-else class="sign-typedata__message-empty">
-              No message data available
-            </div>
-          </div>
-        </div>
-
-        <!-- Permit Details (if applicable) -->
-        <div
-          v-if="isPermitSignature && permitDetails"
-          class="sign-typedata__permit-details"
-        >
-          <div class="sign-typedata__permit-row">
-            <span class="sign-typedata__permit-label">Token</span>
-            <span class="sign-typedata__permit-value">{{
-              permitDetails.token
-            }}</span>
-          </div>
-          <div class="sign-typedata__permit-row">
-            <span class="sign-typedata__permit-label">Spender</span>
-            <span class="sign-typedata__permit-value address">{{
-              permitDetails.spender
-            }}</span>
-          </div>
-          <div class="sign-typedata__permit-row">
-            <span class="sign-typedata__permit-label">Amount</span>
-            <span
-              class="sign-typedata__permit-value"
-              :class="{ unlimited: permitDetails.isUnlimited }"
-            >
-              {{ permitDetails.amount }}
-            </span>
           </div>
         </div>
       </div>
@@ -147,7 +142,7 @@
       <base-button
         :title="isProcessing ? 'Signing...' : 'Sign'"
         :click="approve"
-        :disabled="isProcessing"
+        :disabled="!shown || isProcessing"
       />
     </template>
   </common-popup>
@@ -158,14 +153,16 @@ import { JsonTreeView } from '@/libs/json-tree-view';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import { getError } from '@/libs/error';
-import { ErrorCodes } from '@/providers/ethereum/types';
+import SigningStatus from '@action/views/common-popup/signing-status.vue';
+import SigningRows from '@action/views/common-popup/signing-rows.vue';
+import SigningNotices from '@action/views/common-popup/signing-notices.vue';
+import { useDescription } from '@/libs/signing/use-description';
 import { WindowPromiseHandler } from '@/libs/window-promise';
-import { onMounted, ref, computed } from 'vue';
+import { onBeforeMount, ref } from 'vue';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { ProviderRequestOptions } from '@/types/provider';
-import { SignTypedDataVersion } from '@metamask/eth-sig-util';
-import { sanitizeData } from '@/providers/ethereum/libs/sanitize-typed-data';
+import { lookUpToken } from '../libs/transaction/token-info';
+import { describeTypedData } from '../libs/typed-data/describe';
 import { EvmNetwork } from '../types/evm-network';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { TypedMessageSigner } from './libs/signer';
@@ -184,121 +181,57 @@ const Options = ref<ProviderRequestOptions>({
   url: '',
   tabId: 0,
 });
-const message = ref<string>('');
-const isLoading = ref<boolean>(true);
 const isProcessing = ref<boolean>(false);
-const parsedTypedData = ref<any>(null);
-
-// Detect if this is a permit signature (EIP-2612)
-const isPermitSignature = computed(() => {
-  if (!parsedTypedData.value) return false;
-  const primaryType = parsedTypedData.value.primaryType?.toLowerCase() || '';
-  const types = parsedTypedData.value.types || {};
-  return (
-    primaryType.includes('permit') ||
-    !!types.Permit ||
-    !!types.PermitSingle ||
-    !!types.PermitBatch
-  );
-});
-
-// Extract permit details for display
-const permitDetails = computed(() => {
-  if (!isPermitSignature.value || !parsedTypedData.value) return null;
-  const msg = parsedTypedData.value.message || {};
-  const domain = parsedTypedData.value.domain || {};
-
-  let amount = msg.value || msg.amount || '';
-  let isUnlimited = false;
-
-  // Check for unlimited approval (max uint256)
-  if (
-    amount ===
-      '115792089237316195423570985008687907853269984665640564039457584007913129639935' ||
-    amount ===
-      '0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff' ||
-    BigInt(amount || 0) >=
-      BigInt('0xffffffffffffffffffffffffffffffffffffffffffff')
-  ) {
-    amount = 'Unlimited';
-    isUnlimited = true;
-  }
-
-  return {
-    token: domain.name || 'Unknown Token',
-    spender: msg.spender
-      ? `${msg.spender.slice(0, 6)}...${msg.spender.slice(-4)}`
-      : 'Unknown',
-    amount: isUnlimited ? 'Unlimited' : amount,
-    isUnlimited,
-  };
-});
-
-// Message type label for display
-const messageTypeLabel = computed(() => {
-  if (!parsedTypedData.value) return 'EIP-712';
-  const primaryType = parsedTypedData.value.primaryType;
-  if (primaryType) return primaryType;
-  return 'EIP-712';
-});
-
 // Handle favicon load errors
 const handleFaviconError = (e: Event) => {
   const img = e.target as HTMLImageElement;
   img.src = network.value.icon;
 };
 
-onMounted(async () => {
-  try {
-    const { Request, options } = await windowPromise;
-    network.value = (await getNetworkByName(
-      Request.value.params![3],
-    )) as EvmNetwork;
-    account.value = Request.value.params![1] as EnkryptAccount;
-    identicon.value = network.value.identicon(account.value.address);
-    Options.value = options;
-
-    const version = Request.value.params![2] as SignTypedDataVersion;
-    if (version === SignTypedDataVersion.V1) {
-      message.value = JSON.stringify(Request.value.params![0]);
-    } else {
-      let parsedJSON = Request.value.params![0];
-      if (typeof parsedJSON === 'string') parsedJSON = JSON.parse(parsedJSON);
-      parsedTypedData.value = parsedJSON;
-      const sanitized = sanitizeData(parsedJSON, version);
-      message.value = JSON.stringify(sanitized);
-    }
-  } catch (e) {
-    console.error(e);
-  } finally {
-    isLoading.value = false;
-  }
+const {
+  description: shown,
+  loadError,
+  reload,
+  refusal,
+} = useDescription(async () => {
+  const { Request, options } = await windowPromise;
+  Options.value = options;
+  network.value = (await getNetworkByName(
+    Request.value.params![3],
+  )) as EvmNetwork;
+  account.value = Request.value.params![1] as EnkryptAccount;
+  identicon.value = network.value.identicon(account.value.address);
+  return describeTypedData(
+    Request.value.params![0],
+    Request.value.params![2] as string,
+    {
+      network: network.value,
+      from: account.value.address,
+      lookUpToken: contract =>
+        lookUpToken(network.value as EvmNetwork, contract),
+    },
+  );
 });
+onBeforeMount(reload);
 
 const approve = async () => {
-  if (isProcessing.value) return;
+  if (isProcessing.value || !shown.value) return;
   isProcessing.value = true;
-
-  try {
-    const { Request, Resolve } = await windowPromise;
-    const version = Request.value.params![2] as SignTypedDataVersion;
-    const typedData = Request.value.params![0];
-    TypedMessageSigner({
-      account: account.value,
-      network: network.value,
-      version: version as any,
-      typedData,
-    })
-      .then(Resolve.value)
-      .catch(Resolve.value);
-  } catch {
-    isProcessing.value = false;
-  }
+  const { data, version } = shown.value;
+  const { Resolve } = await windowPromise;
+  TypedMessageSigner({
+    account: account.value,
+    network: network.value,
+    version: version as any,
+    typedData: data,
+  })
+    .then(Resolve.value)
+    .catch(Resolve.value);
 };
 
 const deny = async () => {
   const { Resolve } = await windowPromise;
-  Resolve.value({ error: getError(ErrorCodes.userRejected) });
+  Resolve.value(refusal());
 };
 </script>
 
@@ -307,37 +240,6 @@ const deny = async () => {
 @import '@/providers/ethereum/ui/styles/common-popup.less';
 
 .sign-typedata {
-  // Loading Screen
-  &__loading {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    min-height: 400px;
-    gap: 16px;
-
-    p {
-      font-size: 14px;
-      color: @secondaryLabel;
-      margin: 0;
-    }
-  }
-
-  &__loading-spinner {
-    width: 40px;
-    height: 40px;
-    border: 3px solid @gray01;
-    border-top-color: @primary;
-    border-radius: 50%;
-    animation: spin 0.8s linear infinite;
-  }
-
-  @keyframes spin {
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
   // Main Content
   &__main {
     width: 100%;
@@ -549,29 +451,8 @@ const deny = async () => {
 
   &__message-content {
     padding: 8px 12px;
-    max-height: 180px;
-    overflow-y: auto;
     font-size: 13px;
-
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    &::-webkit-scrollbar-thumb {
-      background: @gray02;
-      border-radius: 2px;
-    }
-  }
-
-  &__message-empty {
-    color: @secondaryLabel;
-    font-size: 13px;
-    text-align: center;
-    padding: 16px;
+    overflow-wrap: anywhere;
   }
 
   // Permit Details
@@ -592,6 +473,19 @@ const deny = async () => {
     &:not(:last-child) {
       border-bottom: 1px solid rgba(245, 158, 11, 0.08);
     }
+
+    // addresses are shown whole, so they get their own line
+    &.stacked {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 2px;
+    }
+
+    small {
+      font-size: 12px;
+      line-height: 16px;
+      color: @secondaryLabel;
+    }
   }
 
   &__permit-label {
@@ -603,6 +497,13 @@ const deny = async () => {
     font-size: 12px;
     font-weight: 600;
     color: @primaryLabel;
+    min-width: 0;
+    margin-left: 12px;
+    overflow-wrap: anywhere;
+
+    .stacked & {
+      margin-left: 0;
+    }
 
     &.address {
       font-family: 'SF Mono', 'Roboto Mono', monospace;

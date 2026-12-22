@@ -70,9 +70,7 @@ export default async (
     return decodeTx(activity, network as EvmNetwork).then(txData => {
       return {
         from: activity.from,
-        to: activity.contractAddress
-          ? activity.contractAddress
-          : txData.tokenTo!,
+        to: activity.contractAddress || txData.tokenTo,
         isIncoming: activity.from !== address,
         isSelfTransfer: isSelfSend(activity.from, activity.to, address),
         network: network.name,

@@ -40,8 +40,7 @@ export interface EthereumTransaction {
   type?: `0x${string}`;
 }
 
-export interface FinalizedLegacyEthereumTransaction
-  extends EthereumTransaction {
+export interface FinalizedLegacyEthereumTransaction extends EthereumTransaction {
   data: `0x${string}`;
   gasLimit: `0x${string}`;
   gasPrice: `0x${string}`;
@@ -49,8 +48,10 @@ export interface FinalizedLegacyEthereumTransaction
   to: `0x${string}` | undefined;
   value: `0x${string}`;
 }
-export interface FinalizedFeeMarketEthereumTransaction
-  extends Omit<EthereumTransaction, 'gasPrice'> {
+export interface FinalizedFeeMarketEthereumTransaction extends Omit<
+  EthereumTransaction,
+  'gasPrice'
+> {
   data: `0x${string}`;
   gasLimit: `0x${string}`;
   maxPriorityFeePerGas: `0x${string}`;
@@ -60,34 +61,22 @@ export interface FinalizedFeeMarketEthereumTransaction
   value: `0x${string}`;
   type: '0x02';
 }
+/** What Activity shows of a transaction. */
 export interface DecodedTx {
-  toAddress?: string;
-  isContractCreation: boolean;
-  currentPriceUSD: number;
-  tokenValue: string;
-  tokenDecimals: number;
-  tokenSymbol: string;
+  tokenTo: string;
   tokenName: string;
+  tokenSymbol: string;
   tokenImage: string;
-  tokenTo: string | null;
-  dataHex: string;
-  decodedHex?: string[];
-  decoded: boolean;
+  tokenDecimals: number;
+  tokenValue: string;
+  /** 0 when there is none */
+  currentPriceUSD: number;
 }
 
 export interface TransactionOptions {
   gasPriceType: GasPriceTypes;
   totalGasPrice?: BN;
 }
-export interface DataDecodeResponse {
-  decoded: boolean;
-  values: string[];
-  function?: string;
-  tokenValue?: string;
-  tokenTo?: string;
-  isToken: boolean;
-}
-
 export interface GasCosts {
   [GasPriceTypes.ECONOMY]: string;
   [GasPriceTypes.REGULAR]: string;
