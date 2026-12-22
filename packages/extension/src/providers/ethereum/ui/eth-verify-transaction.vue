@@ -619,9 +619,8 @@ const toggleData = () => {
     font-weight: 600;
     color: @primaryLabel;
     margin: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    // whole, since the end is what tells sites apart
+    overflow-wrap: anywhere;
   }
 
   &__kind {

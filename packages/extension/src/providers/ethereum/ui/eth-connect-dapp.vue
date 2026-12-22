@@ -374,9 +374,8 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
         line-height: 16px;
         color: @secondaryLabel;
         margin: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        // whole, since the end is what tells sites apart
+        overflow-wrap: anywhere;
       }
     }
 

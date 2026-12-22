@@ -39,6 +39,7 @@ body {
     box-sizing: border-box;
     position: relative;
     overflow: hidden;
+    overflow-wrap: break-word;
   }
 }
 </style>

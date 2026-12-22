@@ -1,5 +1,5 @@
-/// <reference types="chrome" />
 import { v4 as randomUUID } from 'uuid';
+import type { Runtime } from 'webextension-polyfill';
 import {
   CHANNEL,
   lostAnswer,
@@ -19,10 +19,13 @@ const STABLE_MS = 5_000;
 /** The page may repeat a request until it hears that it was received. */
 const FORGET_MS = 30_000;
 
-export const relay = (window: Window, runtime: typeof chrome.runtime) => {
+/** `runtime` as the browser gives it: this script does without the polyfill */
+export type ScriptRuntime = Pick<Runtime.Static, 'connect' | 'lastError'>;
+
+export const relay = (window: Window, runtime: ScriptRuntime) => {
   const self = randomUUID();
   let connection = 0;
-  let port: chrome.runtime.Port | undefined;
+  let port: Runtime.Port | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
   const known = new Set<string>();
@@ -57,7 +60,7 @@ export const relay = (window: Window, runtime: typeof chrome.runtime) => {
   const connect = () => {
     clearTimeout(retry);
     if (port) return;
-    let opened: chrome.runtime.Port;
+    let opened: Runtime.Port;
     try {
       opened = runtime.connect();
     } catch {
@@ -66,9 +69,11 @@ export const relay = (window: Window, runtime: typeof chrome.runtime) => {
     const since = Date.now();
     port = opened;
     connection++;
-    opened.onMessage.addListener((message: ToPage) =>
-      message.type === 'answer' ? answer(message) : tellPage(message),
-    );
+    opened.onMessage.addListener(message => {
+      const news = message as ToPage;
+      if (news.type === 'answer') answer(news);
+      else tellPage(news);
+    });
     opened.onDisconnect.addListener(() => {
       void runtime.lastError;
       if (port !== opened) return;
