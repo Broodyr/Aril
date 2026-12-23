@@ -33,6 +33,14 @@ const start = async () => {
   page.ethereum.on('message', (m: any) => blocks.push(m.data.result));
   return { page, blocks };
 };
+/** the node the page's provider is connected to, once it is */
+const connected = (url: string) =>
+  vi.waitFor(() => {
+    const used = state.sockets.filter(isUsed);
+    expect(urls(used)).toEqual([url]);
+    expect(used[0].readyState).toBe(1);
+    return used[0];
+  }, 10_000);
 const say = (socket: any, block: string) =>
   socket.emit('message', {
     data: JSON.stringify({
@@ -49,29 +57,29 @@ afterEach(() => shown?.window.fire('pagehide'));
 describe('When a site’s network changes', () => {
   it('block notifications arrive over each WebSocket node, and only the last', async () => {
     const { page, blocks } = await start();
-    const [first] = state.sockets.filter(isUsed);
+    const heard = (...expected: string[]) =>
+      vi.waitFor(() => expect(blocks).toEqual(expected), 10_000);
+    const first = await connected(ws[0].node);
     say(first, 'first');
-    await pause();
-    expect(blocks).toEqual(['first']);
+    await heard('first');
 
     await switchTo(page, http[0]); // from WebSocket to HTTP
-    expect(state.sockets.filter(isUsed)).toEqual([]);
+    await vi.waitFor(() =>
+      expect(urls(state.sockets.filter(isUsed))).toEqual([]),
+    );
     say(first, 'late');
     await switchTo(page, ws[1]); // and back
-    const second = state.sockets.filter(isUsed);
-    expect(urls(second)).toEqual([ws[1].node]);
-    say(second[0], 'second');
+    const second = await connected(ws[1].node);
     say(first, 'late');
-    await pause();
-    expect(blocks).toEqual(['first', 'second']);
+    say(second, 'second');
+    await heard('first', 'second');
 
     await switchTo(page, ws[2]); // from WebSocket to WebSocket
-    const third = state.sockets.filter(isUsed);
-    expect(urls(third)).toEqual([ws[2].node]);
-    say(third[0], 'third');
-    say(second[0], 'late');
-    await pause();
-    expect(blocks).toEqual(['first', 'second', 'third']);
+    const third = await connected(ws[2].node);
+    // in this order: what is said last arrives last
+    say(second, 'late');
+    say(third, 'third');
+    await heard('first', 'second', 'third');
   });
 
   it.each([
@@ -80,9 +88,11 @@ describe('When a site’s network changes', () => {
   ])('calls under way end with an error (to %s)', async (_name, next) => {
     const { page } = await start();
     // the node never answers this one
-    state.sockets.filter(isUsed)[0].send = () => {};
+    const node = await connected(ws[0].node);
+    const sent: string[] = [];
+    node.send = (data: string) => sent.push(data);
     const asked = settle(page.ethereum.request({ method: 'eth_call' }));
-    await pause();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
     await switchTo(page, next);
     expect(await asked).toMatchObject({
       code: expect.toSatisfy(code => [4900, 4901].includes(code)),
@@ -95,7 +105,7 @@ describe('When a site’s network changes', () => {
     const { page } = await start();
     await switchTo(page, http[0]);
     await switchTo(page, ws[1]);
-    expect(state.sockets.filter(isUsed)).toHaveLength(1);
+    await connected(ws[1].node);
     await openPage('https://elsewhere.example/', page.tabId);
     await vi.waitFor(() =>
       expect(state.sockets.filter(isUsed)).toHaveLength(0),
