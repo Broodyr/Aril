@@ -198,6 +198,11 @@ export const solanaChain = () => ({
   accounts: {} as Record<string, number>,
   /** base units of MINT by owner; an owner listed has a token account */
   tokens: {} as Record<string, bigint>,
+  /** addresses that aren't wallets: who owns them, and their data */
+  special: {} as Record<
+    string,
+    { owner: string; size?: number; type?: number; executable?: boolean }
+  >,
   priorityFee: 3000,
   /** lamports for one signature and what the compute budget adds */
   fee: (_message: string): number => 5000,
@@ -280,6 +285,20 @@ export const solanaAnswer = (
       });
       if (params[0] === MINT)
         return ok(info(TOKEN_PROGRAM_ID, Buffer.alloc(82)));
+      const special = chain.special[params[0]];
+      if (special) {
+        const data = Buffer.alloc(special.size ?? 0);
+        if (special.type !== undefined) data[165] = special.type;
+        return ok({
+          ...info(new PublicKey(special.owner), data),
+          executable: !!special.executable,
+        });
+      }
+      if (chain.accounts[params[0]])
+        return ok({
+          ...info(SystemProgram.programId, Buffer.alloc(0)),
+          lamports: chain.accounts[params[0]],
+        });
       const owner = Object.keys(chain.tokens).find(
         o => tokenAccountOf(o) === params[0],
       );
@@ -337,6 +356,8 @@ export const startWorld = () => {
     solana: solanaChain(),
     /** names and what they lead to */
     names: {} as Record<string, string | null | Promise<string | null>>,
+    /** the coins the last name was looked up for */
+    askedCoins: [] as string[],
     /** goes first: undefined leaves the answer to the others */
     before: undefined as
       undefined | ((what: string, params: any) => unknown | Promise<unknown>),

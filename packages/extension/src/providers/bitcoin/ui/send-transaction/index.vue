@@ -121,10 +121,12 @@
           />
         </transaction-fee-view>
 
-        <label v-if="plan.oddFee" class="send-transaction__odd-fee">
-          <input v-model="isFeeAccepted" type="checkbox" />
-          <span>{{ plan.oddFee }} Use this fee anyway.</span>
-        </label>
+        <send-consent
+          v-if="plan.oddFee"
+          v-model="isFeeAccepted"
+          :text="plan.oddFee"
+          agree="Use this fee anyway."
+        />
 
         <send-alert v-show="problem" :error-msg="problem" />
 
@@ -177,6 +179,8 @@ import SendLoadError from '@/providers/common/ui/send-transaction/send-load-erro
 import AssetsSelectList from '@action/views/assets-select-list/index.vue';
 import SendTokenSelect from './components/send-token-select.vue';
 import SendAlert from '@/providers/common/ui/send-transaction/send-alert.vue';
+import SendConsent from '@/providers/common/ui/send-transaction/send-consent.vue';
+import { useConsent } from '@/providers/common/ui/send-transaction/use-consent';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
@@ -316,14 +320,7 @@ const plan = computed(() =>
   }),
 );
 
-/** the text the user agreed to: another fee or amount has to be agreed anew */
-const acceptedFee = ref('');
-const isFeeAccepted = computed({
-  get: () => acceptedFee.value === plan.value.oddFee || !plan.value.oddFee,
-  set: isAccepted => {
-    acceptedFee.value = isAccepted ? plan.value.oddFee : '';
-  },
-});
+const isFeeAccepted = useConsent(() => plan.value.oddFee);
 
 // A failed fee lookup no longer matters once a custom rate is entered.
 const ratesError = computed(() =>
@@ -566,26 +563,6 @@ const send = () => {
 
   &__warning {
     color: @warningText;
-  }
-
-  &__odd-fee {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    margin: 0 28px 8px 28px;
-    padding: 10px 12px;
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    border-radius: 10px;
-    background: rgba(245, 158, 11, 0.1);
-    font-size: 13px;
-    line-height: 18px;
-    color: @primaryLabel;
-    cursor: pointer;
-
-    input {
-      flex-shrink: 0;
-      margin: 2px 0 0;
-    }
   }
 
   &__buttons {

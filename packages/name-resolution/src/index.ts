@@ -43,16 +43,13 @@ class NameResolver {
     name: string,
     coin: CoinType = "ETH",
   ): Promise<string | null> {
-    return this.initDone.then(() => {
-      if (this.rns.isSupportedName(name))
-        return this.rns.resolveAddress(name, coin);
-      if (this.ud.isSupportedName(name))
-        return this.ud.resolveAddress(name, coin);
-      if (this.ens.isSupportedName(name))
-        return this.ens.resolveAddress(name, coin);
-
-      return null;
-    });
+    await this.initDone;
+    const resolver = [this.rns, this.ud, this.ens].find((r) =>
+      r.isSupportedName(name),
+    );
+    const address = await resolver?.resolveAddress(name, coin);
+    // Fork: a registered name without an address leads to the zero address
+    return !address || /^0x0+$/.test(address) ? null : address;
   }
 }
 export { ENSResolver, UDResolver, CoinType };

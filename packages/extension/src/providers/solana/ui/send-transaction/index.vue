@@ -90,6 +90,13 @@
 
         <send-fee-select :selected="view.tier" :fee="fee" />
 
+        <send-consent
+          v-if="plan.warning"
+          v-model="isAgreed"
+          :text="plan.warning"
+          agree="Send to it anyway."
+        />
+
         <send-alert v-show="problem" :error-msg="problem" />
 
         <div class="send-transaction__buttons">
@@ -106,7 +113,7 @@
               v-else
               :title="titleOf(plan.amount)"
               :click="send"
-              :disabled="!plan.canSend"
+              :disabled="!plan.canSend || !isAgreed"
             />
           </div>
         </div>
@@ -129,6 +136,8 @@ import SendTokenSelect from './components/send-token-select.vue';
 import SendAlert from '@/providers/common/ui/send-transaction/send-alert.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';
+import SendConsent from '@/providers/common/ui/send-transaction/send-consent.vue';
+import { useConsent } from '@/providers/common/ui/send-transaction/use-consent';
 import BaseButton from '@action/components/base-button/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { parseCurrency } from '@/ui/action/utils/filters';
@@ -141,7 +150,7 @@ import {
   ConfirmParams,
   useSend,
 } from '@/providers/common/ui/send-transaction/use-send';
-import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
+import { GenericNameResolver } from '@/libs/name-resolver';
 import { worth } from '@/libs/market-data/prices';
 import { SolanaNetwork, getAddress } from '../../types/sol-network';
 import { SOLToken } from '../../types/sol-token';
@@ -180,6 +189,8 @@ const loadTerms: Parameters<
   return prepareSend(api.web3, question, await priorityFee);
 };
 
+const isSolName = (text: string) => /\.sol$/i.test(text.trim());
+
 const {
   state,
   view,
@@ -198,7 +209,14 @@ const {
     tokenId: token => token.contract,
     isAddress: address => network.isAddress(getAddress(address)),
     lookUpName: name =>
-      nameResolver.resolveName(name, [network.name as CoinType, 'ETH']),
+      // .sol names have a service of their own, which the wallet doesn't ask
+      isSolName(name)
+        ? Promise.resolve(null)
+        : nameResolver.resolveName(name, ['SOL']),
+    whyNot: text =>
+      isSolName(text)
+        ? "The wallet can't look up .sol names. Enter the address instead."
+        : undefined,
     loadTerms,
   },
   {
@@ -210,6 +228,7 @@ const {
 );
 
 const plan = computed(() => planSend(view.value, network));
+const isAgreed = useConsent(() => plan.value.warning);
 
 const fee = computed(() =>
   plan.value.fee === undefined
@@ -236,7 +255,7 @@ const problem = computed(() => {
 
 const send = () => {
   const { token, terms, recipient, coin } = view.value;
-  if (!plan.value.canSend || !token || !terms) return;
+  if (!plan.value.canSend || !isAgreed.value || !token || !terms) return;
   const transaction: Omit<SolanaConfirmParams, keyof ConfirmParams> = {
     encodedTx: bs58.encode(
       terms.transaction.serialize({

@@ -132,6 +132,7 @@ import { forgetSpend, noteSpend } from '../libs/spent-coins';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
 import { portfolioCache } from '@/libs/portfolio';
+import { useConsent } from '@/providers/common/ui/send-transaction/use-consent';
 import { useDelivery } from '@/providers/common/ui/verify-transaction/use-delivery';
 import type { Outcome } from '@/providers/common/libs/send/broadcast';
 import { TransactionSigner } from './libs/signer';
@@ -239,13 +240,7 @@ const oddFee = computed(() => {
     props.network,
   );
 });
-const acceptedFee = ref('');
-const isFeeAccepted = computed({
-  get: () => acceptedFee.value === oddFee.value || !oddFee.value,
-  set: isAccepted => {
-    acceptedFee.value = isAccepted ? oddFee.value : '';
-  },
-});
+const isFeeAccepted = useConsent(() => oddFee.value);
 const recipientAmount = computed(() => {
   if (!plan.value) return 0;
   const change = plan.value.change;

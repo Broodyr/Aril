@@ -1,4 +1,5 @@
 import {
+  AccountInfo,
   ComputeBudgetProgram,
   Connection,
   PublicKey,
@@ -15,6 +16,7 @@ import {
   decodeTransferCheckedInstruction,
   getAccount,
   getAssociatedTokenAddressSync,
+  MINT_SIZE,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
   TokenAccountNotFoundError,
@@ -54,7 +56,37 @@ export interface SolanaTerms {
   rentMinimum: bigint;
   /** the recipient would hold less than that */
   leavesRecipientShort: boolean;
+  /** what is at the recipient's address */
+  recipientKind: RecipientKind;
 }
+
+/**
+ * wallet: a person's account, or one that doesn't exist yet. The next three can
+ * never pass on what is sent to them; `other` belongs to a program, such as
+ * staked SOL.
+ */
+export type RecipientKind =
+  'wallet' | 'token' | 'tokenAccount' | 'program' | 'other';
+
+/** where Token-2022 says what an account is, and what it says of a mint */
+const TYPE_AT = ACCOUNT_SIZE;
+const IS_MINT = 1;
+
+export const kindOf = (
+  account: Pick<AccountInfo<Buffer>, 'owner' | 'data' | 'executable'> | null,
+): RecipientKind => {
+  if (!account) return 'wallet';
+  const { owner, data, executable } = account;
+  if (executable) return 'program';
+  if (owner.equals(SystemProgram.programId))
+    // one with data is a nonce account
+    return data.length ? 'other' : 'wallet';
+  if (owner.equals(TOKEN_PROGRAM_ID) || owner.equals(TOKEN_2022_PROGRAM_ID)) {
+    const isMint = data.length === MINT_SIZE || data[TYPE_AT] === IS_MINT;
+    return isMint ? 'token' : 'tokenAccount';
+  }
+  return 'other';
+};
 
 export const isCoin = (token: Pick<SolToken, 'contract'>): boolean =>
   token.contract === NATIVE_TOKEN_ADDRESS;
@@ -84,10 +116,12 @@ export const prepareSend = async (
     if (fee === null) throw new Error('The network gave no fee');
     return BigInt(fee);
   };
-  const [{ blockhash }, rent] = await Promise.all([
+  const [{ blockhash }, rent, recipientAccount] = await Promise.all([
     web3.getLatestBlockhash(),
     web3.getMinimumBalanceForRentExemption(0),
+    to ? web3.getAccountInfo(recipient) : null,
   ]);
+  const recipientKind = kindOf(recipientAccount);
   const rentMinimum = BigInt(rent);
 
   if (isCoin(token)) {
@@ -111,7 +145,7 @@ export const prepareSend = async (
     };
     // Fork: a plain account's rent, and no top-up: upstream paid a new address
     // more than was asked for, labelled as a fee.
-    const recipientHas = to ? await web3.getBalance(recipient) : 0;
+    const recipientHas = recipientAccount?.lamports ?? 0;
     // the fee doesn't depend on the amount
     const fee = await price(build(isMax ? balance : (amount ?? 0n)));
     const left = balance > fee ? balance - fee : 0n;
@@ -125,6 +159,7 @@ export const prepareSend = async (
         !!to &&
         lamports > 0n &&
         breaksRent(BigInt(recipientHas) + lamports, rentMinimum),
+      recipientKind,
     };
   }
 
@@ -186,6 +221,7 @@ export const prepareSend = async (
     fee: (await price(transaction)) + BigInt(storage),
     rentMinimum,
     leavesRecipientShort: false,
+    recipientKind,
   };
 };
 
@@ -193,10 +229,21 @@ export interface SolanaPlan {
   amount?: bigint;
   fee?: bigint;
   problem: string;
+  /** what the user has to agree to first */
+  warning: string;
   /** how many lamports are missing */
   short: bigint;
   canSend: boolean;
 }
+
+const NOT_PAYABLE: Partial<Record<RecipientKind, string>> = {
+  token:
+    'This is the address of a token itself, not of a person: what is sent there is lost. Ask for a wallet address.',
+  tokenAccount:
+    "This is an account that holds someone's tokens, not their wallet. Ask for the wallet address.",
+  program:
+    'This is the address of a program, not of a person: what is sent there is lost. Ask for a wallet address.',
+};
 
 export const planSend = (
   view: SendView<SolToken, SolanaTerms>,
@@ -206,7 +253,14 @@ export const planSend = (
   const amount = isMax ? terms?.amount : entered.base;
   const fee = terms?.fee;
   if (!token || !coin)
-    return { amount, fee, problem: '', short: 0n, canSend: false };
+    return {
+      amount,
+      fee,
+      problem: '',
+      warning: '',
+      short: 0n,
+      canSend: false,
+    };
   const balance = BigInt(token.balance ?? 0);
   const coins = BigInt(coin.balance ?? 0);
   const left = coins - (fee ?? 0n) - (isCoin(token) ? (amount ?? 0n) : 0n);
@@ -227,6 +281,8 @@ export const planSend = (
         } ${network.currencyName} short.`;
       if (amount > balance) return 'Not enough balance.';
     }
+    const kind = recipient.address && terms?.recipientKind;
+    if (kind && NOT_PAYABLE[kind]) return NOT_PAYABLE[kind];
     if (terms && amount !== undefined) {
       if (terms.leavesRecipientShort)
         return `A new Solana address has to receive at least ${show(terms.rentMinimum)}.`;
@@ -243,6 +299,10 @@ export const planSend = (
     amount,
     fee,
     problem,
+    warning:
+      recipient.address && terms?.recipientKind === 'other'
+        ? `${recipient.address} isn't an ordinary wallet: it belongs to a program, which decides who can take out what is there.`
+        : '',
     short,
     canSend: isComplete && !!terms && !!amount && !problem,
   };

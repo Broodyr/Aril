@@ -23,7 +23,7 @@
 <script setup lang="ts">
 import { BaseNetwork } from '@/types/base-network';
 import { replaceWithEllipsis } from '@/ui/action/utils/filters';
-import { polkadotEncodeAddress } from '@enkryptcom/utils';
+import { isAccountAddress } from '../../../libs/address';
 import { computed, PropType, ref } from 'vue';
 
 const emit = defineEmits<{
@@ -80,14 +80,7 @@ const address = computed({
   set: value => emit('update:inputAddress', value),
 });
 
-const isAddress = computed(() => {
-  try {
-    polkadotEncodeAddress(props.value);
-    return true;
-  } catch {
-    return false;
-  }
-});
+const isAddress = computed(() => isAccountAddress(props.value));
 
 const isInvalid = computed(() => {
   if (!props.value) return false;

@@ -103,6 +103,13 @@
           @gas-type-changed="selectTier"
         />
 
+        <send-consent
+          v-if="plan.warning"
+          v-model="isAgreed"
+          :text="plan.warning"
+          agree="Send to it anyway."
+        />
+
         <send-alert v-show="problem" :error-msg="problem" />
 
         <div class="send-transaction__buttons">
@@ -119,7 +126,7 @@
               v-else
               :title="titleOf(plan.amount)"
               :click="send"
-              :disabled="!plan.canSend"
+              :disabled="!plan.canSend || !isAgreed"
             />
           </div>
         </div>
@@ -143,6 +150,8 @@ import SendAlert from '@/providers/common/ui/send-transaction/send-alert.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
+import SendConsent from '@/providers/common/ui/send-transaction/send-consent.vue';
+import { useConsent } from '@/providers/common/ui/send-transaction/use-consent';
 import BaseButton from '@action/components/base-button/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
 import { parseCurrency } from '@/ui/action/utils/filters';
@@ -226,6 +235,7 @@ const {
 );
 
 const plan = computed(() => planSend(view.value, network));
+const isAgreed = useConsent(() => plan.value.warning);
 
 const fees = computed<GasFeeType>(() => {
   const { terms, coin } = view.value;
@@ -257,7 +267,7 @@ const problem = computed(() => {
 
 const send = () => {
   const { token, terms, recipient, isMax, tier } = view.value;
-  if (!plan.value.canSend || !token || !terms) return;
+  if (!plan.value.canSend || !isAgreed.value || !token || !terms) return;
   const transaction: Omit<EvmConfirmParams, keyof ConfirmParams> = {
     prepared: packTier(terms, tier as EvmTier),
     tier: tier as EvmTier,

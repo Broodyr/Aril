@@ -89,6 +89,8 @@ export interface EvmPlan {
   fee?: bigint;
   /** why this can't be sent as it is */
   problem: string;
+  /** what the user has to agree to first */
+  warning: string;
   /** how much of the coin is missing, in wei */
   short: bigint;
   canSend: boolean;
@@ -100,7 +102,8 @@ export const planSend = (
 ): EvmPlan => {
   const { token, coin, entered, isMax, terms, recipient, isComplete } = view;
   const fee = terms?.tiers[view.tier as EvmTier].fee;
-  if (!token || !coin) return { fee, problem: '', short: 0n, canSend: false };
+  if (!token || !coin)
+    return { fee, problem: '', warning: '', short: 0n, canSend: false };
   const balance = BigInt(token.balance ?? 0);
   const coinBalance = BigInt(coin.balance ?? 0);
   const findMax = () => {
@@ -130,10 +133,15 @@ export const planSend = (
     (isComplete && view.termsError
       ? "Couldn't estimate the network fee: the network may be unreachable, or this transaction would fail."
       : '');
+  const isToItself =
+    recipient.address?.toLowerCase() === token.contract.toLowerCase();
   return {
     amount,
     fee,
     problem,
+    warning: isToItself
+      ? `This is the address of the ${token.symbol} contract itself, not of a person. Tokens sent to it are almost always lost.`
+      : '',
     short,
     canSend: isComplete && !!terms && !!amount && !problem,
   };

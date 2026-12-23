@@ -9,7 +9,7 @@ import { fillWallet, RECIPIENT } from './ordinary-sends';
 beforeEach(fillWallet);
 
 const tick = async (page: Awaited<ReturnType<typeof openSend>>) => {
-  page.all('.send-transaction__odd-fee input')[0].click();
+  page.all('.send-consent input')[0].click();
   await settle();
 };
 
@@ -51,7 +51,7 @@ describe('Bitcoin', () => {
     await page.setRate('5');
     await settle();
     expect(page.isOn()).toBe(true);
-    expect(page.all('.send-transaction__odd-fee')).toHaveLength(0);
+    expect(page.all('.send-consent')).toHaveLength(0);
   });
 
   it('a low rate asks too when the fee is a large part of the amount', async () => {

@@ -9,6 +9,7 @@ import { toBN } from 'web3-utils';
 import { SubstrateNativeToken } from '../types/substrate-native-token';
 import type { SubstrateNetwork } from '../types/substrate-network';
 import type { SubstrateToken } from '../types/substrate-token';
+import { foreignFormat } from './address';
 import { connected } from './connected';
 import {
   canPayFee,
@@ -116,6 +117,8 @@ export interface SubstratePlan {
   amount?: bigint;
   fee?: bigint;
   problems: SubstrateProblem[];
+  /** what the user has to agree to first */
+  warning: string;
   hasEnough: boolean;
   canSend: boolean;
 }
@@ -124,7 +127,12 @@ export const planSend = (
   view: SendView<SubstrateToken, SubstrateTerms>,
   network: Pick<
     SubstrateNetwork,
-    'decimals' | 'currencyName' | 'existentialDeposit'
+    | 'decimals'
+    | 'currencyName'
+    | 'existentialDeposit'
+    | 'prefix'
+    | 'name_long'
+    | 'displayAddress'
   >,
 ): SubstratePlan => {
   const { token, terms, isMax, entered, recipient, isComplete } = view;
@@ -132,8 +140,11 @@ export const planSend = (
   const fee = terms?.fee;
   const problems: SubstrateProblem[] = [];
   const say = (text: string) => text && problems.push({ kind: 'text', text });
+  const warning = recipient.address
+    ? foreignFormat(recipient.address, network)
+    : '';
   if (!token)
-    return { amount, fee, problems, hasEnough: false, canSend: false };
+    return { amount, fee, problems, warning, hasEnough: false, canSend: false };
   const native = isCoin(token);
   const coinDeposit =
     terms?.existentialDeposit ?? big(network.existentialDeposit ?? 0);
@@ -189,6 +200,7 @@ export const planSend = (
     amount,
     fee,
     problems,
+    warning,
     hasEnough: !!amount && amount <= balance,
     canSend: isComplete && !!terms && !!amount && !problems.length,
   };

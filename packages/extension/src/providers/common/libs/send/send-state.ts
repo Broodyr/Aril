@@ -230,9 +230,10 @@ export class SendState<Token extends SendToken, Terms> {
       problem:
         !entered || address || isLooking
           ? ''
-          : this.#names.value
-            ? `No address was found for ${entered}.`
-            : (this.rules.whyNot?.(entered) ?? 'Invalid to address.'),
+          : (this.rules.whyNot?.(entered) ??
+            (this.#names.value
+              ? `No address was found for ${entered}.`
+              : 'Invalid to address.')),
     };
   }
 

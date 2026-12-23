@@ -163,8 +163,14 @@ vi.mock('@/providers/common/libs/send/waits', () => ({
 }));
 vi.mock('@/libs/name-resolver', () => ({
   GenericNameResolver: class {
-    resolveName = (name: string) =>
-      state.world.serve('name', name, () => state.world.names[name] ?? null);
+    resolveName = (name: string, coins: string[]) => {
+      state.world.askedCoins = coins;
+      return state.world.serve(
+        'name',
+        name,
+        () => state.world.names[name] ?? null,
+      );
+    };
   },
 }));
 

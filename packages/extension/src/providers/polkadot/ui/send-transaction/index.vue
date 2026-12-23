@@ -86,6 +86,13 @@
           :fee="fee ?? { nativeSymbol: network.currencyName }"
         />
 
+        <send-consent
+          v-if="plan.warning"
+          v-model="isAgreed"
+          :text="plan.warning"
+          agree="Send to it anyway."
+        />
+
         <send-alert
           v-for="problem in plan.problems"
           :key="problem.kind"
@@ -107,7 +114,7 @@
               v-else
               :title="titleOf(plan.amount)"
               :click="send"
-              :disabled="!plan.canSend"
+              :disabled="!plan.canSend || !isAgreed"
             />
           </div>
         </div>
@@ -129,10 +136,12 @@ import AssetsSelectList from '@action/views/assets-select-list/index.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';
 import SendAlert from './components/send-alert.vue';
+import SendConsent from '@/providers/common/ui/send-transaction/send-consent.vue';
+import { useConsent } from '@/providers/common/ui/send-transaction/use-consent';
 import BaseButton from '@action/components/base-button/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
-import { fromBase, polkadotEncodeAddress } from '@enkryptcom/utils';
-import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
+import { fromBase } from '@enkryptcom/utils';
+import { GenericNameResolver } from '@/libs/name-resolver';
 import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import { LONG_PATIENCE } from '@/providers/common/libs/send/waits';
 import {
@@ -148,6 +157,7 @@ import {
   prepareSend,
   SubstrateTerms,
 } from '../../libs/send';
+import { isAccountAddress, whyNotAddress } from '../../libs/address';
 import type { SubstrateConfirmParams } from '../types';
 
 const props = defineProps({
@@ -172,14 +182,6 @@ const loadingToken = new SubstrateNativeToken({
   decimals: 12,
 });
 
-const isAddress = (text: string) => {
-  try {
-    polkadotEncodeAddress(text);
-    return true;
-  } catch {
-    return false;
-  }
-};
 /** Assets have a number; what is left are the coin and named tokens. */
 const tokenId = (token: SubstrateToken): string =>
   token instanceof SubstrateNativeToken
@@ -206,9 +208,9 @@ const {
   {
     loadTokens: from => loadTokens(network, from),
     tokenId,
-    isAddress,
-    lookUpName: name =>
-      nameResolver.resolveName(name, [network.name as CoinType, 'DOT', 'KSM']),
+    isAddress: isAccountAddress,
+    whyNot: whyNotAddress,
+    lookUpName: name => nameResolver.resolveName(name, ['DOT', 'KSM']),
     loadTerms: question => prepareSend(network, question),
     patience: LONG_PATIENCE,
   },
@@ -216,6 +218,7 @@ const {
 );
 
 const plan = computed(() => planSend(view.value, network));
+const isAgreed = useConsent(() => plan.value.warning);
 const fee = computed(() =>
   plan.value.fee === undefined
     ? null
@@ -228,7 +231,7 @@ const fee = computed(() =>
 
 const send = () => {
   const { terms, coin } = view.value;
-  if (!plan.value.canSend || !terms) return;
+  if (!plan.value.canSend || !isAgreed.value || !terms) return;
   const transaction: Omit<SubstrateConfirmParams, keyof ConfirmParams> = {
     call: terms.call,
     toAddress: view.value.recipient.address!,
