@@ -11,7 +11,8 @@
         <span v-if="isDapp" class="accounts-item__info-dapp">dApps</span>
       </p>
       <p class="accounts-item__info-amount">
-        {{ $filters.formatFloatingPointValue(amount).value }} {{ symbol }}
+        {{ isKnown ? $filters.formatFloatingPointValue(amount).value : '~' }}
+        {{ symbol }}
         <span>{{ $filters.replaceWithEllipsis(address, 6, 4) }}</span>
       </p>
     </div>
@@ -43,14 +44,14 @@
 import DoneIcon from '@action/icons/common/done_icon.vue';
 import MoreIcon from '@action/icons/common/more-icon.vue';
 import AccountsListItemMenu from './accounts-list-item-menu.vue';
-import { PropType, ref } from 'vue';
+import { computed, PropType, ref } from 'vue';
 import { onClickOutside } from '@vueuse/core';
 
 const openEdit = ref(false);
 const dropdown = ref(null);
 const toggle = ref(null);
 
-defineProps({
+const props = defineProps({
   name: {
     type: String,
     default: '',
@@ -84,6 +85,9 @@ defineProps({
   dappCapable: Boolean,
   isDapp: Boolean,
 });
+
+// one that isn't known, or not yet, is no balance of 0
+const isKnown = computed(() => !!props.amount && props.amount !== '~');
 
 const toggleEdit = () => {
   openEdit.value = !openEdit.value;

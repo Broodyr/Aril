@@ -67,8 +67,15 @@
             </p>
           </div>
         </div>
-        <div v-if="keyWarning" class="provider-connect-dapp__key-warning">
-          <p>{{ keyWarning }}</p>
+        <div
+          v-if="isChecking || keyWarning"
+          class="provider-connect-dapp__key-warning"
+        >
+          <p v-if="isChecking">
+            Checking what this account holds and whether its public key has been
+            seen before…
+          </p>
+          <p v-else>{{ keyWarning }}</p>
         </div>
       </div>
 
@@ -96,7 +103,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, type Ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
@@ -109,9 +116,9 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import { getNetworkByName, DEFAULT_EVM_NETWORK } from '@/libs/utils/networks';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { EvmNetwork } from '../types/evm-network';
+import type { BaseNetwork } from '@/types/base-network';
 import { ProviderRequestOptions } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { fromBase } from '@enkryptcom/utils';
 import { getError, toProviderError } from '@/libs/error';
 import { waitForAccounts, WAITING_FOR_ACCOUNT } from '@/libs/utils/accounts';
 import { ErrorCodes } from '../types';
@@ -124,6 +131,7 @@ import {
   getDappAccount,
   isDappAccount,
 } from '@/libs/dapp-accounts';
+import { useKeyWarning } from '@/providers/common/ui/connect-dapp/use-account-checks';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<EvmNetwork>(DEFAULT_EVM_NETWORK);
@@ -177,19 +185,7 @@ onBeforeMount(async () => {
   isWalletRestricted(displayAddress.value).then(res => {
     isRestricted.value = res;
   });
-  try {
-    const api = await network.value.api();
-    const activeBalancePromises = accountHeaderData.value.activeAccounts.map(
-      acc => api.getBalance(acc.address),
-    );
-    Promise.all(activeBalancePromises).then(balances => {
-      accountHeaderData.value.activeBalances = balances.map(bal =>
-        fromBase(bal, network.value.decimals),
-      );
-    });
-  } catch (e) {
-    console.error(e);
-  }
+  loadBalances();
 });
 
 const showAccounts = ref(false);
@@ -200,43 +196,17 @@ const showAccounts = ref(false);
 // account with funds whose key, as far as this wallet can tell, is still
 // hidden: it hasn't sent on this chain and hasn't signed anything here.
 const dappAddress = ref<string | null>(null);
-const keyHidden = ref<{ address: string; hidden: boolean } | null>(null);
-const checkKey = async (account: EnkryptAccount) => {
-  try {
-    if (await isKeyExposed(account.address)) {
-      keyHidden.value = { address: account.address, hidden: false };
-      return;
-    }
-    const api = (await network.value.api()) as EvmAPI;
-    const sent = await api.hasSent(account.address);
-    keyHidden.value = { address: account.address, hidden: !sent };
-  } catch (e) {
-    console.error(e);
-  }
-};
-const keyWarning = computed(() => {
-  const { selectedAccount, activeAccounts, activeBalances } =
-    accountHeaderData.value;
-  if (!selectedAccount?.address) return '';
-  if (isDappAccount(dappAddress.value, selectedAccount.address)) return '';
-  if (
-    keyHidden.value?.address !== selectedAccount.address ||
-    !keyHidden.value.hidden
-  )
-    return '';
-  const balance =
-    activeBalances[
-      activeAccounts.findIndex(a => a.address === selectedAccount.address)
-    ];
-  if (!(Number(balance) > 0)) return '';
-  const instead = activeAccounts.find(a =>
-    isDappAccount(dappAddress.value, a.address),
-  );
-  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName}, and its public key looks unseen: it hasn't sent on ${network.value.name_long} or signed anything in this wallet. The first signature or transaction for ${Options.value.site} publishes the key, for every EVM chain at once. ${
-    instead
-      ? `Connect ${instead.name}, your dApp account, instead.`
-      : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
-  }`;
+const { loadBalances, checkKey, isChecking, keyWarning } = useKeyWarning({
+  header: accountHeaderData,
+  network: network as Ref<BaseNetwork>,
+  dappAddress,
+  isKeyOut: async ({ address }) =>
+    (await isKeyExposed(address)) ||
+    ((await network.value.api()) as EvmAPI).hasSent(address),
+  unseen: () =>
+    `its public key looks unseen, as it hasn't sent on ${network.value.name_long} or signed anything in this wallet`,
+  consequence: () =>
+    `The first signature or transaction for ${Options.value.site} publishes the key, for every EVM chain at once.`,
 });
 
 const decline = async () => {

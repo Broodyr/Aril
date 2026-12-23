@@ -42,8 +42,15 @@
         </p>
       </div>
 
-      <div v-if="keyWarning" class="provider-connect-dapp__key-warning">
-        <p>{{ keyWarning }}</p>
+      <div
+        v-if="isChecking || keyWarning"
+        class="provider-connect-dapp__key-warning"
+      >
+        <p v-if="isChecking">
+          Checking what this account holds and whether its public key has been
+          seen before…
+        </p>
+        <p v-else>{{ keyWarning }}</p>
       </div>
 
       <modal-accounts
@@ -70,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, type Ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
@@ -83,8 +90,8 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { BitcoinNetwork } from '../types/bitcoin-network';
+import type { BaseNetwork } from '@/types/base-network';
 import { ProviderRequestOptions } from '@/types/provider';
-import { fromBase } from '@enkryptcom/utils';
 import { getError, toProviderError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import {
@@ -99,6 +106,7 @@ import {
   getDappAccount,
   isDappAccount,
 } from '@/libs/dapp-accounts';
+import { useKeyWarning } from '@/providers/common/ui/connect-dapp/use-account-checks';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
@@ -147,21 +155,7 @@ onBeforeMount(async () => {
     activeBalances: accounts.map(() => '~'),
     inactiveAccounts: [],
   };
-  try {
-    const api = await network.value.api();
-    const activeBalancePromises = accountHeaderData.value.activeAccounts.map(
-      acc => api.getBalance(acc.address),
-    );
-    Promise.all(activeBalancePromises)
-      .then(balances => {
-        accountHeaderData.value.activeBalances = balances.map(bal =>
-          fromBase(bal, network.value.decimals),
-        );
-      })
-      .catch(console.error);
-  } catch (e) {
-    console.error(e);
-  }
+  loadBalances();
 });
 
 const showAccounts = ref(false);
@@ -171,43 +165,17 @@ const showAccounts = ref(false);
 // Warn before that happens to an account with funds whose keys no one has
 // seen yet, unless it's the one set aside for dApps.
 const dappAddress = ref<string | null>(null);
-const keyHidden = ref<{ address: string; hidden: boolean } | null>(null);
-const checkKey = async (account: EnkryptAccount) => {
-  try {
-    const api = (await network.value.api()) as BitcoinAPI;
-    if (typeof api.isKeyPublic !== 'function') return;
-    const isPublic = await api.isKeyPublic(
-      network.value.displayAddress(account.address),
-    );
-    if (isPublic !== undefined)
-      keyHidden.value = { address: account.address, hidden: !isPublic };
-  } catch (e) {
-    console.error(e);
-  }
-};
-const keyWarning = computed(() => {
-  const { selectedAccount, activeAccounts, activeBalances } =
-    accountHeaderData.value;
-  if (!selectedAccount?.address) return '';
-  if (isDappAccount(dappAddress.value, selectedAccount.address)) return '';
-  if (
-    keyHidden.value?.address !== selectedAccount.address ||
-    !keyHidden.value.hidden
-  )
-    return '';
-  const balance =
-    activeBalances[
-      activeAccounts.findIndex(a => a.address === selectedAccount.address)
-    ];
-  if (!(Number(balance) > 0)) return '';
-  const instead = activeAccounts.find(a =>
-    isDappAccount(dappAddress.value, a.address),
-  );
-  return `${selectedAccount.name} holds ${balance} ${network.value.currencyName} behind keys no one has seen. Connecting lets ${Options.value.site} read the public key of its first address, and sites usually send change back there. ${
-    instead
-      ? `Connect ${instead.name}, your dApp account, instead.`
-      : 'Use an account set aside for dApps instead: in the account list, ⋯ → Use for dApps.'
-  }`;
+const { loadBalances, checkKey, isChecking, keyWarning } = useKeyWarning({
+  header: accountHeaderData,
+  network: network as Ref<BaseNetwork>,
+  dappAddress,
+  isKeyOut: async ({ address }) =>
+    ((await network.value.api()) as BitcoinAPI).isKeyPublic(
+      network.value.displayAddress(address),
+    ),
+  unseen: () => 'no one has seen its keys yet',
+  consequence: () =>
+    `Connecting lets ${Options.value.site} read the public key of its first address, and sites usually send change back there.`,
 });
 
 const decline = async () => {

@@ -66,7 +66,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref } from 'vue';
+import { onBeforeMount, ref, type Ref } from 'vue';
 import SignLogo from '@action/icons/common/sign-logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
@@ -81,14 +81,15 @@ import {
   getNetworkByName,
 } from '@/libs/utils/networks';
 import { WindowPromiseHandler } from '@/libs/window-promise';
+import type { BaseNetwork } from '@/types/base-network';
 import { ProviderRequestOptions } from '@/types/provider';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { fromBase } from '@enkryptcom/utils';
 import { getError, toProviderError } from '@/libs/error';
 import { waitForAccounts, WAITING_FOR_ACCOUNT } from '@/libs/utils/accounts';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import AccountState from '../libs/accounts-state';
 import { SolanaNetwork } from '../types/sol-network';
+import { useAccountChecks } from '@/providers/common/ui/connect-dapp/use-account-checks';
 
 const windowPromise = WindowPromiseHandler(1);
 const network = ref<SolanaNetwork>(DEFAULT_SOLANA_NETWORK);
@@ -131,22 +132,15 @@ onBeforeMount(async () => {
     activeBalances: accounts.map(() => '~'),
     inactiveAccounts: [],
   };
-  try {
-    const api = await network.value.api();
-    const activeBalancePromises = accountHeaderData.value.activeAccounts.map(
-      acc => api.getBalance(acc.address),
-    );
-    Promise.all(activeBalancePromises).then(balances => {
-      accountHeaderData.value.activeBalances = balances.map(bal =>
-        fromBase(bal, network.value.decimals),
-      );
-    });
-  } catch (e) {
-    console.error(e);
-  }
+  loadBalances();
 });
 
 const showAccounts = ref(false);
+
+const { loadBalances } = useAccountChecks({
+  header: accountHeaderData,
+  network: network as Ref<BaseNetwork>,
+});
 
 const decline = async () => {
   const { Resolve } = await windowPromise;
