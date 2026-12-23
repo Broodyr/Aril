@@ -3,6 +3,7 @@ import { App, Component, createApp, ref } from 'vue';
 import { createPinia, Pinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import bs58 from 'bs58';
+import { Keyring } from '@polkadot/keyring';
 import { NetworkNames, SignerType, WalletType } from '@enkryptcom/types';
 import BackgroundHandler from '@/libs/background';
 import { clearStored } from '@/libs/common/tests/memory-browser-storage';
@@ -13,6 +14,7 @@ import { ProviderName } from '@/types/provider';
 import DeleteAccount from '@action/views/accounts/components/delete-account-form.vue';
 import RenameAccount from '@action/views/accounts/components/rename-account-form.vue';
 import ImportAccount from '@action/views/import-account/index.vue';
+import ImportPassword from '@action/views/import-account/views/import-account-password.vue';
 import Forgot from '@action/views/lock-screen/components/lock-screen-forgot.vue';
 import LockScreen from '@action/views/lock-screen/index.vue';
 import ModalSign from '@action/views/modal-sign/index.vue';
@@ -545,6 +547,36 @@ describe('Importing a private key', () => {
 
     await finishAfter(await enter(ProviderName.bitcoin, WIF));
     expect(held().keyPair.privateKey).toBe('');
+  });
+
+  it('refuses a Polkadot file whose address was changed', async () => {
+    const pair = new Keyring({ type: 'sr25519' }).addFromUri('//Alice');
+    const file = pair.toJson('password of the file');
+    const open = (fileJson: object) => {
+      let taken: any;
+      const page = mount(ImportPassword, {
+        fileJson,
+        fileName: 'alice.json',
+        keystorePassword: 'password of the file',
+        network: network(ProviderName.polkadot),
+        'onUpdate:wallet': (wallet: any) => (taken = wallet),
+      });
+      return { page, taken: () => taken };
+    };
+    const changed = open({
+      ...file,
+      address: '5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty',
+    });
+    await click(changed.page, 'Import account');
+    await showsText(changed.page, /its address belongs to another key/);
+    expect(changed.taken()).toBeUndefined();
+    const good = open(file);
+    await click(good.page, 'Import account');
+    await vi.waitFor(() =>
+      expect(good.taken()?.address).toBe(
+        '5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY',
+      ),
+    );
   });
 
   it('refuses a wrong password, and takes the right one after', async () => {
