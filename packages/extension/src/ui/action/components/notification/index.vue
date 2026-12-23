@@ -7,7 +7,7 @@
 </template>
 
 <script setup lang="ts">
-import { PropType, ref } from 'vue';
+import { onUnmounted, PropType, ref } from 'vue';
 
 const visible = ref(true);
 
@@ -22,13 +22,16 @@ const props = defineProps({
   },
 });
 
-setTimeout(() => {
-  visible.value = false;
-}, 1000);
-
-setTimeout(() => {
-  props.hide();
-}, 1300);
+const timers = [
+  setTimeout(() => {
+    visible.value = false;
+  }, 1000),
+  setTimeout(() => {
+    props.hide();
+  }, 1300),
+];
+// or it would hide the next one early
+onUnmounted(() => timers.forEach(clearTimeout));
 </script>
 
 <style lang="less">

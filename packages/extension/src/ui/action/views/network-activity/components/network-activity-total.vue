@@ -1,8 +1,5 @@
 <template>
-  <div
-    v-if="cryptoAmount == '~' && !assumedError"
-    class="network-activity__total"
-  >
+  <div v-if="isUnknown && !assumedError" class="network-activity__total">
     <div>
       <balance-loader class="network-activity__loader-one" />
       <balance-loader class="network-activity__loader-two" />
@@ -10,7 +7,7 @@
   </div>
   <div v-else-if="assumedError" class="network-activity__total-error">
     <h3>
-      <span>Loading balance error. Please try again later</span>
+      <span>Couldn't load the balance. Please try again later.</span>
     </h3>
   </div>
   <div v-else class="network-activity__total">
@@ -48,7 +45,7 @@
 
 <script setup lang="ts">
 import BalanceLoader from '@action/icons/common/balance-loader.vue';
-import { onBeforeMount, ref, watchEffect, computed, PropType } from 'vue';
+import { onUnmounted, ref, watch, computed, PropType } from 'vue';
 import type { Price } from '@/libs/market-data/types';
 import { use } from 'echarts/core';
 import { SVGRenderer } from 'echarts/renderers';
@@ -62,6 +59,11 @@ const props = defineProps({
   cryptoAmount: {
     type: String,
     default: '0',
+  },
+  /** whose balance this is: another one starts from the beginning */
+  balanceOf: {
+    type: String,
+    default: '',
   },
   /** null without a price, undefined while it isn't known */
   fiatAmount: {
@@ -86,8 +88,21 @@ const props = defineProps({
   },
 });
 
-let timer: NodeJS.Timeout | null = null;
+const LOAD_TIME = 30_000;
+const isUnknown = computed(() => props.cryptoAmount === '~');
+let timer: ReturnType<typeof setTimeout> | undefined;
 const assumedError = ref(false);
+watch(
+  [isUnknown, () => props.balanceOf],
+  () => {
+    clearTimeout(timer);
+    assumedError.value = false;
+    if (isUnknown.value)
+      timer = setTimeout(() => (assumedError.value = true), LOAD_TIME);
+  },
+  { immediate: true },
+);
+onUnmounted(() => clearTimeout(timer));
 
 const chartColor = computed(() =>
   (props.priceChangePercentage ?? 0) >= 0 ? '#16a34a' : '#dc2626',
@@ -129,24 +144,6 @@ const chartOption = computed(() => ({
     },
   ],
 }));
-
-watchEffect(() => {
-  if (timer) {
-    clearTimeout(timer);
-  }
-  // set the timer on initial change to blank
-  if (props.cryptoAmount == '~') {
-    timer = setTimeout(() => {
-      assumedError.value = true;
-    }, 30000);
-  }
-});
-
-onBeforeMount(() => {
-  if (timer) {
-    clearTimeout(timer);
-  }
-});
 </script>
 
 <style lang="less" scoped>

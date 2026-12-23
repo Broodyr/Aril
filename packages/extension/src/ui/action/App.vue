@@ -304,8 +304,8 @@ const setNetwork = async (
   await updateActiveBalances(network, activeAccounts);
 };
 
-const updateActiveBalances = activeBalances(balances => {
-  accountHeaderData.value.activeBalances = balances;
+const updateActiveBalances = activeBalances((index, balance) => {
+  accountHeaderData.value.activeBalances[index] = balance;
 });
 
 // Fork (WP7): a portfolio row opens its network's assets for the row's

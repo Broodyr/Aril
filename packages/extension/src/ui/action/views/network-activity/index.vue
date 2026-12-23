@@ -12,6 +12,7 @@
           :price-change-percentage="priceChangePercentage"
           :sparkline="sparkline"
           :symbol="props.network.currencyName"
+          :balance-of="`${network.name}/${selectedAddress}`"
           v-bind="$attrs"
         />
 

@@ -13,6 +13,7 @@
             :price-change-percentage="priceChangePercentage"
             :sparkline="sparkline"
             :symbol="network.currencyName"
+            :balance-of="`${network.name}/${selectedAddress}`"
           />
           <network-assets-btc-exposed-banner
             v-if="isBitcoinNetwork && selectedAddress"

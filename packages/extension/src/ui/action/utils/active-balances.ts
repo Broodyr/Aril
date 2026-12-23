@@ -5,9 +5,12 @@ import type { BaseNetwork } from '@/types/base-network';
 /**
  * Fork: the balances in the header. They belong to one list of accounts on one
  * network, so an answer to an older question is dropped: it could be another
- * network's, or have been asked before a send.
+ * network's, or have been asked before a send. Each account is on its own: one
+ * that fails or takes long doesn't keep the others' balances away.
  */
-export const activeBalances = (show: (balances: string[]) => void) => {
+export const activeBalances = (
+  show: (index: number, balance: string) => void,
+) => {
   let latest = 0;
   return async (
     network: BaseNetwork,
@@ -17,11 +20,17 @@ export const activeBalances = (show: (balances: string[]) => void) => {
     if (!network.api) return;
     try {
       const api = await network.api();
-      const balances = await Promise.all(
-        accounts.map(({ address }) => api.getBalance(address)),
+      await Promise.all(
+        accounts.map(async ({ address }, index) => {
+          try {
+            const balance = await api.getBalance(address);
+            if (run === latest)
+              show(index, fromBase(balance, network.decimals));
+          } catch (e) {
+            console.error(e);
+          }
+        }),
       );
-      if (run === latest)
-        show(balances.map(balance => fromBase(balance, network.decimals)));
     } catch (e) {
       console.error(e);
     }

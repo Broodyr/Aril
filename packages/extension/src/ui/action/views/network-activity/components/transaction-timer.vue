@@ -6,7 +6,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import moment from 'moment';
 
 import SendSpinnerAnimation from '@action/icons/send/send-spinner-animation.vue';
@@ -20,15 +20,13 @@ const props = defineProps({
 
 const timer = ref(moment.duration(moment(props.date).diff(Date.now())));
 
+let interval: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
-  updateTimer();
-});
-
-const updateTimer = () => {
-  setInterval(() => {
+  interval = setInterval(() => {
     timer.value = moment.duration(moment(props.date).diff(Date.now()));
   }, 1000);
-};
+});
+onUnmounted(() => clearInterval(interval));
 </script>
 
 <style lang="less" scoped>

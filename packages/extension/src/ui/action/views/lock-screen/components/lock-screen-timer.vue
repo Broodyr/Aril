@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 import LogoBig from '@action/icons/common/logo-big.vue';
 const timer = ref(60);
 onMounted(() => {
@@ -23,8 +23,10 @@ const props = defineProps({
     },
   },
 });
+let interval: ReturnType<typeof setInterval> | undefined;
+onUnmounted(() => clearInterval(interval));
 const updateTimer = () => {
-  const interval = setInterval(() => {
+  interval = setInterval(() => {
     if (timer.value == 0) {
       clearInterval(interval);
       props.close();
