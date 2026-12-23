@@ -741,6 +741,11 @@ Built 2026-12-22. The four send screens (Ethereum and other EVM networks; Bitcoi
 - When this was built, another 760 varied sends were compared once with what the screens before it had signed: no difference.
 
 **Checked in Firefox 162** (temporary profiles, public test phrase, everything pointed at pretend servers on this computer), on Ethereum, Bitcoin, Asset Hub and Solana: a normal send, a token, Max, a comma, switching account or token while answers are slow, a slow name, a refusal, no answer followed by the same bytes again, a cut connection, and balances that fail and then load. Each transaction the server got matched the confirm screen. Both themes were looked at.
+- *Since then, in the same way:* a site's transaction (Ethereum, Solana), Speed up and Cancel (Ethereum, Bitcoin) with a lost answer, then the same bytes again; the site's answer when the popup is left or closed; a `bc1p` send and a refused `bc1z`; an odd fee; a Bitcoin server that hangs (Send was ready after about 20 s) and one that says "sent" without having it; each recipient warning.
+- 544 random sends gave the same transactions as the code before these changes, except for the fee of 63 Bitcoin sends to `1…` and `3…` addresses (3 or 1 vB more).
+- Tests only: Speed up's odd fee, the cut-off coin list, Litecoin's and Dogecoin's spent coins, `.rsk` names.
+
+**On screen:** the buttons stay at the bottom while the rest scrolls, and a warning or problem scrolls into view. Before, a long one was partly behind the buttons for good.
 
 **Known gaps:**
 - No live send yet (WP6). How nodes word a refusal comes from their source and documentation: one that isn't recognised reads as unknown, never as sent.
