@@ -277,7 +277,6 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-// M15
 describe.each(outages)('when the price service %s', (_name, outage) => {
   beforeEach(() => {
     service.outage = outage;
@@ -311,7 +310,6 @@ describe('without prices', () => {
     service.prices = {};
   });
 
-  // S40
   it.each(chains)(
     '%s says "No price", never $0.00',
     async (_chain, network, address, signer, symbol, Send) => {
@@ -340,7 +338,6 @@ describe('without prices', () => {
     expect(text(document.body)).not.toMatch(/\$|≈/);
   });
 
-  // M16
   it('tokens are listed although none has a price', async () => {
     const assets = await ethereum.getAllTokenInfo(EVM);
     expect(assets.map(a => a.symbol)).toEqual(['ETH', 'LST', 'UNL']);
