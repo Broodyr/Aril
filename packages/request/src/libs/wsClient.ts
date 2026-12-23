@@ -55,8 +55,10 @@ class WSClient extends EventEmitter implements RequestClass {
   }
 
   /** What was asked of the old node ends with an error: the new one's answer
-   * would be about another chain. */
+   * would be about another chain. With the same node everything goes on, the
+   * subscriptions too. */
   changeNetwork(url: string): void {
+    if (url === this.url) return;
     this.url = url;
     if (this.isDisconnected) return;
     this.dropConnection(networkChanged());

@@ -2,6 +2,8 @@
 import { openPage, Page, reset, settle, state } from './harness';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import networks from '@/providers/ethereum/networks';
+import { InternalMethods } from '@/types/messenger';
+import { ProviderName } from '@/types/provider';
 
 // The connection to the node behind a site's provider, when the site's network
 // changes: between nodes of the same kind, and between HTTP and WebSocket.
@@ -11,7 +13,11 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 const SITE = 'https://dapp.example/';
 const pause = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
-const nets = Object.values(networks) as { node: string; chainID: string }[];
+const nets = Object.values(networks) as {
+  name: string;
+  node: string;
+  chainID: string;
+}[];
 const ws = nets.filter(n => /^wss:/.test(n.node));
 const http = nets.filter(n => /^https:/.test(n.node));
 const isUsed = (socket: any) => socket.readyState < 2;
@@ -99,6 +105,39 @@ describe('When a site’s network changes', () => {
     });
     // and the new node answers
     expect(await page.ethereum.request({ method: 'eth_call' })).toBe('0x01');
+  });
+
+  // the wallet does this when it is opened on a site for the first time, or
+  // when the user looks at another chain in it and comes back
+  it('to the one it is on already, everything goes on', async () => {
+    const { page, blocks } = await start();
+    const node = await connected(ws[0].node);
+    let answer = () => {};
+    node.send = (data: string) => {
+      const { id } = JSON.parse(data);
+      answer = () =>
+        node.emit('message', {
+          data: JSON.stringify({ jsonrpc: '2.0', id, result: '0x05' }),
+        });
+    };
+    const asked = settle(page.ethereum.request({ method: 'eth_call' }));
+    await pause();
+    const { error } = await state.background.internalHandler({
+      message: JSON.stringify({
+        method: InternalMethods.changeNetwork,
+        params: [ws[0].name],
+      }),
+      provider: ProviderName.ethereum,
+      tabId: page.tabId,
+      origin: new URL(SITE).origin,
+    });
+    expect(error).toBeUndefined();
+    await pause();
+    answer();
+    expect(await asked).toBe('0x05');
+    expect(await connected(ws[0].node)).toBe(node);
+    say(node, 'next');
+    await vi.waitFor(() => expect(blocks).toEqual(['next']));
   });
 
   it('no connection outlives its page', async () => {
