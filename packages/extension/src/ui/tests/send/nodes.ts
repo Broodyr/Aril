@@ -568,6 +568,11 @@ export const startWorld = () => {
     }).map(([contract, balance]) => ({ contract, balance: hex(balance) })),
   });
 
-  return Object.assign(world, { serve, evmRpc: evm, fetch });
+  /** the value of one of the coins, by `<txid>:<index>` */
+  const bitcoinValue = (outpoint: string) =>
+    world.bitcoin.coins.find(
+      ({ address }, i) => `${coinId(i, address)}:${i % 3}` === outpoint,
+    )?.value;
+  return Object.assign(world, { serve, evmRpc: evm, fetch, bitcoinValue });
 };
 export type World = ReturnType<typeof startWorld>;

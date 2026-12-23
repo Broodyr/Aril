@@ -125,7 +125,7 @@ import { describePsbt } from '../libs/describe-psbt';
 import type BitcoinAPI from '../libs/api';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { SignPSBTOptions } from '../types';
-import { Transaction } from 'bitcoinjs-lib';
+import { Transaction } from '@/providers/bitcoin/libs/bitcoinjs';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 

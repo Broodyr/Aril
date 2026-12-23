@@ -15,9 +15,11 @@ import {
   isAssetCoin,
   isSpendable,
   planBTCSend,
+  RecipientOutput,
   selectCoins,
+  smallestOutput,
 } from './tx-plan';
-import { getTxInfo } from './utils';
+import { getTxInfo, scriptBytesOf } from './utils';
 
 // Fork: what a Bitcoin, Litecoin or Dogecoin send comes to. All it needs from
 // the network is the account's coins, once, and the going fee rates: which
@@ -115,6 +117,22 @@ export interface BitcoinPlan {
   canSend: boolean;
 }
 
+/** Fork: how long the recipient's script is and the least it can be sent. Only
+ * Bitcoin's own limit is known by type; the others keep their network's. */
+const recipientOutput = (
+  address: string | null,
+  network: BitcoinNetwork,
+  dust: number,
+): RecipientOutput => {
+  const scriptBytes = scriptBytesOf(address, network.networkInfo);
+  if (!isBitcoin(network) || scriptBytes === undefined)
+    return { scriptBytes, minimum: dust };
+  const isSegwit = address!
+    .toLowerCase()
+    .startsWith(`${network.networkInfo.bech32}1`);
+  return { scriptBytes, minimum: smallestOutput(scriptBytes, isSegwit) };
+};
+
 export const planSend = (
   view: SendView<BTCToken, AccountCoins>,
   {
@@ -133,6 +151,8 @@ export const planSend = (
   const { terms, isMax, entered, recipient } = view;
   const { paymentType } = network.networkInfo;
   const dust = Number(toBase(network.dust.toString(), network.decimals));
+  const output = recipientOutput(recipient.address, network, dust);
+  const minimum = output.minimum!;
   const coins = terms?.coins ?? [];
   const spendable = coins.filter(
     c => isSpendable(c) && (!isMoving || c.keyPublic),
@@ -152,6 +172,7 @@ export const planSend = (
             feeRate,
             paymentType,
             dust,
+            recipient: output,
           }),
         }
       : selectCoins({
@@ -160,6 +181,7 @@ export const planSend = (
           feeRate,
           paymentType,
           dust,
+          recipient: output,
           // Spend every coin of an address together, so none is left behind
           // the public key this send publishes. A single-address account gets
           // its change back on that address anyway, so it gains nothing.
@@ -225,7 +247,8 @@ export const planSend = (
     }
     if (amount !== undefined && !isMax) {
       if (amount === 0n) return 'Invalid amount.';
-      if (amount < BigInt(dust)) return `Minimum amount: ${network.dust}`;
+      if (amount < BigInt(minimum))
+        return `Minimum amount: ${fromBase(String(minimum), network.decimals)}`;
     }
     return recipient.problem;
   };
@@ -240,7 +263,7 @@ export const planSend = (
       !!selection &&
       !selection.plan.insufficient &&
       amount !== undefined &&
-      amount >= BigInt(dust) &&
+      amount >= BigInt(minimum) &&
       !problem,
   };
 };

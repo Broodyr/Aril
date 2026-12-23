@@ -2,7 +2,7 @@ import { InternalMethods, InternalOnMessageResponse } from '@/types/messenger';
 import { SignerTransactionOptions, SignerMessageOptions } from '../types';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { hexToBuffer, bufferToHex } from '@enkryptcom/utils';
-import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { Psbt, Transaction } from '@/providers/bitcoin/libs/bitcoinjs';
 import { secp256k1 } from 'ethereum-cryptography/secp256k1';
 import { BitcoinNetwork, PaymentType } from '../../types/bitcoin-network';
 import { BTCAddressPath, EnkryptAccount, SignerType } from '@enkryptcom/types';

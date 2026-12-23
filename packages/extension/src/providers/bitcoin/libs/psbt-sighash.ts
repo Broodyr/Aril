@@ -1,4 +1,4 @@
-import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { Psbt, Transaction } from '@/providers/bitcoin/libs/bitcoinjs';
 
 /**
  * Fork: inputs of a dApp's PSBT that this key would sign with a sighash type

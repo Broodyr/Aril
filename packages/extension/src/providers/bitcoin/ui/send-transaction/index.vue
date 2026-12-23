@@ -197,7 +197,7 @@ import {
 import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
 import { BTCToken } from '../../types/btc-token';
 import { WalletCoin } from '../../types';
-import { isAddress } from '../../libs/utils';
+import { isAddress, unsafeSegwit } from '../../libs/utils';
 import {
   isAssetCoin,
   isSpendable,
@@ -256,6 +256,7 @@ const {
     // there is only the coin
     tokenId: () => 'coin',
     isAddress: address => isAddress(address, network.networkInfo),
+    whyNot: address => unsafeSegwit(address, network.networkInfo),
     loadTerms: ({ from }) => loadCoins(network, from, isMovingExposed),
     // which coins there are doesn't depend on what is sent
     termsKey: ({ from }) => from,

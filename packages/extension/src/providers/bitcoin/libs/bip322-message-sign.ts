@@ -4,7 +4,11 @@
  */
 
 import { BitcoinNetwork, PaymentType } from '../types/bitcoin-network';
-import { address as BTCAddress, Transaction, Psbt } from 'bitcoinjs-lib';
+import {
+  address as BTCAddress,
+  Transaction,
+  Psbt,
+} from '@/providers/bitcoin/libs/bitcoinjs';
 import { sha256 } from 'ethereum-cryptography/sha256';
 import { PSBTSigner } from '../ui/libs/signer';
 import { bufferToHex, hexToBuffer } from '@enkryptcom/utils';

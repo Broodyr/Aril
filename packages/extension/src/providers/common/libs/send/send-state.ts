@@ -26,6 +26,9 @@ export interface SendRules<Token extends SendToken, Terms> {
   loadTokens: (from: string) => Promise<Token[]>;
   tokenId: (token: Token) => string;
   isAddress: (text: string) => boolean;
+  /** why something that looks like an address can't be paid, if there is more
+   * to say than that it is invalid */
+  whyNot?: (text: string) => string | undefined;
   /** the address a name leads to, or null */
   lookUpName?: (name: string) => Promise<string | null>;
   /**
@@ -229,7 +232,7 @@ export class SendState<Token extends SendToken, Terms> {
           ? ''
           : this.#names.value
             ? `No address was found for ${entered}.`
-            : 'Invalid to address.',
+            : (this.rules.whyNot?.(entered) ?? 'Invalid to address.'),
     };
   }
 

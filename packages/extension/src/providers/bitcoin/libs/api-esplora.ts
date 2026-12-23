@@ -1,4 +1,4 @@
-import { address as bitcoinAddress } from 'bitcoinjs-lib';
+import { address as bitcoinAddress } from '@/providers/bitcoin/libs/bitcoinjs';
 import { BTCRawInfo } from '@/types/activity';
 import { AddressStats, getHDAccount } from './hd-account';
 import { markInscriptions } from './filter-ordinals';

@@ -7,7 +7,7 @@ import { NetworkNames, SignerType } from '@enkryptcom/types';
 import createIcon from '../libs/blockies';
 import { Activity } from '@/types/activity';
 import { BitcoinNetworkInfo } from '.';
-import { payments } from 'bitcoinjs-lib';
+import { payments } from '@/providers/bitcoin/libs/bitcoinjs';
 import { hexToBuffer, fromBase } from '@enkryptcom/utils';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
 import { BTCToken } from './btc-token';

@@ -60,15 +60,40 @@ export interface BTCSendPlan {
   insufficient: boolean;
 }
 
+const OWN_SCRIPT_BYTES = {
+  [PaymentType.P2WPKH]: 22,
+  [PaymentType.P2PKH]: 25,
+};
+/** Outputs are taken to be of the account's own type; `recipientBytes` is the
+ * length of the recipient's script, which can be another. */
 export const feeForSize = (
   inputCount: number,
   outputCount: number,
   feeRate: number,
   paymentType: PaymentType,
+  recipientBytes = OWN_SCRIPT_BYTES[paymentType],
 ): number =>
   Math.ceil(
-    calculateSizeBasedOnType(inputCount, outputCount, paymentType) * feeRate,
+    (calculateSizeBasedOnType(inputCount, outputCount, paymentType) +
+      recipientBytes -
+      OWN_SCRIPT_BYTES[paymentType]) *
+      feeRate,
   );
+
+const DUST_RATE = 3;
+/**
+ * The smallest output nodes pass on, in sats: three times what it would cost to
+ * have it and spend it at 1 sat/vB (Bitcoin Core's GetDustThreshold).
+ */
+export const smallestOutput = (scriptBytes: number, isSegwit: boolean) =>
+  DUST_RATE * (8 + 1 + scriptBytes + (isSegwit ? 67 : 148));
+
+/** What is known of the recipient's output, once there is a recipient. */
+export interface RecipientOutput {
+  scriptBytes?: number;
+  /** the least they can be sent, in sats */
+  minimum?: number;
+}
 
 export const planBTCSend = (options: {
   inputCount: number;
@@ -80,22 +105,26 @@ export const planBTCSend = (options: {
   /** sat/vB */
   feeRate: number;
   paymentType: PaymentType;
-  /** smallest output worth creating, in sats */
+  /** smallest change worth creating, in sats */
   dust: number;
+  recipient?: RecipientOutput;
 }): BTCSendPlan => {
   const { inputCount, inputTotal, amount, isMax, feeRate, paymentType, dust } =
     options;
-  const feeOneOutput = feeForSize(inputCount, 1, feeRate, paymentType);
+  const { scriptBytes, minimum = dust } = options.recipient ?? {};
+  const feeFor = (outputs: number) =>
+    feeForSize(inputCount, outputs, feeRate, paymentType, scriptBytes);
+  const feeOneOutput = feeFor(1);
   if (isMax) {
     const maxAmount = inputTotal - feeOneOutput;
     return {
       amount: Math.max(maxAmount, 0),
       fee: feeOneOutput,
       change: 0,
-      insufficient: maxAmount < dust,
+      insufficient: maxAmount < minimum,
     };
   }
-  const feeTwoOutputs = feeForSize(inputCount, 2, feeRate, paymentType);
+  const feeTwoOutputs = feeFor(2);
   const change = inputTotal - amount - feeTwoOutputs;
   if (change >= dust) {
     return { amount, fee: feeTwoOutputs, change, insufficient: false };
@@ -140,8 +169,11 @@ export const selectCoins = <T extends { value: number }>(options: {
   dust: number;
   /** coins with the same key are spent together or not at all (see groupCoins) */
   groupKey?: (coin: T) => string;
+  recipient?: RecipientOutput;
 }): CoinSelection<T> => {
-  const { amount, feeRate, paymentType, dust } = options;
+  const { amount, feeRate, paymentType, dust, recipient } = options;
+  const feeFor = (inputs: number, outputs: number) =>
+    feeForSize(inputs, outputs, feeRate, paymentType, recipient?.scriptBytes);
   const planWith = (coins: T[]) =>
     planBTCSend({
       inputCount: coins.length,
@@ -151,6 +183,7 @@ export const selectCoins = <T extends { value: number }>(options: {
       feeRate,
       paymentType,
       dust,
+      recipient,
     });
   const largestFirst = (coins: T[]) =>
     [...coins].sort((a, b) => b.value - a.value);
@@ -166,7 +199,7 @@ export const selectCoins = <T extends { value: number }>(options: {
       candidates[i].value -
       candidates[i].coins.length * inputFee;
   // fee of a tx with no selected coins; each coin adds about inputFee
-  const baseFee = feeForSize(0, 1, feeRate, paymentType);
+  const baseFee = feeFor(0, 1);
 
   // assigned inside search(); the cast stops TS narrowing it to null here
   let best = null as { picked: number[]; waste: number } | null;
@@ -179,8 +212,8 @@ export const selectCoins = <T extends { value: number }>(options: {
     coinCount: number,
   ) => {
     if (++tries > BNB_MAX_TRIES) return;
-    const low = amount + feeForSize(coinCount, 1, feeRate, paymentType);
-    const high = amount + feeForSize(coinCount, 2, feeRate, paymentType) + dust;
+    const low = amount + feeFor(coinCount, 1);
+    const high = amount + feeFor(coinCount, 2) + dust;
     if (picked.length > 0 && total >= low && total < high) {
       const waste = total - low;
       if (!best || waste < best.waste) best = { picked: [...picked], waste };

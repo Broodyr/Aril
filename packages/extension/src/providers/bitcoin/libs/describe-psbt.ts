@@ -1,4 +1,9 @@
-import { address, payments, Psbt, Transaction } from 'bitcoinjs-lib';
+import {
+  address,
+  payments,
+  Psbt,
+  Transaction,
+} from '@/providers/bitcoin/libs/bitcoinjs';
 import { EnkryptAccount, WalletType } from '@enkryptcom/types';
 import { fromBase, hexToBuffer } from '@enkryptcom/utils';
 import { BigNumber } from 'bignumber.js';
