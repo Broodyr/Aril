@@ -4,13 +4,16 @@ import { InternalStorageNamespace } from '@/types/provider';
 // Fork (WP12): addresses whose public key this wallet gave out somewhere the
 // chain doesn't show: to a site (btc_getPublicKey), in a signed message or
 // typed data, in a PSBT a site may never broadcast, or (EVM) in any signed
-// transaction, which covers chains where the nonce doesn't show it yet.
+// transaction, which covers chains where the nonce doesn't show it yet. The key
+// for encrypted messages (eth_getEncryptionPublicKey) is another public key of
+// the same private key, on another curve, so it gives as much away.
 // Bitcoin counts these like an address that has spent (WP4-G): the warning,
 // Move, and the next receive address all see them. EVM uses them to tell
 // whether an account's key is still hidden. Kept on this device only.
 
 export type ExposedVia =
   | 'site-key' // a site read the key (btc_getPublicKey)
+  | 'encryption-key' // a site got the key for sending encrypted messages (EVM)
   | 'message' // signed a message for a site
   | 'typed-data' // signed typed data (EVM permits, logins)
   | 'psbt' // signed a site's PSBT

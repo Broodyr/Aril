@@ -270,28 +270,30 @@ class KeyRing extends KeyRingReader {
       ),
       Errors.KeyringErrors.CannotUseKeyring,
     );
-    let keypair: KeyPair;
+    const keypair = await this.#keyPairOf(options);
+    return this.#signers[options.signerType].sign(msgHash, keypair);
+  }
+
+  /** An imported account has its own key, the others one from the phrase. */
+  async #keyPairOf(options: SignOptions): Promise<KeyPair> {
     if (options.walletType === WalletType.privkey) {
-      const pubKey = (await this.getKeysArray()).find(
+      const account = (await this.getKeysArray()).find(
         (i) =>
           i.basePath === options.basePath && i.pathIndex === options.pathIndex,
-      ).publicKey;
-      keypair = {
-        privateKey: this.#privkeys[options.pathIndex.toString()],
-        publicKey: pubKey,
-      };
-    } else {
-      keypair = await this.#signers[options.signerType].generate(
-        this.#mnemonic,
-        pathParser(
-          options.basePath,
-          options.pathIndex,
-          options.signerType,
-          options.addressPath,
-        ),
       );
+      const privateKey = this.#privkeys[options.pathIndex.toString()];
+      assert(account && privateKey, Errors.KeyringErrors.AddressDoesntExists);
+      return { privateKey, publicKey: account.publicKey };
     }
-    return this.#signers[options.signerType].sign(msgHash, keypair);
+    return this.#signers[options.signerType].generate(
+      this.#mnemonic,
+      pathParser(
+        options.basePath,
+        options.pathIndex,
+        options.signerType,
+        options.addressPath,
+      ),
+    );
   }
 
   async getEthereumEncryptionPublicKey(options: SignOptions): Promise<string> {
@@ -307,10 +309,7 @@ class KeyRing extends KeyRingReader {
       options.signerType === SignerType.secp256k1,
       Errors.KeyringErrors.EnckryptDecryptNotSupported,
     );
-    const keypair = await this.#signers[options.signerType].generate(
-      this.#mnemonic,
-      pathParser(options.basePath, options.pathIndex, options.signerType),
-    );
+    const keypair = await this.#keyPairOf(options);
     return (
       this.#signers[options.signerType] as EthereumSigner
     ).getEncryptionPublicKey(keypair);
@@ -332,10 +331,7 @@ class KeyRing extends KeyRingReader {
       options.signerType === SignerType.secp256k1,
       Errors.KeyringErrors.EnckryptDecryptNotSupported,
     );
-    const keypair = await this.#signers[options.signerType].generate(
-      this.#mnemonic,
-      pathParser(options.basePath, options.pathIndex, options.signerType),
-    );
+    const keypair = await this.#keyPairOf(options);
     return (this.#signers[options.signerType] as EthereumSigner).decrypt(
       encryptedMessage,
       keypair,

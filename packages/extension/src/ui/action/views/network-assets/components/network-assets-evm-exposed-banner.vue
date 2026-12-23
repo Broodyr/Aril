@@ -2,9 +2,9 @@
   <div v-if="state" class="evm-exposed-banner">
     <h5>{{ accountName }}'s public key is out</h5>
     <p>
-      It has sent or signed before, which publishes the key for every EVM chain
-      at once. A never-used account keeps its key behind the address until it
-      sends.
+      It has sent or signed before, or given a site its encryption key. That
+      gives the key away for every EVM chain at once. A never-used account keeps
+      its key behind the address until it sends.
       <template v-if="!isPriced">
         Prices can't be loaded right now, and without them this can't tell which
         tokens are worth moving. If you move them yourself, move

@@ -76,8 +76,9 @@
             </svg>
           </div>
           <p>
-            Your public encryption key can be shared safely. It cannot be used
-            to access your funds or sign transactions.
+            Your public encryption key cannot be used to access your funds or
+            sign transactions. Like a signature, it does give away the account's
+            public key, so it's best taken from your dApp account.
           </p>
         </div>
       </div>
@@ -104,6 +105,7 @@ import CommonPopup from '@action/views/common-popup/index.vue';
 import { getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
+import { recordExposedKey } from '@/libs/exposed-keys';
 import { InternalMethods } from '@/types/messenger';
 import { onBeforeMount, ref } from 'vue';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
@@ -160,10 +162,17 @@ const approve = async () => {
     method: InternalMethods.getEthereumEncryptionPublicKey,
     params: [account.value],
   })
-    .then(res => {
+    .then(async res => {
       if (res.error) {
         Resolve.value(res);
       } else {
+        // Fork (WP12): made from the account's private key, like its public
+        // key. On record before the site has it.
+        await recordExposedKey(
+          account.value.address,
+          'encryption-key',
+          Options.value.site,
+        );
         Resolve.value({
           result: JSON.stringify(res.result),
         });
