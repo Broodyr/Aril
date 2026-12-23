@@ -1,24 +1,17 @@
-import type { ToTokenData } from '@/ui/action/types/token';
-import type { GasFeeInfo, GasPriceTypes } from '@/providers/common/types';
+import type { Price } from '@/libs/market-data/types';
+import type { ConfirmParams } from '@/providers/common/ui/send-transaction/use-send';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { BaseNetwork } from '@/types/base-network';
 
-export interface SendTransactionDataType {
-  from: string;
-  value: string;
-  to: string;
-  contract: string;
-}
-
-export interface VerifyTransactionParams {
-  TransactionData: SendTransactionDataType;
-  fromAddress: string;
-  fromAddressName: string;
-  toAddress: string;
-  toToken: ToTokenData;
-  gasFee: GasFeeInfo;
-  gasPriceType: GasPriceTypes;
+/** What Send passes on to be confirmed. */
+export interface SolanaConfirmParams extends ConfirmParams {
   encodedTx: string;
+  /** the token's mint, or the stand-in for the coin */
+  contract: string;
+  toAddress: string;
+  /** with a new token account's rent, in lamports */
+  fee: string;
+  coinPrice: Price;
 }
 
 export interface SolSignInResponse {

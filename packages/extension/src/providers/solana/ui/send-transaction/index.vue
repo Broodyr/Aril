@@ -1,162 +1,154 @@
 <template>
   <div class="container">
     <!-- Loading State -->
-    <div v-if="isLoadingAssets" class="send-transaction__loading">
+    <div v-if="view.isLoading" class="send-transaction__loading">
       <div class="send-transaction__loading-content">
         <div class="send-transaction__loading-spinner"></div>
         <p class="send-transaction__loading-text">Loading...</p>
       </div>
     </div>
 
-    <div v-if="!!selected && !isLoadingAssets" class="send-transaction">
+    <div v-else class="send-transaction">
       <send-header @close="close" />
 
       <send-address-input
         ref="addressInputFrom"
         :from="true"
-        :value="addressFrom"
+        :value="view.from"
         :network="network"
         :disable-direct-input="true"
-        @click="toggleSelectContactFrom(true)"
-        @update:input-address="inputAddressFrom"
-        @toggle:show-contacts="toggleSelectContactFrom"
+        @click="open.from = true"
+        @toggle:show-contacts="open.from = $event"
       />
 
       <send-from-contacts-list
-        :show-accounts="isOpenSelectContactFrom"
+        :show-accounts="open.from"
         :account-info="accountInfo"
-        :address="addressFrom"
+        :address="view.from"
         :network="network"
-        @selected:account="selectAccountFrom"
-        @close="toggleSelectContactFrom"
+        @selected:account="selectFrom"
+        @close="open.from = $event"
       />
 
-      <send-address-input
-        ref="addressInputTo"
-        :value="addressTo"
-        :network="network"
-        @update:input-address="inputAddressTo"
-        @toggle:show-contacts="toggleSelectContactTo"
+      <send-load-error
+        v-if="view.loadError"
+        :error="view.loadError"
+        :cancel="close"
+        :retry="() => state.retry()"
       />
 
-      <send-contacts-list
-        :show-accounts="isOpenSelectContactTo"
-        :account-info="accountInfo"
-        :address="addressTo"
-        :network="network"
-        @selected:account="selectAccountTo"
-        @update:paste-from-clipboard="
-          () => {
-            addressInputTo.pasteFromClipboard();
-            toggleSelectContactTo(false);
-          }
-        "
-        @close="toggleSelectContactTo"
-      />
+      <template v-else>
+        <send-address-input
+          ref="addressInputTo"
+          :value="view.recipient.text"
+          :network="network"
+          @update:input-address="state.setRecipient($event)"
+          @toggle:show-contacts="open.to = $event"
+        />
 
-      <send-token-select
-        :token="selectedAsset"
-        @update:toggle-token-select="toggleSelectToken"
-      />
+        <send-contacts-list
+          :show-accounts="open.to"
+          :account-info="accountInfo"
+          :address="view.recipient.text"
+          :network="network"
+          @selected:account="selectTo"
+          @update:paste-from-clipboard="
+            () => {
+              addressInputTo.pasteFromClipboard();
+              open.to = false;
+            }
+          "
+          @close="open.to = $event"
+        />
 
-      <assets-select-list
-        v-model="isOpenSelectToken"
-        :assets="accountAssets"
-        :is-loading="isLoadingAssets"
-        @update:select-asset="selectToken"
-      />
+        <send-name-note :recipient="view.recipient" :network="network" />
 
-      <send-input-amount
-        :amount="amount"
-        :show-max="true"
-        :price="selectedAsset.price"
-        :has-enough-balance="hasEnoughBalance"
-        @update:input-amount="inputAmount"
-        @update:input-set-max="setMaxValue"
-      />
+        <send-token-select
+          :token="view.token"
+          @update:toggle-token-select="open.token = !open.token"
+        />
 
-      <send-fee-select
-        :selected="selectedFee"
-        :fee="gasCostValues[selectedFee]"
-      />
+        <assets-select-list
+          v-model="open.token"
+          :assets="view.tokens"
+          @update:select-asset="selectToken"
+        />
 
-      <send-alert v-show="errorMsg" :error-msg="errorMsg" />
+        <send-input-amount
+          :amount="fieldOf(plan.amount)"
+          :show-max="true"
+          :price="view.token?.price"
+          :value="
+            plan.amount && view.token
+              ? fromBase(plan.amount.toString(), view.token.decimals)
+              : '0'
+          "
+          :has-enough-balance="!plan.problem && !!plan.amount"
+          @update:input-amount="state.setAmount($event)"
+          @update:input-set-max="state.setMax()"
+        />
 
-      <div class="send-transaction__buttons">
-        <div class="send-transaction__buttons-cancel">
-          <base-button title="Cancel" :click="close" :no-background="true" />
+        <send-fee-select :selected="view.tier" :fee="fee" />
+
+        <send-alert v-show="problem" :error-msg="problem" />
+
+        <div class="send-transaction__buttons">
+          <div class="send-transaction__buttons-cancel">
+            <base-button title="Cancel" :click="close" :no-background="true" />
+          </div>
+          <div class="send-transaction__buttons-send">
+            <base-button
+              v-if="canRetry"
+              title="Try again"
+              :click="() => state.retry()"
+            />
+            <base-button
+              v-else
+              :title="titleOf(plan.amount)"
+              :click="send"
+              :disabled="!plan.canSend"
+            />
+          </div>
         </div>
-        <div class="send-transaction__buttons-send">
-          <base-button
-            :title="sendButtonTitle"
-            :click="sendAction"
-            :disabled="!isValidSend"
-          />
-        </div>
-      </div>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, PropType, computed, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { debounce } from 'lodash';
+import { computed, PropType, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import SendHeader from '@/providers/common/ui/send-transaction/send-header.vue';
 import SendAddressInput from './components/send-address-input.vue';
 import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
 import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
+import SendLoadError from '@/providers/common/ui/send-transaction/send-load-error.vue';
+import SendNameNote from '@/providers/common/ui/send-transaction/send-name-note.vue';
 import AssetsSelectList from '@action/views/assets-select-list/index.vue';
 import SendTokenSelect from './components/send-token-select.vue';
-import SendAlert from './components/send-alert.vue';
+import SendAlert from '@/providers/common/ui/send-transaction/send-alert.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import { AccountsHeaderData } from '@action/types/account';
-import { numberToHex, toBN } from 'web3-utils';
-import { GasPriceTypes, GasFeeType } from '@/providers/common/types';
+import { parseCurrency } from '@/ui/action/utils/filters';
+import { fromBase } from '@enkryptcom/utils';
+import bs58 from 'bs58';
+import { GasPriceTypes } from '@/providers/common/types';
+import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
+import {
+  ConfirmParams,
+  useSend,
+} from '@/providers/common/ui/send-transaction/use-send';
+import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
+import { worth } from '@/libs/market-data/prices';
 import { SolanaNetwork, getAddress } from '../../types/sol-network';
 import { SOLToken } from '../../types/sol-token';
-import BigNumber from 'bignumber.js';
-import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
-import { fromBase, toBase, isValidDecimals } from '@enkryptcom/utils';
-import { VerifyTransactionParams, SendTransactionDataType } from '../types';
-import {
-  formatFloatingPointValue,
-  isNumericPositive,
-} from '@/libs/utils/number-formatter';
-import { routes as RouterNames } from '@/ui/action/router';
-import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
-import { trackSendEvents } from '@/libs/metrics';
-import { SendEventType } from '@/libs/metrics/types';
-import { NATIVE_TOKEN_ADDRESS } from '@/providers/ethereum/libs/common';
-import {
-  Transaction as SolTransaction,
-  SystemProgram,
-  PublicKey,
-  ComputeBudgetProgram,
-} from '@solana/web3.js';
-import {
-  createTransferCheckedInstruction,
-  getAssociatedTokenAddressSync,
-  getAccount,
-  createAssociatedTokenAccountInstruction,
-  ACCOUNT_SIZE,
-  TokenAccountNotFoundError,
-  TokenInvalidAccountOwnerError,
-} from '@solana/spl-token';
+import SolanaAPI from '../../libs/api';
+import { planSend, prepareSend, SolanaTerms } from '../../libs/send';
 import getPriorityFees from '../libs/get-priority-fees';
-import {
-  NATIVE_TRANSFER_COMPUTE_LIMIT,
-  breaksRent,
-} from '../../libs/send-rules';
-import bs58 from 'bs58';
-import SolanaAPI from '@/providers/solana/libs/api';
-import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
-import { parseCurrency } from '@/ui/action/utils/filters';
-import { fillPrices, worth } from '@/libs/market-data/prices';
-import { toFeeInfo } from '@/providers/common/libs/fee-info';
+import type { SolanaConfirmParams } from '../types';
 
 const props = defineProps({
   network: {
@@ -169,613 +161,95 @@ const props = defineProps({
   },
 });
 
-const loadingAsset = new SOLToken({
-  icon: props.network.icon,
-  symbol: 'Loading',
-  balance: '0',
-  name: 'loading',
-  contract: '0x0',
-  decimals: props.network.decimals,
-});
-
 const route = useRoute();
-const router = useRouter();
-const solConnection = ref<SolanaAPI>();
-
-const nameResolver = new GenericNameResolver();
+const { network } = props;
 const addressInputTo = ref();
-const selected: string = route.params.id as string;
-const tokenParamData: { contract?: string } = JSON.parse(
-  route.params.tokenData ? (route.params.tokenData as string) : '{}',
+const { contract }: { contract?: string } = JSON.parse(
+  (route.params.tokenData as string) || '{}',
 );
-const accountAssets = ref<SOLToken[]>([]);
-const selectedAsset = ref<SOLToken>(loadingAsset);
-const amount = ref<string>('');
-const isEstimateValid = ref(true);
-const storageFee = ref(0);
-const SolTx = ref<SolTransaction>();
-const hasValidDecimals = computed((): boolean => {
-  return isValidDecimals(sendAmount.value, selectedAsset.value.decimals!);
-});
-const hasPositiveSendAmount = computed(() => {
-  return isNumericPositive(sendAmount.value);
-});
+const nameResolver = new GenericNameResolver();
 
-const hasLessThanFees = computed(() => {
-  return BigNumber(gasCostValues.value[selectedFee.value].nativeValue).gt(
-    fromBase(nativeBalance.value, props.network.decimals),
-  );
-});
+/** The same price while the form is filled in, and a new one for Max. */
+let priorityFee: Promise<number> | null = null;
+const loadTerms: Parameters<
+  typeof useSend<SOLToken, SolanaTerms>
+>[0]['loadTerms'] = async question => {
+  if (question.amount === 'max') priorityFee = null;
+  priorityFee ??= getPriorityFees(network).then(fees => fees.high);
+  const api = (await network.api()).api as SolanaAPI;
+  return prepareSend(api.web3, question, await priorityFee);
+};
 
-const hasEnoughBalance = computed((): boolean => {
-  if (!hasValidDecimals.value) {
-    return false;
-  }
-  if (!hasPositiveSendAmount.value) {
-    return false;
-  }
-  if (hasLessThanFees.value) return false;
-
-  return toBN(selectedAsset.value.balance ?? '0').gte(
-    toBN(toBase(sendAmount.value ?? '0', selectedAsset.value.decimals!)),
-  );
-});
-const sendAmount = computed(() => {
-  if (amount.value && amount.value !== '') return amount.value;
-  return '0';
-});
-const isMaxSelected = ref<boolean>(false);
-const selectedFee = ref<GasPriceTypes>(GasPriceTypes.ECONOMY);
-/** in SOL; null until the first estimate */
-const networkFee = ref<string | null>(null);
-const gasCostValues = computed<GasFeeType>(() => ({
-  ...defaultGasCostVals,
-  ...(networkFee.value !== null && {
-    [GasPriceTypes.ECONOMY]: toFeeInfo(
-      networkFee.value,
-      props.network.currencyName,
-      accountAssets.value[0]?.price,
-    ),
-  }),
-}));
-const addressFrom = ref<string>(
-  props.accountInfo.selectedAccount?.address ?? '',
-);
-const addressTo = ref<string>('');
-const isLoadingAssets = ref(true);
-
-// Fork: the exact balance. Upstream read the header's display value, which is
-// '~' while loading and read as "not enough funds".
-const nativeBalance = computed(
-  () =>
-    accountAssets.value.find(a => a.contract === NATIVE_TOKEN_ADDRESS)
-      ?.balance ?? '0',
+const {
+  state,
+  view,
+  open,
+  canRetry,
+  confirm,
+  close,
+  selectFrom,
+  selectTo,
+  selectToken,
+  fieldOf,
+  titleOf,
+} = useSend<SOLToken, SolanaTerms>(
+  {
+    loadTokens: from => network.getAllTokens(from) as Promise<SOLToken[]>,
+    tokenId: token => token.contract,
+    isAddress: address => network.isAddress(getAddress(address)),
+    lookUpName: name =>
+      nameResolver.resolveName(name, [network.name as CoinType, 'ETH']),
+    loadTerms,
+  },
+  {
+    network,
+    accountInfo: () => props.accountInfo,
+    tokenId: contract,
+    tier: GasPriceTypes.ECONOMY,
+  },
 );
 
-/** rent minimum of an account holding no data, in lamports */
-const rentMinimum = ref(0n);
-const loadError = ref('');
-const buildError = ref('');
-const recipientBelowRent = ref(false);
+const plan = computed(() => planSend(view.value, network));
 
-onMounted(async () => {
-  trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
-  solConnection.value = (await props.network.api()).api as SolanaAPI;
-  fetchAssets().then(setBaseCosts);
-  solConnection.value.web3
-    .getMinimumBalanceForRentExemption(0)
-    .then(rent => (rentMinimum.value = BigInt(rent)))
-    .catch(e => console.error(e));
-});
-
-const TxInfo = computed<SendTransactionDataType>(() => {
-  const value = sendAmount.value
-    ? numberToHex(toBase(sendAmount.value, selectedAsset.value.decimals))
-    : '0x0';
-  const contract = selectedAsset.value.contract;
-  return {
-    from: addressFrom.value,
-    value,
-    to: addressTo.value,
-    contract,
-  };
-});
-
-/**
- * Native balance after the transaction in the base unit of the
- * native currency (eg in WETH, Lamports, Satoshis, ...)
- */
-const nativeBalanceAfterTransactionInBaseUnits = computed(() => {
-  if (
-    nativeBalance.value &&
-    selectedAsset.value &&
-    selectedAsset.value.contract &&
-    amount.value !== '' &&
-    isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)
-  ) {
-    let endingAmount = toBN(nativeBalance.value);
-    if (selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS) {
-      const rawAmount = toBN(
-        toBase(amount.value, selectedAsset.value.decimals!),
-      );
-      endingAmount = endingAmount.sub(rawAmount);
-    }
-    endingAmount = endingAmount.sub(
-      toBN(
-        toBase(
-          gasCostValues.value[selectedFee.value].nativeValue,
-          props.network.decimals,
-        ),
+const fee = computed(() =>
+  plan.value.fee === undefined
+    ? defaultGasCostVals.ECONOMY
+    : toFeeInfo(
+        fromBase(plan.value.fee.toString(), network.decimals),
+        network.currencyName,
+        view.value.coin?.price,
       ),
-    );
-    return endingAmount;
-  }
-  return toBN(0);
-});
+);
 
-/**
- * Native balance after the transaction in the human unit of the
- * native currency (eg in ETH, SOL, BTC, ...)
- */
-const nativeBalanceAfterTransactionInHumanUnits = computed(() => {
-  return fromBase(
-    nativeBalanceAfterTransactionInBaseUnits.value.abs().toString(),
-    props.network.decimals,
-  );
-});
-
-/** what is short, in dollars if the coin has a price */
-const shortInUsd = computed(() => {
+const problem = computed(() => {
+  const { problem, short } = plan.value;
+  if (!short || !problem) return problem;
+  // in dollars too, if the coin has a price
   const value = worth(
-    nativeBalanceAfterTransactionInHumanUnits.value,
-    accountAssets.value[0]?.price,
+    fromBase(short.toString(), network.decimals),
+    view.value.coin?.price,
   );
-  return value ? ` (${parseCurrency(value)})` : '';
+  return value
+    ? problem.replace(' short.', ` (${parseCurrency(value)}) short.`)
+    : problem;
 });
 
-const rentMinimumText = computed(
-  () =>
-    `${fromBase(rentMinimum.value.toString(), props.network.decimals)} ${
-      props.network.currencyName
-    }`,
-);
-
-const leavesBelowRent = computed(
-  () =>
-    !nativeBalanceAfterTransactionInBaseUnits.value.isNeg() &&
-    breaksRent(
-      BigInt(nativeBalanceAfterTransactionInBaseUnits.value.toString()),
-      rentMinimum.value,
-    ),
-);
-
-const errorMsg = computed(() => {
-  if (loadError.value) return loadError.value;
-  if (buildError.value) return buildError.value;
-  if (hasLessThanFees.value) return `Not enough funds for fees.`;
-  if (recipientBelowRent.value)
-    return `A new Solana address has to receive at least ${rentMinimumText.value}.`;
-  if (leavesBelowRent.value)
-    return `Solana doesn't allow leaving less than ${rentMinimumText.value} in an account. Send less, or use Max to send everything.`;
-
-  if (!hasValidDecimals.value) {
-    return `Too many decimals.`;
-  }
-
-  if (!hasPositiveSendAmount.value) {
-    return `Invalid amount.`;
-  }
-
-  if (
-    !hasEnoughBalance.value &&
-    nativeBalanceAfterTransactionInBaseUnits.value.isNeg()
-  ) {
-    return `Not enough funds. You are
-      ~${formatFloatingPointValue(nativeBalanceAfterTransactionInHumanUnits.value).value}
-      ${props.network.currencyName}${shortInUsd.value} short.`;
-  }
-
-  if (
-    !props.network.isAddress(getAddress(addressTo.value)) &&
-    addressTo.value !== ''
-  ) {
-    return `Invalid to address.`;
-  }
-
-  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
-    return `Invalid decimals for ${selectedAsset.value.symbol}.`;
-  }
-
-  if (new BigNumber(sendAmount.value).gt(assetMaxValue.value)) {
-    return `Not enough balance.`;
-  }
-
-  return '';
-});
-
-const setTransactionFees = (tx: SolTransaction) => {
-  return tx
-    .getEstimatedFee(solConnection.value!.web3)
-    .then(async fee => {
-      const totalFee = fee! + storageFee.value;
-      networkFee.value = fromBase(totalFee.toString(), props.network.decimals);
-      isEstimateValid.value = true;
-    })
-    .catch(e => {
-      console.error(e);
-      isEstimateValid.value = false;
-      buildError.value = "Couldn't estimate the network fee.";
-    });
-};
-
-const setBaseCosts = async () => {
-  updateTransactionFees();
-};
-
-const fetchAssets = () => {
-  accountAssets.value = [];
-  selectedAsset.value = loadingAsset;
-  isLoadingAssets.value = true;
-  loadError.value = '';
-  return props.network
-    .getAllTokens(addressFrom.value)
-    .then(allAssets => {
-      accountAssets.value = allAssets as SOLToken[];
-      const hasParamData = tokenParamData.contract;
-      const selectedToken = hasParamData
-        ? accountAssets.value.find(
-            asset => asset.contract === tokenParamData.contract,
-          )
-        : undefined;
-      selectedAsset.value = (selectedToken ?? allAssets[0]) as SOLToken;
-      fillPrices(accountAssets.value);
-    })
-    .catch(e => {
-      // Fork: a failed lookup used to leave the loader spinning.
-      console.error(e);
-      loadError.value =
-        "Couldn't load your balance from the network. Close and reopen Send to try again.";
-    })
-    .finally(() => {
-      isLoadingAssets.value = false;
-    });
-};
-
-const sendButtonTitle = computed(() => {
-  let title = 'Send';
-  if (Number(sendAmount.value) > 0)
-    title =
-      'Send ' +
-      formatFloatingPointValue(sendAmount.value).value +
-      ' ' +
-      selectedAsset.value?.symbol!.toUpperCase();
-
-  return title;
-});
-
-const isValidSend = computed<boolean>(() => {
-  if (!isInputsValid.value) return false;
-  if (nativeBalanceAfterTransactionInBaseUnits.value.isNeg()) return false;
-  if (!isEstimateValid.value) return false;
-  if (gasCostValues.value.ECONOMY.nativeValue === '0') return false;
-  if (loadError.value || buildError.value) return false;
-  if (recipientBelowRent.value || leavesBelowRent.value) return false;
-  // Fork: only the transaction built from what's on screen may be signed.
-  return builtFor.value === txKey(TxInfo.value);
-});
-
-const isInputsValid = computed<boolean>(() => {
-  if (!props.network.isAddress(getAddress(addressTo.value))) return false;
-  if (!isValidDecimals(sendAmount.value, selectedAsset.value.decimals!)) {
-    return false;
-  }
-
-  const sendAmountBigNumber = new BigNumber(sendAmount.value);
-  if (sendAmountBigNumber.isNaN()) return false;
-  if (sendAmountBigNumber.gt(assetMaxValue.value)) return false;
-  return true;
-});
-
-const txKey = (info: SendTransactionDataType) =>
-  JSON.stringify([info.from, info.to, info.contract, info.value]);
-/** what SolTx was built from */
-const builtFor = ref('');
-// A slower, older build must not overwrite a newer one: the amount on screen
-// would then not be the amount signed.
-let latestBuild = 0;
-let cachedPriorityFee: Promise<number> | null = null;
-
-const updateTransactionFees = () => {
-  const build = ++latestBuild;
-  builtFor.value = '';
-  return buildTransaction(build).catch(e => {
-    if (build !== latestBuild) return;
-    console.error(e);
-    isEstimateValid.value = false;
-    buildError.value = `Couldn't prepare this transaction. ${e?.message ?? e}`;
-  });
-};
-
-const buildTransaction = async (build: number) => {
-  const info = TxInfo.value;
-  const from = new PublicKey(getAddress(info.from));
-  const to = info.to ? new PublicKey(getAddress(info.to)) : from;
-  const amount = BigInt(toBN(info.value).toString());
-  cachedPriorityFee ??= getPriorityFees(props.network).then(fees => fees.high);
-  const priorityFee = await cachedPriorityFee;
-  const transaction = new SolTransaction();
-  if (priorityFee !== 0) {
-    transaction.add(
-      ComputeBudgetProgram.setComputeUnitPrice({
-        microLamports: priorityFee,
-      }),
-    );
-  }
-  let txStorageFee = 0;
-  let belowRent = false;
-
-  if (info.contract === NATIVE_TOKEN_ADDRESS) {
-    // Fork: upstream used a token account's rent and topped up any recipient
-    // below it, so sending to a new address quietly paid them that much more,
-    // labelled as a fee. A plain account needs less, and the amount sent can
-    // cover it.
-    const [toBalance, rent] = await Promise.all([
-      solConnection.value!.web3.getBalance(to),
-      solConnection.value!.web3.getMinimumBalanceForRentExemption(0),
-    ]);
-    belowRent =
-      !!info.to &&
-      amount > 0n &&
-      breaksRent(BigInt(toBalance) + amount, BigInt(rent));
-    transaction.add(
-      ComputeBudgetProgram.setComputeUnitLimit({
-        units: NATIVE_TRANSFER_COMPUTE_LIMIT,
-      }),
-    );
-    transaction.add(
-      SystemProgram.transfer({
-        fromPubkey: from,
-        toPubkey: to,
-        lamports: amount,
-      }),
-    );
-  } else {
-    const contract = new PublicKey(info.contract);
-    const programId = await solConnection.value!.web3.getAccountInfo(contract);
-    // Fork: "checked" makes the chain refuse a wrong decimals value, and
-    // Token-2022 mints with extensions accept nothing else. bigint because a
-    // token balance can pass 2^53, where upstream's toNumber threw.
-    const transferInstruction = (source: PublicKey, destination: PublicKey) =>
-      createTransferCheckedInstruction(
-        source,
-        contract,
-        destination,
-        from,
-        amount,
-        selectedAsset.value.decimals!,
-        [],
-        programId!.owner,
-      );
-    const associatedTokenTo = getAssociatedTokenAddressSync(
-      contract,
-      to,
-      undefined,
-      programId!.owner,
-    );
-    const associatedTokenFrom = getAssociatedTokenAddressSync(
-      contract,
-      from,
-      undefined,
-      programId!.owner,
-    );
-    const validATA = await getAccount(
-      solConnection.value!.web3,
-      associatedTokenTo,
-      undefined,
-      programId!.owner,
-    )
-      .then(() => true)
-      .catch(e => {
-        // Fork: a failed lookup isn't "they have no token account".
-        if (
-          e instanceof TokenAccountNotFoundError ||
-          e instanceof TokenInvalidAccountOwnerError
-        )
-          return false;
-        throw e;
-      });
-    if (validATA) {
-      transaction.add(
-        transferInstruction(associatedTokenFrom, associatedTokenTo),
-      );
-    } else {
-      transaction.add(
-        createAssociatedTokenAccountInstruction(
-          from,
-          associatedTokenTo,
-          to,
-          contract,
-          programId!.owner,
-        ),
-      );
-      transaction.add(
-        transferInstruction(associatedTokenFrom, associatedTokenTo),
-      );
-      txStorageFee =
-        await solConnection.value!.web3.getMinimumBalanceForRentExemption(
-          ACCOUNT_SIZE,
-        );
-    }
-  }
-  transaction.feePayer = from;
-  const { blockhash } = await solConnection.value!.web3.getLatestBlockhash();
-  if (build !== latestBuild) return;
-  transaction.recentBlockhash = blockhash;
-  storageFee.value = txStorageFee;
-  recipientBelowRent.value = belowRent;
-  buildError.value = '';
-  await setTransactionFees(transaction);
-  if (build !== latestBuild) return;
-  SolTx.value = transaction;
-  builtFor.value = txKey(info);
-  if (isMaxSelected.value) {
-    inputAmount(
-      new BigNumber(assetMaxValue.value).lt(0) ? '0' : assetMaxValue.value,
-    );
-  }
-};
-
-const isOpenSelectContactFrom = ref<boolean>(false);
-const isOpenSelectContactTo = ref<boolean>(false);
-const isOpenSelectToken = ref<boolean>(false);
-
-watch([isInputsValid, addressTo, selectedAsset], () => {
-  if (isInputsValid.value) {
-    updateTransactionFees();
-  }
-});
-
-const close = () => {
-  trackSendEvents(SendEventType.SendDecline, {
-    network: props.network.name,
-  });
-  router.go(-1);
-};
-
-const assetMaxValue = computed(() => {
-  if (selectedAsset.value.contract === NATIVE_TOKEN_ADDRESS) {
-    return fromBase(
-      toBN(selectedAsset.value.balance || '0')
-        .sub(
-          toBN(
-            toBase(
-              gasCostValues.value[selectedFee.value].nativeValue,
-              selectedAsset.value.decimals!,
-            ),
-          ),
-        )
-        .toString(),
-      selectedAsset.value.decimals!,
-    );
-  } else
-    return fromBase(
-      selectedAsset.value.balance!,
-      selectedAsset.value.decimals!,
-    );
-});
-const setMaxValue = () => {
-  isMaxSelected.value = true;
-  // the same price in both builds of Max, or the fee and the amount won't add up
-  cachedPriorityFee = null;
-  amount.value = '';
-  if (isInputsValid.value) {
-    updateTransactionFees();
-  }
-};
-const inputAddressFrom = (text: string) => {
-  addressFrom.value = text;
-};
-
-const inputAddressTo = async (text: string) => {
-  const debounceResolve = debounce(() => {
-    nameResolver
-      .resolveName(text, [props.network.name as CoinType, 'ETH'])
-      .then(resolved => {
-        if (resolved) {
-          addressTo.value = resolved;
-        }
-      });
-  }, 500);
-  debounceResolve();
-  addressTo.value = text;
-};
-
-const toggleSelectContactFrom = (open: boolean) => {
-  isOpenSelectContactFrom.value = open;
-};
-
-const toggleSelectContactTo = (open: boolean) => {
-  isOpenSelectContactTo.value = open;
-};
-
-const toggleSelectToken = () => {
-  isOpenSelectToken.value = !isOpenSelectToken.value;
-};
-
-const selectAccountFrom = (account: string) => {
-  addressFrom.value = account;
-  isOpenSelectContactFrom.value = false;
-  fetchAssets();
-};
-
-const selectAccountTo = (account: string) => {
-  addressTo.value = account;
-  isOpenSelectContactTo.value = false;
-};
-
-const selectToken = (token: SOLToken) => {
-  inputAmount('0');
-  selectedAsset.value = token;
-  isOpenSelectToken.value = false;
-};
-
-const inputAmount = (inputAmount: string) => {
-  if (inputAmount === '') {
-    inputAmount = '0';
-  }
-  const inputAmountBn = new BigNumber(inputAmount);
-  isMaxSelected.value = false;
-  amount.value = inputAmountBn.lt(0) ? '0' : inputAmount;
-  if (isInputsValid.value) {
-    updateTransactionFees();
-  }
-};
-
-const recentlySentAddresses = new RecentlySentAddressesState();
-
-const sendAction = async () => {
-  await recentlySentAddresses.addRecentlySentAddress(
-    props.network,
-    addressTo.value,
-  );
-
-  const keyring = new PublicKeyRing();
-  const fromAccountInfo = await keyring.getAccount(
-    addressFrom.value.toLowerCase(),
-  );
-  const txVerifyInfo: VerifyTransactionParams = {
-    TransactionData: TxInfo.value,
-    toToken: {
-      amount: toBase(sendAmount.value, selectedAsset.value.decimals!),
-      decimals: selectedAsset.value.decimals!,
-      icon: selectedAsset.value.icon as string,
-      symbol: selectedAsset.value.symbol || 'unknown',
-      valueUSD: worth(sendAmount.value, selectedAsset.value.price) ?? null,
-      name: selectedAsset.value.name || '',
-      price: selectedAsset.value.price ?? null,
-    },
-    fromAddress: fromAccountInfo.address,
-    fromAddressName: fromAccountInfo.name,
-    gasFee: gasCostValues.value[selectedFee.value],
-    gasPriceType: selectedFee.value,
-    toAddress: addressTo.value,
+const send = () => {
+  const { token, terms, recipient, coin } = view.value;
+  if (!plan.value.canSend || !token || !terms) return;
+  const transaction: Omit<SolanaConfirmParams, keyof ConfirmParams> = {
     encodedTx: bs58.encode(
-      SolTx.value!.serialize({
+      terms.transaction.serialize({
         requireAllSignatures: false,
         verifySignatures: false,
       }),
     ),
+    contract: token.contract,
+    toAddress: getAddress(recipient.address!),
+    fee: terms.fee.toString(),
+    coinPrice: coin?.price ?? null,
   };
-  const routedRoute = router.resolve({
-    name: RouterNames.verify.name,
-    query: {
-      id: selected,
-      txData: Buffer.from(JSON.stringify(txVerifyInfo), 'utf8').toString(
-        'base64',
-      ),
-    },
-  });
-  router.push(routedRoute);
+  confirm(transaction);
 };
 </script>
 
