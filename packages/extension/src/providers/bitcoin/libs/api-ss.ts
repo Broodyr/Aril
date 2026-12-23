@@ -13,6 +13,7 @@ import {
   inParallel,
   mergeTransactions,
 } from './api';
+import { BitcoinVerdict, noVerdict, readRefusal } from './broadcast';
 import { AddressStats, getHDAccount } from './hd-account';
 
 // Fork: Litecoin and Dogecoin through MEW's ShapeShift Unchained node, shaped
@@ -24,6 +25,9 @@ import { AddressStats, getHDAccount } from './hd-account';
 const TX_PAGE_SIZE = 40;
 // history pages read to find out whether an address has spent
 const SPENT_CHECK_PAGES = 5;
+
+const NODE_REFUSAL =
+  /-2[2567]\b|txn-|bad-txns|script-verify|dust|relay fee|min(imum)? fee|insufficient (fee|priority)|absurdly|decode|non-?final|scriptsig|scriptpubkey|missing ?inputs|tx-size|already/i;
 
 const toHaskoinTx = (tx: SSTxType): HaskoinTxType => {
   const now = Math.floor(Date.now() / 1000);
@@ -128,9 +132,9 @@ class API extends HaskoinAPI {
     );
   }
 
-  // Only an answer with a txid counts as sent (see HaskoinAPI.broadcastTx). A
-  // refusal arrives as a 200 with a message.
-  async broadcastTx(rawtx: string): Promise<boolean> {
+  // Only an answer with a txid counts as sent. Both a refusal and an outage
+  // arrive as a message, so only the node software's own words are a refusal.
+  async postTransaction(rawtx: string): Promise<BitcoinVerdict> {
     const res = await fetch(`${this.node}/api/v1/send`, {
       method: 'POST',
       headers: {
@@ -140,17 +144,18 @@ class API extends HaskoinAPI {
       body: JSON.stringify({ hex: rawtx }),
     }).catch(() => null);
     const text = res ? await res.text().catch(() => '') : '';
-    if (res?.ok && /^"?[0-9a-f]{64}"?$/i.test(text.trim())) return true;
+    if (res?.ok && /^"?[0-9a-f]{64}"?$/i.test(text.trim()))
+      return { kind: 'accepted' };
     let message = '';
     try {
-      message = JSON.parse(text).message ?? '';
+      message = String(JSON.parse(text).message ?? '');
     } catch {
       // not JSON: an outage page, or nothing at all
     }
-    return Promise.reject(
-      message ||
-        "The network didn't confirm this send. Check the explorer before trying again.",
-    );
+    if (!message) return noVerdict();
+    return NODE_REFUSAL.test(message)
+      ? readRefusal(message)
+      : noVerdict(message);
   }
 
   async getAddressStats(addresses: string[]): Promise<AddressStats[]> {

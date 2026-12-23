@@ -3,6 +3,7 @@ import { SignerTransactionOptions, SignerMessageOptions } from '../types';
 import sendUsingInternalMessengers from '@/libs/messenger/internal-messenger';
 import { hexToBuffer, bufferToHex } from '@enkryptcom/utils';
 import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { secp256k1 } from 'ethereum-cryptography/secp256k1';
 import { BitcoinNetwork, PaymentType } from '../../types/bitcoin-network';
 import { BTCAddressPath, EnkryptAccount, SignerType } from '@enkryptcom/types';
 import { signMessageOfBIP322Simple } from '../../libs/bip322-message-sign';
@@ -38,6 +39,9 @@ const PSBTSigner = (
     },
   };
 };
+
+const isSignedBy = (publicKey: Buffer, hash: Buffer, signature: Buffer) =>
+  secp256k1.verify(signature, hash, publicKey);
 
 const RBF_SEQUENCE = 0xfffffffd;
 
@@ -89,6 +93,10 @@ const TransactionSigner = async (
         : accountSigner,
     );
   }
+  // Fork: a coin signed with another account's key would only be refused by the
+  // network, without a word on why.
+  if (!tx.validateSignaturesOfAllInputs(isSignedBy))
+    throw new Error('A signature is missing or wrong');
   tx.finalizeAllInputs();
   return tx.extractTransaction();
 };

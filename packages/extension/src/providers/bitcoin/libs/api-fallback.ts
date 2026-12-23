@@ -5,7 +5,11 @@ import {
   HaskoinUnspentType,
 } from '../types';
 import { HaskoinAPI } from './api';
+import type { Outcome } from '@/providers/common/libs/send/broadcast';
 import EsploraAPI from './api-esplora';
+import { FIRST_PATIENCE } from '@/providers/common/libs/send/waits';
+import { inTime } from '@/libs/utils/in-time';
+import { BitcoinVerdict, judge, noVerdict } from './broadcast';
 import { AddressStats } from './hd-account';
 
 // Fork: mainnet BTC stays on MEW's Haskoin node, with Blockstream as a second
@@ -63,9 +67,30 @@ class FallbackAPI extends HaskoinAPI {
     );
   }
 
-  async broadcastTx(rawtx: string): Promise<boolean> {
-    if ((await this.postTransaction(rawtx)) === 'sent') return true;
-    return this.fallback.broadcastTx(rawtx);
+  /** A refusal is an answer; only without one the second node is asked. */
+  async postTransaction(rawtx: string): Promise<BitcoinVerdict> {
+    const verdict = await super.postTransaction(rawtx);
+    return verdict.kind === 'unknown'
+      ? this.fallback.postTransaction(rawtx)
+      : verdict;
+  }
+
+  async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {
+    const verdict = await inTime(
+      super.postTransaction(rawtx),
+      FIRST_PATIENCE,
+      'No answer',
+    ).catch(() => noVerdict());
+    if (verdict.kind !== 'unknown')
+      return judge(verdict, mayBeOut, () => this.isThere(txid));
+    // the first may have passed it on without saying so
+    return judge(await this.fallback.postTransaction(rawtx), true, () =>
+      this.isThere(txid),
+    );
+  }
+
+  private isThere(txid: string): Promise<boolean> {
+    return this.getTransaction(txid).then(tx => !!tx);
   }
 }
 

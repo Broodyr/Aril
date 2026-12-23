@@ -1,41 +1,50 @@
 <template>
   <div class="container">
-    <div v-if="!!selectedNetwork" class="verify-transaction">
+    <div class="verify-transaction">
       <custom-scrollbar
         ref="verifyScrollRef"
         class="verify-transaction__scroll-area"
       >
         <div class="verify-transaction__header">
           <h3>Verify Transaction</h3>
-          <a class="verify-transaction__close" @click="close">
+          <a class="verify-transaction__close" @click="back">
             <close-icon />
           </a>
         </div>
+        <p
+          v-if="message"
+          class="verify-transaction__description"
+          style="color: red"
+          role="alert"
+        >
+          {{ message }}
+        </p>
         <p class="verify-transaction__description">
           Double check the information and confirm transaction
         </p>
         <div
+          v-if="shown"
           class="verify-transaction__info"
           :class="{ border: isHasScroll() }"
         >
           <verify-transaction-network :network="network" />
           <verify-transaction-account
-            :name="txData.fromAddressName"
-            :address="network.displayAddress(txData.fromAddress)"
+            :name="params.fromAddressName"
+            :address="network.displayAddress(params.fromAddress)"
             :from="true"
             :network="network"
           />
           <verify-transaction-account
-            v-if="!txData.splitOutputs"
-            :address="txData.toAddress"
+            v-if="!shown.splitOutputs"
+            :address="shown.toAddress"
             :network="network"
           />
-          <div v-if="txData.splitOutputs" class="verify-transaction__split">
+          <div v-if="shown.splitOutputs" class="verify-transaction__split">
             <p class="verify-transaction__split-title">
               Every output is a fresh address of this account
             </p>
             <div
-              v-for="(o, i) in txData.splitOutputs"
+              v-for="(o, i) in shown.splitOutputs"
               :key="i"
               class="verify-transaction__split-row"
             >
@@ -49,11 +58,10 @@
             </div>
           </div>
           <verify-transaction-amount
-            v-if="!txData.splitOutputs"
-            :token="txData.toToken"
+            v-if="!shown.splitOutputs"
+            :token="shown.token"
           />
-          <verify-transaction-fee :fee="txData.gasFee" />
-          {{ errorMsg }}
+          <verify-transaction-fee :fee="shown.fee" />
         </div>
       </custom-scrollbar>
 
@@ -63,36 +71,31 @@
       >
         <div class="verify-transaction__buttons-cancel">
           <base-button
-            title="Back"
-            :click="close"
+            :title="backTitle"
+            :click="back"
             :gray="true"
-            :disabled="isProcessing"
+            :disabled="isBusy"
           />
         </div>
         <div class="verify-transaction__buttons-send">
-          <base-button
-            title="Confirm and send"
-            :click="sendAction"
-            :disabled="isProcessing"
-          />
+          <base-button :title="sendTitle" :click="send" :disabled="isBlocked" />
         </div>
       </div>
     </div>
 
     <send-process
-      v-if="isProcessing"
-      v-model="isProcessing"
-      :to-address="txData.toAddress"
+      v-if="isDialogOpen && shown"
+      v-model="isDialogOpen"
+      :to-address="shown.toAddress"
       :network="network"
-      :token="txData.toToken"
-      :is-done="isSendDone"
+      :token="shown.token"
+      :is-done="isDone"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref, ComponentPublicInstance } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { ref, ComponentPublicInstance } from 'vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import VerifyTransactionNetwork from '@/providers/common/ui/verify-transaction/verify-transaction-network.vue';
@@ -100,148 +103,41 @@ import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/v
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
 import VerifyTransactionFee from '@/providers/common/ui/verify-transaction/verify-transaction-fee.vue';
 import SendProcess from '@action/views/send-process/index.vue';
-import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { VerifyTransactionParams } from '../../types';
-import { DEFAULT_BTC_NETWORK, getNetworkByName } from '@/libs/utils/networks';
-import { TransactionSigner } from '../../libs/signer';
-import { ActivityStatus, Activity, ActivityType } from '@/types/activity';
-import ActivityState from '@/libs/activity-state';
-import { EnkryptAccount } from '@enkryptcom/types';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
-import { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
-import BitcoinAPI from '@/providers/bitcoin/libs/api';
-import { markHDAddressUsed } from '@/providers/bitcoin/libs/hd-account';
-import {
-  addAssetSplitTx,
-  addLocalAssetCoins,
-} from '@/providers/bitcoin/libs/asset-coins';
+import { DEFAULT_BTC_NETWORK } from '@/libs/utils/networks';
+import { useConfirm } from '@/providers/common/ui/verify-transaction/use-confirm';
 import { fromBase } from '@enkryptcom/utils';
 import { formatFloatingPointValue } from '@/libs/utils/number-formatter';
-import { trackSendEvents } from '@/libs/metrics';
-import { SendEventType } from '@/libs/metrics/types';
+import { BitcoinNetwork } from '../../../types/bitcoin-network';
+import type { BitcoinConfirmParams } from '../../types';
+import { ShownBitcoinSend, showSend, signSend } from '../../libs/confirm-send';
 
-const KeyRing = new PublicKeyRing();
-const route = useRoute();
-const router = useRouter();
-const selectedNetwork: string = route.query.id as string;
-const txData: VerifyTransactionParams = JSON.parse(
-  Buffer.from(route.query.txData as string, 'base64').toString('utf8'),
-);
-const isProcessing = ref(false);
-const network = ref<BitcoinNetwork>(DEFAULT_BTC_NETWORK);
-const isSendDone = ref(false);
-const account = ref<EnkryptAccount>();
 const verifyScrollRef = ref<ComponentPublicInstance<HTMLElement>>();
-const errorMsg = ref('');
 defineExpose({ verifyScrollRef });
-onBeforeMount(async () => {
-  network.value = (await getNetworkByName(selectedNetwork)!) as BitcoinNetwork;
-  trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
-  account.value = await KeyRing.getAccount(txData.fromAddress);
+
+const {
+  params,
+  network,
+  shown,
+  message,
+  isDialogOpen,
+  isDone,
+  isBusy,
+  isBlocked,
+  sendTitle,
+  backTitle,
+  send,
+  back,
+} = useConfirm<BitcoinConfirmParams, BitcoinNetwork, ShownBitcoinSend>({
+  network: DEFAULT_BTC_NETWORK,
+  load: showSend,
+  sign: signSend,
 });
+
 const toCoin = (sats: number) =>
   formatFloatingPointValue(fromBase(String(sats), network.value.decimals))
     .value;
 
-const close = () => {
-  router.go(-1);
-};
-
-const sendAction = async () => {
-  isProcessing.value = true;
-  trackSendEvents(SendEventType.SendApprove, {
-    network: network.value.name,
-  });
-  const txActivity: Activity = {
-    from: network.value.displayAddress(txData.fromAddress),
-    to: txData.toAddress,
-    isIncoming: txData.fromAddress === txData.toAddress,
-    network: network.value.name,
-    status: ActivityStatus.pending,
-    timestamp: new Date().getTime(),
-    token: {
-      decimals: txData.toToken.decimals,
-      icon: txData.toToken.icon,
-      name: txData.toToken.name,
-      symbol: txData.toToken.symbol,
-      price: txData.toToken.price,
-    },
-    type: ActivityType.transaction,
-    value: txData.toToken.amount,
-    transactionHash: '',
-  };
-  const activityState = new ActivityState();
-  const api = (await network.value.api()) as BitcoinAPI;
-  TransactionSigner({
-    account: account.value!,
-    network: network.value as BitcoinNetwork,
-    payload: JSON.parse(txData.TxInfo),
-  })
-    .then(signedTx => {
-      api
-        .broadcastTx(signedTx.toHex())
-        .then(() => {
-          trackSendEvents(SendEventType.SendComplete, {
-            network: network.value.name,
-          });
-          // Fork (WP11): lock the asset outputs before any indexer sees them.
-          if (txData.splitOutputs) {
-            const txid = signedTx.getId();
-            const name = network.value.networkInfo.name;
-            addLocalAssetCoins(
-              name,
-              txData.splitOutputs
-                .map((o, i) => (o.asset ? `${txid}:${i}` : ''))
-                .filter(Boolean),
-            );
-            addAssetSplitTx(network.value.name, txid);
-          }
-          if (txData.changePath && account.value?.extendedPublicKey)
-            markHDAddressUsed(
-              account.value,
-              network.value.networkInfo,
-              txData.changePath,
-            );
-          activityState.addActivities(
-            [
-              {
-                ...txActivity,
-                ...{ transactionHash: signedTx.getId() },
-              },
-            ],
-            {
-              address: network.value.displayAddress(txData.fromAddress),
-              network: network.value.name,
-            },
-          );
-          isSendDone.value = true;
-          setTimeout(() => {
-            isProcessing.value = false;
-            router.go(-2);
-          }, 4500);
-        })
-        .catch(error => {
-          trackSendEvents(SendEventType.SendFailed, {
-            network: network.value.name,
-            error: error.message,
-          });
-          txActivity.status = ActivityStatus.failed;
-          activityState.addActivities([txActivity], {
-            address: txData.fromAddress,
-            network: network.value.name,
-          });
-          console.error('ERROR', error);
-          // Fork: a failed broadcast used to leave the spinner running forever.
-          isProcessing.value = false;
-          errorMsg.value = error?.message ?? String(error);
-        });
-    })
-    .catch(error => {
-      isProcessing.value = false;
-      console.error('error', error);
-      errorMsg.value = JSON.stringify(error);
-    });
-};
 const isHasScroll = () => {
   if (verifyScrollRef.value) {
     return verifyScrollRef.value.$el.classList.contains('ps--active-y');

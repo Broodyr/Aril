@@ -3,6 +3,7 @@ import { BTCRawInfo } from '@/types/activity';
 import { AddressStats, getHDAccount } from './hd-account';
 import { markInscriptions } from './filter-ordinals';
 import { HaskoinAPI, fetchWithRetry, mergeTransactions } from './api';
+import { BitcoinVerdict, noVerdict, readRefusal } from './broadcast';
 import {
   BitcoinNetworkInfo,
   HaskoinTxType,
@@ -204,12 +205,15 @@ class EsploraAPI extends HaskoinAPI {
     );
   }
 
-  async broadcastTx(rawtx: string): Promise<boolean> {
-    const res = await fetch(`${this.node}tx`, { method: 'POST', body: rawtx });
-    if (res.ok) return true;
-    const reason = await res.text();
-    // another node already has it, which is the outcome we wanted
-    return /already/i.test(reason) ? true : Promise.reject(reason);
+  async postTransaction(rawtx: string): Promise<BitcoinVerdict> {
+    const res = await fetch(`${this.node}tx`, {
+      method: 'POST',
+      body: rawtx,
+    }).catch(() => null);
+    if (res?.ok) return { kind: 'accepted' };
+    // it passes on the node's refusal as a 400
+    if (res?.status !== 400) return noVerdict();
+    return readRefusal(await res.text().catch(() => 'Refused by the network'));
   }
 
   async getAddressStats(addresses: string[]): Promise<AddressStats[]> {

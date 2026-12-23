@@ -14,6 +14,8 @@ import { markInscriptions } from './filter-ordinals';
 import { getLocalAssetCoins } from './asset-coins';
 import { getExposedKeys } from '@/libs/exposed-keys';
 import { getRuneCoins } from './filter-runes';
+import type { Outcome } from '@/providers/common/libs/send/broadcast';
+import { BitcoinVerdict, judge, noVerdict, readRefusal } from './broadcast';
 import { isPossibleDust, isSpendable } from './tx-plan';
 import {
   AddressStats,
@@ -155,19 +157,33 @@ class API implements ProviderAPIInterface {
       stats.balance.toString(),
     );
   }
-  // Fork: only an answer with a txid counts as sent. Upstream took anything
-  // without an error field as success, including MEW's 200 "Service
-  // Unavailable", so the wallet could report a send that never left.
+  /** Resolves only when the network has it; see `send` for what else can
+   * become of it. */
   async broadcastTx(rawtx: string): Promise<boolean> {
-    if ((await this.postTransaction(rawtx)) === 'sent') return true;
+    const verdict = await this.postTransaction(rawtx);
+    if (verdict.kind === 'accepted') return true;
     return Promise.reject(
-      "The network didn't confirm this send. Check the explorer before trying again.",
+      verdict.kind === 'unknown'
+        ? `${verdict.reason} Check the explorer before trying again.`
+        : verdict.reason,
     );
   }
 
-  /** Rejects when the node refuses the transaction; 'unknown' when its answer
-   * doesn't say (an outage, or Haskoin's own 'server-error' on a timeout). */
-  protected async postTransaction(rawtx: string): Promise<'sent' | 'unknown'> {
+  /** Fork: hands a signed transaction to the network. `mayBeOut`: it may
+   * already have been sent. */
+  async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {
+    return judge(await this.postTransaction(rawtx), mayBeOut, () =>
+      this.getTransaction(txid).then(tx => !!tx),
+    );
+  }
+
+  /**
+   * Fork: only an answer with a txid counts as sent. Upstream took anything
+   * without an error field as success, including MEW's 200 "Service
+   * Unavailable", so the wallet could report a send that never left. An outage,
+   * or Haskoin's own 'server-error' and time-out, says nothing either way.
+   */
+  protected async postTransaction(rawtx: string): Promise<BitcoinVerdict> {
     const response = await fetch(`${this.node}transactions`, {
       method: 'POST',
       headers: {
@@ -178,10 +194,10 @@ class API implements ProviderAPIInterface {
     })
       .then(res => res.json())
       .catch(() => null);
-    if (response?.txid) return 'sent';
-    if (response?.error && response.error !== 'server-error')
-      return Promise.reject(response.message);
-    return 'unknown';
+    if (response?.txid) return { kind: 'accepted' };
+    const { error, message } = response ?? {};
+    if (!error || /server-(error|timeout)/.test(error)) return noVerdict();
+    return readRefusal(String(message ?? error));
   }
   // Fork: rejects when the coins can't be loaded. Upstream returned [], which
   // looked like an empty wallet ("Not enough balance") instead of an error.
