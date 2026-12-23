@@ -75,11 +75,7 @@ const privacyAction = () => {
 };
 
 const openSource = () => {
-  window.open(
-    'https://github.com/Broodyr/Enkrypt-Minified',
-    '_blank',
-    'noopener',
-  );
+  window.open('https://github.com/Broodyr/Aril', '_blank', 'noopener');
 };
 
 const toggleSign = () => {

@@ -3,7 +3,7 @@ import packageJson from '../../package.json';
 const { version } = packageJson;
 
 export default {
-  homepage_url: 'https://github.com/Broodyr/Enkrypt-Minified',
+  homepage_url: 'https://github.com/Broodyr/Aril',
   version,
   name: 'Aril',
   short_name: 'Aril',
