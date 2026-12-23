@@ -1,4 +1,4 @@
-import { errorText } from '@/libs/signing/use-description';
+import { errorText } from '@/libs/error';
 
 /**
  * Fork: one question at a time. Its answer is only there while the question

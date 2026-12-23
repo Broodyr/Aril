@@ -10,6 +10,10 @@
 
     <template #content>
       <h2>Verify transaction</h2>
+      <signing-notices
+        v-if="unknownText"
+        :notices="[{ level: 'warning', text: unknownText }]"
+      />
       <div class="provider-verify-transaction__block">
         <div class="provider-verify-transaction__account">
           <img :src="identicon" />
@@ -101,15 +105,19 @@
 
     <template #button-left>
       <base-button
-        title="Decline"
-        :click="deny"
+        :title="isUnknown ? 'Close' : 'Decline'"
+        :click="isUnknown ? leaveIt : deny"
         :no-background="true"
-        :disabled="isProcessing"
+        :disabled="isProcessing || isBusy"
       />
     </template>
 
     <template #button-right>
-      <base-button title="Send" :click="approve" :disabled="!canSign" />
+      <base-button
+        :title="isUnknown ? 'Send the same again' : 'Send'"
+        :click="approve"
+        :disabled="!canSign"
+      />
     </template>
   </common-popup>
 </template>
@@ -134,6 +142,7 @@ import {
   getNetworkByName,
 } from '@/libs/utils/networks';
 import { ProviderRequestOptions } from '@/types/provider';
+import { InternalOnMessageResponse } from '@/types/messenger';
 import MarketData from '@/libs/market-data';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
@@ -157,6 +166,8 @@ import {
   describeTransaction,
   SolanaDescription,
 } from '../libs/describe-transaction';
+import { broadcastSolana, getLastValidHeight } from '../libs/broadcast';
+import { useDelivery } from '@/providers/common/ui/verify-transaction/use-delivery';
 import { TransactionSigner } from './libs/signer';
 import getPrioritizationFees from './libs/get-priority-fees';
 
@@ -167,6 +178,10 @@ interface Shown extends SolanaDescription {
 }
 
 const isProcessing = ref(false);
+const { isUnknown, isBusy, unknownText, start, again } = useDelivery();
+/** Fork: the site gets the transaction's ID, to follow it. Told of an error it
+ * might ask for a second payment. */
+let leaveIt = () => {};
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const TokenBalance = ref<string>('~');
 /** USD per token, by mint; SOL's under '' */
@@ -326,11 +341,13 @@ const canSign = computed(
   () =>
     !!shown.value &&
     (!!shown.value.changes || isAccepted.value) &&
-    !isProcessing.value,
+    !isProcessing.value &&
+    !isBusy.value,
 );
 
 const approve = async () => {
   if (!canSign.value) return;
+  if (isUnknown.value) return again();
   isProcessing.value = true;
   const { Resolve } = await windowPromise;
   trackSendEvents(SendEventType.SendAPIApprove, {
@@ -341,7 +358,7 @@ const approve = async () => {
     trackSendEvents(SendEventType.SendAPIComplete, {
       network: network.value.name,
     });
-    Resolve.value({ result: JSON.stringify(result) });
+    Resolve.value(result);
   } catch (e) {
     // Fork: the site was left waiting forever by some of these.
     trackSendEvents(SendEventType.SendAPIFailed, {
@@ -359,16 +376,15 @@ const getTransactionId = (tx: SolanaTransaction): string | null => {
       : tx.signatures[0].signature;
   return signature?.some(byte => byte !== 0) ? bs58.encode(signature) : null;
 };
-const saveActivity = async (transactionHash: string) => {
+const activityOf = (): Omit<Activity, 'transactionHash' | 'status'> => {
   const [moved] = shown.value?.changes ?? [];
   const from = network.value.displayAddress(account.value.address);
   const to = !moved ? from : (moved.mint ?? '11111111111111111111111111111111');
-  const txActivity: Activity = {
+  return {
     from,
     to,
     isIncoming: from === to,
     network: network.value.name,
-    status: ActivityStatus.pending,
     timestamp: new Date().getTime(),
     token: {
       decimals: moved ? moved.decimals : network.value.decimals,
@@ -379,19 +395,20 @@ const saveActivity = async (transactionHash: string) => {
     },
     type: ActivityType.transaction,
     value: moved ? moved.change.toString().replace('-', '') : '0',
-    transactionHash,
   };
-  await new ActivityState().addActivities([txActivity], {
-    address: from,
+};
+const saveActivity = (activity: Activity) =>
+  new ActivityState().addActivities([activity], {
+    address: activity.from,
     network: network.value.name,
   });
-};
+
 /** Signs, sends if asked to, and returns what the site gets. */
 const signRequest = async ({
   message,
   transaction,
-}: Shown): Promise<string> => {
-  const { Request } = await windowPromise;
+}: Shown): Promise<InternalOnMessageResponse> => {
+  const { Request, IfClosed } = await windowPromise;
   const [method, , sendOptions] = Request.value.params!;
   const signature = await TransactionSigner({
     account: account.value,
@@ -410,14 +427,57 @@ const signRequest = async ({
       ? transaction.serialize()
       : transaction.serialize({ requireAllSignatures: isSending });
   const transactionId = getTransactionId(transaction);
-  if (transactionId) await saveActivity(transactionId).catch(console.error);
-  if (!isSending) return bufferToHex(signedTx);
+  if (!isSending) {
+    if (transactionId)
+      await saveActivity({
+        ...activityOf(),
+        transactionHash: transactionId,
+        status: ActivityStatus.pending,
+      }).catch(console.error);
+    return { result: JSON.stringify(bufferToHex(signedTx)) };
+  }
+  if (!transactionId)
+    throw new Error('Someone else has to sign this transaction first');
   const { web3 } = await getApi();
-  const sent = await web3.sendRawTransaction(
-    signedTx,
-    JSON.parse(sendOptions) as SendOptions,
-  );
-  return bufferToHex(bs58.decode(sent));
+  const answer = {
+    result: JSON.stringify(bufferToHex(bs58.decode(transactionId))),
+  };
+  const lastValidHeight = getLastValidHeight(transaction, web3);
+  return new Promise((resolve, reject) => {
+    const activity = activityOf();
+    start(
+      {
+        hash: transactionId,
+        broadcast: async mayBeOut => {
+          IfClosed(answer);
+          return broadcastSolana(
+            web3,
+            {
+              raw: signedTx,
+              signature: transactionId,
+              // only a repeat needs it
+              lastValidHeight: mayBeOut ? await lastValidHeight : Infinity,
+              options: JSON.parse(sendOptions) as SendOptions,
+            },
+            mayBeOut,
+          );
+        },
+      },
+      activity,
+      { address: activity.from, network: network.value.name },
+      outcome => {
+        if (outcome.kind === 'accepted') return resolve(answer);
+        if (outcome.kind === 'refused')
+          return reject(outcome.error ?? new Error(outcome.reason));
+        // it stays open: the site hears of it when the user is done here
+        isProcessing.value = false;
+        leaveIt = () => resolve(answer);
+        document
+          .querySelector('.provider-verify-transaction__block')
+          ?.scrollIntoView?.();
+      },
+    ).catch(reject);
+  });
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {

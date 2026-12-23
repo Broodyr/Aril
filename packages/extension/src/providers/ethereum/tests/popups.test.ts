@@ -24,6 +24,7 @@ vi.mock('@/libs/window-promise', () => ({
   WindowPromiseHandler: async () => ({
     Request: ref(state.request),
     Resolve: ref((answer: any) => state.resolve(answer)),
+    IfClosed: () => {},
     options: {
       origin: 'https://dapp.example',
       site: 'dapp.example',
@@ -78,7 +79,6 @@ vi.mock('@/libs/activity-state', () => ({
     addActivities = async () => {};
   },
 }));
-vi.mock('../libs/tx-broadcaster', () => ({ default: async () => '0xhash' }));
 vi.mock('@/libs/json-tree-view', () => ({
   JsonTreeView: { props: ['data'], template: '<pre>{{ data }}</pre>' },
 }));

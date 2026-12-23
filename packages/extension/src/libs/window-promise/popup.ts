@@ -13,10 +13,13 @@ export interface PopupRequest {
 export interface PopupAnswer {
   id: number;
   answer: InternalOnMessageResponse;
+  /** not the answer yet, only what it is if the popup gets closed */
+  isIfClosed?: boolean;
 }
 interface CurrentRequest {
   message: string;
   answer: (answer: InternalOnMessageResponse) => void;
+  ifClosed: (answer: InternalOnMessageResponse) => void;
 }
 
 let current: CurrentRequest | undefined;
@@ -35,6 +38,12 @@ export const connectPopup = (open: (route: string) => void) => {
     current = {
       message,
       answer: answer => port.postMessage({ id, answer } satisfies PopupAnswer),
+      ifClosed: answer =>
+        port.postMessage({
+          id,
+          answer,
+          isIfClosed: true,
+        } satisfies PopupAnswer),
     };
     open(path.replace(/^[^#]*#/, ''));
   });

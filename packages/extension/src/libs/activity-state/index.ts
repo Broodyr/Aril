@@ -16,6 +16,21 @@ export const isKept = (a: Activity, now: number): boolean =>
   a.timestamp > now - MAX_PENDING_TIME ||
   (!!a.signedTx && !!a.nonce);
 
+/**
+ * Fork: of a Bitcoin transaction and its Speed ups and Cancels only one can go
+ * through. Whether this one is still pending although another has.
+ */
+export const isOvertaken = (a: Activity, all: Activity[]): boolean => {
+  if (a.status !== ActivityStatus.pending) return false;
+  const family = [a.transactionHash, ...(a.replaces ?? [])];
+  return all.some(
+    b =>
+      b.status === ActivityStatus.success &&
+      b.transactionHash !== a.transactionHash &&
+      [b.transactionHash, ...(b.replaces ?? [])].some(h => family.includes(h)),
+  );
+};
+
 class ActivityState {
   #storage: NetworkNameStorage;
   constructor() {

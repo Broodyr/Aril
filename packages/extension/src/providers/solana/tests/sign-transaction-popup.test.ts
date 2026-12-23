@@ -6,6 +6,7 @@ import nacl from 'tweetnacl';
 import {
   Keypair,
   PublicKey,
+  SendTransactionError,
   SystemProgram,
   Transaction,
   TransactionMessage,
@@ -44,6 +45,7 @@ vi.mock('@/libs/window-promise', () => ({
   WindowPromiseHandler: async () => ({
     Request: ref(state.request),
     Resolve: ref((answer: any) => state.resolve(answer)),
+    IfClosed: () => {},
     options: {
       origin: 'https://dapp.example',
       site: 'dapp.example',
@@ -245,7 +247,9 @@ describe('Solana transaction popup', () => {
       .add(transfer(own))
       .serialize({ requireAllSignatures: false });
     const { result } = await answer('sol_signAndSendTransaction', bytes);
-    expect(JSON.parse(result)).toBe(bufferToHex(bs58.decode(TX_ID)));
+    const [[raw, options]] = state.send.mock.calls;
+    expect(JSON.parse(result)).toBe(bufferToHex(firstSignature(raw)));
+    expect(options).toEqual({});
   });
 
   it.each([
@@ -262,7 +266,14 @@ describe('Solana transaction popup', () => {
     ],
     [
       'the node refuses it',
-      () => state.send.mockRejectedValue(new Error('no')),
+      () =>
+        state.send.mockRejectedValue(
+          new SendTransactionError({
+            action: 'simulate',
+            signature: '',
+            transactionMessage: 'Transaction simulation failed: no',
+          }),
+        ),
     ],
     [
       'the signature is wrong',

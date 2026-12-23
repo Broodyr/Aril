@@ -1,18 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SendTransactionError } from '@solana/web3.js';
+import {
+  PublicKey,
+  SendTransactionError,
+  SystemProgram,
+  Transaction,
+  TransactionInstruction,
+  VersionedTransaction,
+} from '@solana/web3.js';
 import { NetworkNames } from '@enkryptcom/types';
 import { judge, readRefusal } from '../bitcoin/libs/broadcast';
 import FallbackAPI from '../bitcoin/libs/api-fallback';
 import SSApi from '../bitcoin/libs/api-ss';
 import bitcoinNetworks from '../bitcoin/networks';
 import { broadcastEvm, readAnswer } from '../ethereum/libs/broadcast';
-import { broadcastSolana } from '../solana/libs/broadcast';
+import { broadcastSolana, getLastValidHeight } from '../solana/libs/broadcast';
 import { broadcastSubstrate } from '../polkadot/libs/broadcast';
 
 // What each chain's nodes say to a signed transaction, and what that means for
 // it: accepted, refused, or not known.
 
 const { node } = vi.hoisted(() => ({
+  // jsdom has its own, which the libraries refuse
+  bytes: (globalThis.Uint8Array = Object.getPrototypeOf(Buffer)),
   node: {
     /** by method: an answer, or an error to throw */
     says: {} as Record<string, any>,
@@ -319,6 +328,43 @@ describe('Solana', () => {
     expect(
       await send(expired, true, { height: 151, status: new Error('down') }),
     ).toBe('unknown');
+  });
+
+  describe("until when a site's transaction can go through", () => {
+    const key = new PublicKey(new Uint8Array(32).fill(1));
+    const blockhash = key.toBase58();
+    const build = (first?: TransactionInstruction) => {
+      const tx = new Transaction({ feePayer: key, recentBlockhash: blockhash });
+      if (first) tx.add(first);
+      return tx.add(
+        SystemProgram.transfer({ fromPubkey: key, toPubkey: key, lamports: 1 }),
+      );
+    };
+    const nonce = SystemProgram.nonceAdvance({
+      noncePubkey: key,
+      authorizedPubkey: key,
+    });
+    const both = (tx: Transaction) => [
+      tx,
+      new VersionedTransaction(tx.compileMessage()),
+    ];
+    const web3 = (answer: () => unknown) =>
+      ({ getLatestBlockhash: async () => answer() }) as any;
+    const latest = web3(() => ({ lastValidBlockHeight: 1000 }));
+
+    it('never earlier than the newest block allows', async () => {
+      for (const tx of both(build()))
+        expect(await getLastValidHeight(tx, latest)).toBe(1150);
+    });
+
+    it('for good with a durable nonce, or when it can’t be known', async () => {
+      for (const tx of both(build(nonce)))
+        expect(await getLastValidHeight(tx, latest)).toBe(Infinity);
+      const down = web3(() => {
+        throw new Error('down');
+      });
+      expect(await getLastValidHeight(build(), down)).toBe(Infinity);
+    });
   });
 });
 

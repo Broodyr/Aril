@@ -2,7 +2,7 @@ import { SOLRawInfo } from '@/types/activity';
 import { ProviderAPIInterface } from '@/types/provider';
 import { getAddress as getSolAddress } from '../types/sol-network';
 import { Connection, PublicKey } from '@solana/web3.js';
-import { hexToBuffer, numberToHex } from '@enkryptcom/utils';
+import { numberToHex } from '@enkryptcom/utils';
 import cacheFetch from '@/libs/cache-fetch';
 import { SPLTokenInfo } from '../types/sol-token';
 
@@ -56,13 +56,6 @@ class API implements ProviderAPIInterface {
       new PublicKey(this.getAddress(pubkey)),
     );
     return numberToHex(balance);
-  }
-
-  async broadcastTx(rawtx: string): Promise<boolean> {
-    return this.web3
-      .sendRawTransaction(hexToBuffer(rawtx))
-      .then(() => true)
-      .catch(() => false);
   }
 
   getTokenInfo = async (contractAddress: string): Promise<SPLTokenInfo> => {

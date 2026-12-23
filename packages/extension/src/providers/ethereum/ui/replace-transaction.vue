@@ -16,6 +16,10 @@
         <p v-if="isLoading" class="speed-up__note">Loading the transaction…</p>
         <p v-else-if="loadError" class="speed-up__error">{{ loadError }}</p>
 
+        <p v-else-if="unknownText" class="speed-up__unknown" role="alert">
+          {{ unknownText }}
+        </p>
+
         <template v-else-if="original && tiers">
           <p v-if="earlierPending" class="speed-up__note">
             An earlier transaction from this account is still waiting. This one
@@ -63,14 +67,16 @@
           </template>
         </template>
 
-        <p v-if="sendError" class="speed-up__error">{{ sendError }}</p>
+        <p v-if="sendError && !isUnknown" class="speed-up__error">
+          {{ sendError }}
+        </p>
 
         <div class="speed-up__buttons">
           <base-button
-            title="Back"
+            :title="isUnknown ? 'Close' : 'Back'"
             :click="close"
             :no-background="true"
-            :disabled="isSending"
+            :disabled="isSending || isBusy"
           />
           <base-button :title="sendTitle" :click="send" :disabled="!canSend" />
         </div>
@@ -93,7 +99,10 @@ import { EvmNetwork } from '../types/evm-network';
 import type EvmAPI from '../libs/api';
 import Transaction from '../libs/transaction';
 import { FeeDescriptions } from '../libs/transaction/gas-utils';
-import broadcastTx from '../libs/tx-broadcaster';
+import { portfolioCache } from '@/libs/portfolio';
+import { useDelivery } from '@/providers/common/ui/verify-transaction/use-delivery';
+import type { Outcome } from '@/providers/common/libs/send/broadcast';
+import { broadcastEvm } from '../libs/broadcast';
 import {
   buildReplacement,
   cancelGas,
@@ -130,6 +139,7 @@ const isLoading = ref(true);
 const loadError = ref('');
 const sendError = ref('');
 const isSending = ref(false);
+const { isUnknown, isBusy, unknownText, start, again } = useDelivery();
 const earlierPending = ref(false);
 const original = ref<OriginalTx | null>(null);
 const tiers = ref<Record<GasPriceTypes, FeeFields> | null>(null);
@@ -186,11 +196,15 @@ const needsConsent = computed(
     !!result.value && !isRefusal(result.value) && !!result.value.needsConsent,
 );
 const sendTitle = computed(() => {
-  if (isSending.value) return 'Sending…';
+  if (isSending.value || isBusy.value) return 'Sending…';
+  if (isUnknown.value) return 'Send the same again';
   return props.isCancel ? 'Cancel transaction' : 'Speed up';
 });
 const canSend = computed(
-  () => !!plan.value && !needsConsent.value && !isSending.value,
+  () =>
+    (isUnknown.value || (!!plan.value && !needsConsent.value)) &&
+    !isSending.value &&
+    !isBusy.value,
 );
 
 const loadOriginal = async (): Promise<OriginalTx | null> => {
@@ -270,21 +284,11 @@ onMounted(async () => {
 });
 
 const close = () => {
-  if (!isSending.value) emit('close');
+  if (isSending.value || isBusy.value) return;
+  // the list has a new entry
+  if (isUnknown.value) emit('replaced');
+  emit('close');
 };
-
-const sendRaw = (hex: string) =>
-  new Promise<string>((resolve, reject) => {
-    broadcastTx(hex, props.network.name)
-      .then(resolve)
-      .catch(() => {
-        web3
-          .sendSignedTransaction(hex)
-          .on('transactionHash', resolve)
-          .on('error', reject)
-          .catch(() => {});
-      });
-  });
 
 const explain = (message: string) => {
   const m = message.toLowerCase();
@@ -297,7 +301,16 @@ const explain = (message: string) => {
   return message;
 };
 
+const onOutcome = (outcome: Outcome) => {
+  if (outcome.kind === 'refused')
+    sendError.value = `Not sent. ${explain(outcome.reason)}`;
+  if (outcome.kind !== 'accepted') return;
+  emit('replaced');
+  emit('close');
+};
+
 const send = async () => {
+  if (isUnknown.value) return again();
   if (!canSend.value || !plan.value || !original.value) return;
   isSending.value = true;
   sendError.value = '';
@@ -312,54 +325,58 @@ const send = async () => {
       network: props.network,
       payload: unsigned,
     });
-    const signedHex = bufferToHex(signed.serialize());
-    const hash = await sendRaw(signedHex);
-    const options = {
+    const signedTx = bufferToHex(signed.serialize());
+    const hash = bufferToHex(signed.hash());
+    const old: Activity = JSON.parse(JSON.stringify(toRaw(props.activity)));
+    const owner = {
       address: props.network.displayAddress(props.account.address),
       network: props.network.name,
     };
-    const old: Activity = JSON.parse(JSON.stringify(toRaw(props.activity)));
-    const activityState = new ActivityState();
-    // If the original wins after all, the activity screen sees its receipt
-    // and shows it as sent; this one then reads "Replaced".
-    await activityState.updateActivity(
-      { ...old, status: ActivityStatus.dropped, replaced: true },
-      options,
-    );
-    await activityState.addActivities(
-      [
-        {
-          ...old,
-          transactionHash: hash,
-          status: ActivityStatus.pending,
-          timestamp: Date.now(),
-          signedTx: signedHex,
-          replaced: undefined,
-          rawInfo: undefined,
-          ...(props.isCancel
-            ? {
-                to: from,
-                value: '0',
-                isIncoming: false,
-                isSelfTransfer: true,
-                isCancel: true,
-                token: {
-                  name: props.network.name_long,
-                  symbol: props.network.currencyName,
-                  decimals: props.network.decimals,
-                  icon: props.network.icon,
-                  price: null,
-                },
-              }
-            : plan.value.valueReduction > 0n
-              ? { value: plan.value.value.toString() }
-              : {}),
+    await start(
+      {
+        hash,
+        broadcast: mayBeOut =>
+          broadcastEvm(props.network, signedTx, hash, mayBeOut),
+        after: async ({ kind }) => {
+          portfolioCache.forget(props.network.name, props.account.address);
+          // If the original wins after all, the activity screen sees its
+          // receipt and shows it as sent; this one then reads "Replaced". As
+          // long as this one's outcome is unknown, both are pending.
+          if (kind === 'accepted')
+            await new ActivityState().updateActivity(
+              { ...old, status: ActivityStatus.dropped, replaced: true },
+              owner,
+            );
         },
-      ],
-      options,
+      },
+      {
+        ...old,
+        timestamp: Date.now(),
+        signedTx,
+        replaced: undefined,
+        rawInfo: undefined,
+        ...(props.isCancel
+          ? {
+              to: from,
+              value: '0',
+              isIncoming: false,
+              isSelfTransfer: true,
+              isCancel: true,
+              token: {
+                name: props.network.name_long,
+                symbol: props.network.currencyName,
+                decimals: props.network.decimals,
+                icon: props.network.icon,
+                price: null,
+              },
+            }
+          : plan.value.valueReduction > 0n
+            ? { value: plan.value.value.toString() }
+            : {}),
+      },
+      owner,
+      onOutcome,
     );
-    emit('replaced');
-    emit('close');
   } catch (e: any) {
     const message = e?.error?.message ?? e?.message ?? String(e);
     sendError.value = `Not sent. ${explain(message)}`;

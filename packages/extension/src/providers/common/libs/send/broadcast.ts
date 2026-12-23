@@ -1,4 +1,4 @@
-import { errorText } from '@/libs/signing/use-description';
+import { errorText } from '@/libs/error';
 import { Activity, ActivityStatus } from '@/types/activity';
 import { BROADCAST_PATIENCE } from './waits';
 
@@ -10,18 +10,23 @@ import { BROADCAST_PATIENCE } from './waits';
  */
 export type Outcome =
   | { kind: 'accepted' }
-  | { kind: 'refused'; reason: string }
+  /** `error`: the node's own, for a site that asks */
+  | { kind: 'refused'; reason: string; error?: unknown }
   | { kind: 'unknown'; reason: string };
 
 export const accepted: Outcome = { kind: 'accepted' };
-export const refused = (reason: string): Outcome => ({
+export const refused = (reason: string, error?: unknown): Outcome => ({
   kind: 'refused',
   reason,
+  ...(error !== undefined && { error }),
 });
 export const unknown = (reason: string): Outcome => ({
   kind: 'unknown',
   reason,
 });
+
+export const UNKNOWN_TEXT =
+  "It isn't known whether this went out, and it may still go through: don't pay a second time. Sending the same transaction again is safe, because it can only go through once.";
 
 export interface SignedSend {
   hash: string;

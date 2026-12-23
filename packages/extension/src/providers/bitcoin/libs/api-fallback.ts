@@ -68,13 +68,6 @@ class FallbackAPI extends HaskoinAPI {
   }
 
   /** A refusal is an answer; only without one the second node is asked. */
-  async postTransaction(rawtx: string): Promise<BitcoinVerdict> {
-    const verdict = await super.postTransaction(rawtx);
-    return verdict.kind === 'unknown'
-      ? this.fallback.postTransaction(rawtx)
-      : verdict;
-  }
-
   async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {
     const verdict = await inTime(
       super.postTransaction(rawtx),

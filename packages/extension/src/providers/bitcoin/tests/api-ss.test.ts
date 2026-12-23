@@ -238,31 +238,31 @@ describe('Litecoin/Dogecoin API', () => {
     const answer = (body: string, status = 200) =>
       vi.stubGlobal('fetch', async () => new Response(body, { status }));
     const TXID = 'ab'.repeat(32);
+    const send = () => api().send('00', TXID, false);
 
     it('takes a txid as sent', async () => {
       answer(JSON.stringify(TXID));
-      expect(await api().broadcastTx('00')).toBe(true);
+      expect(await send()).toEqual({ kind: 'accepted' });
     });
 
     it("passes on the node's refusal, which arrives as a 200", async () => {
       answer('{"message":"TX decode failed"}');
-      await expect(api().broadcastTx('00')).rejects.toBe('TX decode failed');
+      expect(await send()).toEqual({
+        kind: 'refused',
+        reason: 'TX decode failed',
+      });
     });
 
     it("doesn't take an outage page for a send", async () => {
       answer('<html>Service Unavailable</html>', 503);
-      await expect(api().broadcastTx('00')).rejects.toContain(
-        "didn't confirm this send",
-      );
+      expect((await send()).kind).toBe('unknown');
     });
 
     it('survives no answer at all', async () => {
       vi.stubGlobal('fetch', async () => {
         throw new Error('offline');
       });
-      await expect(api().broadcastTx('00')).rejects.toContain(
-        "didn't confirm this send",
-      );
+      expect((await send()).kind).toBe('unknown');
     });
   });
 });

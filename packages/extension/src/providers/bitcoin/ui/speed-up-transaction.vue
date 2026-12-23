@@ -19,6 +19,10 @@
         <p v-if="isLoading" class="speed-up__note">Loading the transaction…</p>
         <p v-else-if="loadError" class="speed-up__error">{{ loadError }}</p>
 
+        <p v-else-if="unknownText" class="speed-up__unknown" role="alert">
+          {{ unknownText }}
+        </p>
+
         <template v-else-if="tx">
           <div class="speed-up__row">
             <span>Current fee</span>
@@ -80,14 +84,16 @@
           </template>
         </template>
 
-        <p v-if="sendError" class="speed-up__error">{{ sendError }}</p>
+        <p v-if="sendError && !isUnknown" class="speed-up__error">
+          {{ sendError }}
+        </p>
 
         <div class="speed-up__buttons">
           <base-button
-            title="Back"
+            :title="isUnknown ? 'Close' : 'Back'"
             :click="close"
             :no-background="true"
-            :disabled="isSending"
+            :disabled="isSending || isBusy"
           />
           <base-button :title="sendTitle" :click="send" :disabled="!canSend" />
         </div>
@@ -119,6 +125,9 @@ import {
 } from '../libs/speed-up';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
+import { portfolioCache } from '@/libs/portfolio';
+import { useDelivery } from '@/providers/common/ui/verify-transaction/use-delivery';
+import type { Outcome } from '@/providers/common/libs/send/broadcast';
 import { TransactionSigner } from './libs/signer';
 
 const props = defineProps({
@@ -136,6 +145,7 @@ const isLoading = ref(true);
 const loadError = ref('');
 const sendError = ref('');
 const isSending = ref(false);
+const { isUnknown, isBusy, unknownText, start, again } = useDelivery();
 const tx = ref<HaskoinTxType | null>(null);
 const own = ref(new Map<string, OwnAddress>());
 const spareCoins = ref<HaskoinUnspentType[]>([]);
@@ -211,11 +221,15 @@ const recipientAmount = computed(() => {
   return plan.value.outputs.reduce((sum, o) => sum + o.value, 0) - change;
 });
 const sendTitle = computed(() => {
-  if (isSending.value) return 'Sending…';
+  if (isSending.value || isBusy.value) return 'Sending…';
+  if (isUnknown.value) return 'Send the same again';
   return props.isCancel ? 'Cancel transaction' : 'Speed up';
 });
 const canSend = computed(
-  () => !!plan.value && !needsConsent.value && !isSending.value,
+  () =>
+    (isUnknown.value || (!!plan.value && !needsConsent.value)) &&
+    !isSending.value &&
+    !isBusy.value,
 );
 
 onMounted(async () => {
@@ -270,10 +284,22 @@ onMounted(async () => {
 });
 
 const close = () => {
-  if (!isSending.value) emit('close');
+  if (isSending.value || isBusy.value) return;
+  // the list has a new entry
+  if (isUnknown.value) emit('replaced');
+  emit('close');
+};
+
+const onOutcome = (outcome: Outcome) => {
+  if (outcome.kind === 'refused')
+    sendError.value = `Not sent. ${outcome.reason}`;
+  if (outcome.kind !== 'accepted') return;
+  emit('replaced');
+  emit('close');
 };
 
 const send = async () => {
+  if (isUnknown.value) return again();
   if (!canSend.value || !plan.value) return;
   isSending.value = true;
   sendError.value = '';
@@ -287,51 +313,57 @@ const send = async () => {
       payload: { inputs, outputs },
     });
     const api = (await props.network.api()) as BitcoinAPI;
-    await api.broadcastTx(signed.toHex());
-    forgetHDScan(props.account, props.network.networkInfo);
-    if (newChangePath)
-      await markHDAddressUsed(
-        props.account,
-        props.network.networkInfo,
-        newChangePath,
-      );
-    const options = {
-      address: props.network.displayAddress(props.account.address),
-      network: props.network.name,
-    };
+    const raw = signed.toHex();
+    const hash = signed.getId();
     const original: Activity = JSON.parse(
       JSON.stringify(toRaw(props.activity)),
     );
-    const activityState = new ActivityState();
-    await activityState.updateActivity(
-      { ...original, status: ActivityStatus.dropped, replaced: true },
-      options,
-    );
-    await activityState.addActivities(
-      [
-        {
-          ...original,
-          transactionHash: signed.getId(),
-          status: ActivityStatus.pending,
-          timestamp: Date.now(),
-          ...(paysBackToSelf.value
-            ? {
-                to: sentTo,
-                value: String(sentValue),
-                isSelfTransfer: true,
-                isCancel: props.isCancel || original.isCancel,
-              }
-            : {
-                value: (
-                  BigInt(original.value) - BigInt(recipientReduction)
-                ).toString(),
-              }),
+    const owner = {
+      address: props.network.displayAddress(props.account.address),
+      network: props.network.name,
+    };
+    await start(
+      {
+        hash,
+        broadcast: mayBeOut => api.send(raw, hash, mayBeOut),
+        after: async ({ kind }) => {
+          portfolioCache.forget(props.network.name, props.account.address);
+          forgetHDScan(props.account, props.network.networkInfo);
+          if (kind === 'refused') return;
+          if (newChangePath)
+            await markHDAddressUsed(
+              props.account,
+              props.network.networkInfo,
+              newChangePath,
+            );
+          // As long as the outcome is unknown, both are pending.
+          if (kind === 'accepted')
+            await new ActivityState().updateActivity(
+              { ...original, status: ActivityStatus.dropped, replaced: true },
+              owner,
+            );
         },
-      ],
-      options,
+      },
+      {
+        ...original,
+        timestamp: Date.now(),
+        replaces: [original.transactionHash, ...(original.replaces ?? [])],
+        ...(paysBackToSelf.value
+          ? {
+              to: sentTo,
+              value: String(sentValue),
+              isSelfTransfer: true,
+              isCancel: props.isCancel || original.isCancel,
+            }
+          : {
+              value: (
+                BigInt(original.value) - BigInt(recipientReduction)
+              ).toString(),
+            }),
+      },
+      owner,
+      onOutcome,
     );
-    emit('replaced');
-    emit('close');
   } catch (e: any) {
     sendError.value = `Not sent. ${e?.message ?? e?.error?.message ?? e}`;
   } finally {

@@ -22,13 +22,16 @@ const show = (
   port: Runtime.Port,
   path: string,
   message: string,
+  onIfClosed: (answer: InternalOnMessageResponse) => void,
 ): Promise<InternalOnMessageResponse> =>
   new Promise(resolve => {
     const id = ++lastId;
     port.onMessage.addListener(function listener(reply: unknown) {
-      if ((reply as PopupAnswer).id !== id) return;
+      const { id: about, answer, isIfClosed } = reply as PopupAnswer;
+      if (about !== id) return;
+      if (isIfClosed) return onIfClosed(answer);
       port.onMessage.removeListener(listener);
-      resolve((reply as PopupAnswer).answer);
+      resolve(answer);
     });
     port.postMessage({ id, path, message } satisfies PopupRequest);
   });
@@ -46,7 +49,8 @@ const isLocked = async (): Promise<boolean> => {
  * its view by address, and its answer went missing if the first page's
  * connection ended after the second's had begun. */
 class WindowPromise {
-  /** Closed without an answer counts as declined. `signal` says that the page
+  /** Closed without an answer counts as declined, unless the popup has said
+   * otherwise: what it sent can't be declined any more. `signal` says that the page
    * that asked is gone. */
   async getResponse(
     url: string,
@@ -68,9 +72,10 @@ class WindowPromise {
 
     const connected = popupPort(tabId);
     const cleanUp: (() => void)[] = [];
+    let ifClosed: InternalOnMessageResponse = declined();
     const ended = new Promise<InternalOnMessageResponse>(resolve => {
       const onRemoved = (removed: number) => {
-        if (removed === tabId) resolve(declined());
+        if (removed === tabId) resolve(ifClosed);
       };
       Browser.tabs.onRemoved.addListener(onRemoved);
       cleanUp.push(() => Browser.tabs.onRemoved.removeListener(onRemoved));
@@ -84,16 +89,16 @@ class WindowPromise {
       cleanUp.push(() => signal?.removeEventListener('abort', onGone));
       if (signal?.aborted) onGone();
       connected.then(port =>
-        port.onDisconnect.addListener(() => resolve(declined())),
+        port.onDisconnect.addListener(() => resolve(ifClosed)),
       );
     });
     const answered = async (): Promise<InternalOnMessageResponse> => {
       const port = await connected;
       if (unlockKeyring && (await isLocked())) {
-        const unlocked = await show(port, UNLOCK_PATH, msg);
+        const unlocked = await show(port, UNLOCK_PATH, msg, () => {});
         if (unlocked.error) return unlocked;
       }
-      return show(port, url, msg);
+      return show(port, url, msg, answer => (ifClosed = answer));
     };
     try {
       return await Promise.race([ended, answered()]);

@@ -1,14 +1,8 @@
 import { computed, ref, shallowRef } from 'vue';
-import { getError } from '@/libs/error';
+import { errorText, getError } from '@/libs/error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 
 const TIMEOUT = 45_000;
-
-export const errorText = (e: unknown): string => {
-  const { message, error } = (e ?? {}) as { message?: unknown; error?: any };
-  const text = message ?? error?.message ?? error ?? e;
-  return typeof text === 'string' && text ? text : 'Something went wrong';
-};
 
 /**
  * Fork: the loading half of an approval popup. There is a description or an

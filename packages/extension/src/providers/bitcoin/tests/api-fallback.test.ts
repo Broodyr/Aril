@@ -146,21 +146,23 @@ describe('Mainnet BTC broadcast', () => {
     return calls;
   };
 
+  const send = () => api().send('00', 'id', false);
+
   it('counts a txid from MEW as sent', async () => {
     const calls = stub({ txid: 'abc' });
-    expect(await api().broadcastTx('00')).toBe(true);
+    expect(await send()).toEqual({ kind: 'accepted' });
     expect(calls).toHaveLength(1);
   });
 
   it('does not count an outage as sent: it tries the fallback', async () => {
     const calls = stub(OUTAGE);
-    expect(await api().broadcastTx('00')).toBe(true);
+    expect(await send()).toEqual({ kind: 'accepted' });
     expect(calls[1]).toBe(`${BLOCKSTREAM}tx`);
   });
 
   it('reports failure when neither node confirms it', async () => {
     stub(OUTAGE, new Response('bad-txns', { status: 400 }));
-    await expect(api().broadcastTx('00')).rejects.toBe('bad-txns');
+    expect(await send()).toEqual({ kind: 'refused', reason: 'bad-txns' });
   });
 
   it('accepts a fallback that already has the transaction', async () => {
@@ -168,12 +170,12 @@ describe('Mainnet BTC broadcast', () => {
       { error: 'server-error' },
       new Response('txn-already-in-mempool', { status: 400 }),
     );
-    expect(await api().broadcastTx('00')).toBe(true);
+    expect(await send()).toEqual({ kind: 'accepted' });
   });
 
   it('does not fall back when MEW refuses the transaction', async () => {
     const calls = stub({ error: 'server-reject', message: 'bad-txns' });
-    await expect(api().broadcastTx('00')).rejects.toBe('bad-txns');
+    expect(await send()).toEqual({ kind: 'refused', reason: 'bad-txns' });
     expect(calls).toHaveLength(1);
   });
 });

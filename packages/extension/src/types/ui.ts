@@ -6,6 +6,9 @@ import { RPCRequestType } from '@enkryptcom/types';
 import { RouteRecordRaw } from 'vue-router';
 export interface WindowPromiseType {
   Resolve: Ref<(res: InternalOnMessageResponse) => void>;
+  /** what the site is told if the popup is closed from now on, instead of that
+   * the user declined */
+  IfClosed: (res: InternalOnMessageResponse) => void;
   options: UnwrapNestedRefs<ProviderRequestOptions>;
   Request: Ref<ProviderRPCRequest>;
   KeyRing: PublicKeyRing;

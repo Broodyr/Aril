@@ -63,12 +63,15 @@ export default (paramCount: number): Promise<WindowPromiseType> => {
     Object.assign(options, RPCRequest.options);
     Request.value = RPCRequest;
     PromiseResolve.value = answer => current.answer(toAnswer(answer));
+    const IfClosed = (answer: InternalOnMessageResponse) =>
+      current.ifClosed(toAnswer(answer));
     PromResolve({
       KeyRing,
       Request,
       options,
       sendToBackground,
       Resolve: PromiseResolve,
+      IfClosed,
     });
   });
   return RetPromise;

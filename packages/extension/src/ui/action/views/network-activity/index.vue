@@ -83,7 +83,7 @@ import {
 } from '@/types/activity';
 import NetworkActivityLoading from './components/network-activity-loading.vue';
 import { ProviderName } from '@/types/provider';
-import ActivityState from '@/libs/activity-state';
+import ActivityState, { isOvertaken } from '@/libs/activity-state';
 import EvmAPI from '@/providers/ethereum/libs/api';
 import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
 import { lookAlikes } from '@/libs/look-alike';
@@ -118,6 +118,7 @@ const activityState = new ActivityState();
 
 /** Intervals that trigger calls to check for updates in transaction activity */
 const activityCheckTimers: ReturnType<typeof setInterval>[] = [];
+const timerOf = new Map<string, ReturnType<typeof setInterval>>();
 
 const activityAddress = computed(() =>
   props.network.displayAddress(props.accountInfo.selectedAccount!.address),
@@ -212,6 +213,7 @@ const checkActivity = (activity: Activity): void => {
 
   // Register the interval timer so we can destroy it on component teardown
   activityCheckTimers.push(timer);
+  timerOf.set(activity.transactionHash, timer);
 };
 
 let isActivityUpdating = false;
@@ -226,6 +228,19 @@ const updateActivitySync = (activity: Activity) => {
     .finally(() => {
       isActivityUpdating = false;
     });
+};
+
+/** Fork: what another transaction of the same coins has overtaken. The wallet
+ * may not have known which one would when it sent the later one. */
+const dropOvertaken = async () => {
+  for (const { ...activity } of activities.value as Activity[])
+    if (isOvertaken(activity, activities.value as Activity[])) {
+      clearInterval(timerOf.get(activity.transactionHash));
+      activity.status = ActivityStatus.dropped;
+      activity.replaced = true;
+      await updateActivitySync(activity);
+      updateVisibleActivity(activity);
+    }
 };
 
 const markReplaced = (activity: Activity, timer: any) => {
@@ -263,7 +278,10 @@ const handleActivityUpdate = (activity: Activity, info: any, timer: any) => {
     if (isActivityUpdating) return;
     activity.status = ActivityStatus.success;
     activity.rawInfo = btcInfo;
-    updateActivitySync(activity).then(() => updateVisibleActivity(activity));
+    updateActivitySync(activity).then(() => {
+      updateVisibleActivity(activity);
+      return dropOvertaken();
+    });
   } else if (props.network.provider === ProviderName.solana) {
     if (info) {
       const solInfo = info as SOLRawInfo;
@@ -340,6 +358,7 @@ const showActivities = (all: Activity[]) => {
       checkActivity(act);
     }
   });
+  dropOvertaken().catch(console.error);
 };
 
 const emit = defineEmits<{ (e: 'update:balances'): void }>();

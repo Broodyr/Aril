@@ -6,7 +6,13 @@ import { ProviderName } from '@/types/provider';
 import NetworkActivity from '../index.vue';
 
 vi.mock('webextension-polyfill', () => ({ default: {} }));
-vi.mock('@/libs/activity-state', () => ({ default: class {} }));
+const { updated } = vi.hoisted(() => ({ updated: [] as any[] }));
+vi.mock('@/libs/activity-state', async original => ({
+  ...((await original()) as any),
+  default: class {
+    updateActivity = async (activity: any) => updated.push(activity);
+  },
+}));
 vi.mock('@/libs/recently-sent-addresses', () => ({
   default: class {
     getRecentlySentAddresses = async () => [];
@@ -22,11 +28,58 @@ vi.mock('../components/network-activity-action.vue', () => ({
 vi.mock('../components/network-activity-transaction.vue', () => ({
   default: {
     props: ['activity'],
-    render: (row: any) => h('p', row.activity.transactionHash),
+    render: ({ activity }: any) =>
+      h('p', [activity.transactionHash, activity.status, activity.replaced]),
   },
 }));
 
 describe('Activity', () => {
+  it('a Bitcoin send whose replacement went through reads "Replaced"', async () => {
+    const entry = (
+      transactionHash: string,
+      status: ActivityStatus,
+      replaces?: string[],
+    ) =>
+      ({
+        transactionHash,
+        status,
+        replaces,
+        type: ActivityType.transaction,
+        isIncoming: true,
+        from: 'a',
+        to: 'b',
+      }) as Activity;
+    const account = { address: '0x01', name: 'Account' };
+    const page = document.createElement('div');
+    const app = createApp(NetworkActivity, {
+      network: {
+        name: NetworkNames.Bitcoin,
+        provider: ProviderName.bitcoin,
+        currencyName: 'BTC',
+        displayAddress: (address: string) => address,
+        api: async () => ({ getTransactionStatus: async () => null }),
+        getAllActivity: async () => [
+          entry('original', ActivityStatus.pending),
+          entry('faster', ActivityStatus.success, ['original']),
+          entry('another', ActivityStatus.pending),
+        ],
+      },
+      accountInfo: {
+        selectedAccount: account,
+        activeAccounts: [account],
+        inactiveAccounts: [],
+        activeBalances: ['0'],
+      },
+    });
+    app.mount(page);
+    await vi.waitFor(() =>
+      expect(updated).toMatchObject([
+        { transactionHash: 'original', status: 'dropped', replaced: true },
+      ]),
+    );
+    app.unmount();
+  });
+
   it('lists an old swap without asking anyone about it', async () => {
     const fetch = vi.fn(async () => new Response('{}'));
     vi.stubGlobal('fetch', fetch);

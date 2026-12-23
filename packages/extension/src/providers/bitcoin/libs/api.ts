@@ -157,18 +157,6 @@ class API implements ProviderAPIInterface {
       stats.balance.toString(),
     );
   }
-  /** Resolves only when the network has it; see `send` for what else can
-   * become of it. */
-  async broadcastTx(rawtx: string): Promise<boolean> {
-    const verdict = await this.postTransaction(rawtx);
-    if (verdict.kind === 'accepted') return true;
-    return Promise.reject(
-      verdict.kind === 'unknown'
-        ? `${verdict.reason} Check the explorer before trying again.`
-        : verdict.reason,
-    );
-  }
-
   /** Fork: hands a signed transaction to the network. `mayBeOut`: it may
    * already have been sent. */
   async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {

@@ -85,3 +85,10 @@ export class ProviderRpcError extends Error {
     if (data !== undefined) this.data = data;
   }
 }
+
+/** What to tell the user of something that was thrown. */
+export const errorText = (e: unknown): string => {
+  const { message, error } = (e ?? {}) as { message?: unknown; error?: any };
+  const text = message ?? error?.message ?? error ?? e;
+  return typeof text === 'string' && text ? text : 'Something went wrong';
+};

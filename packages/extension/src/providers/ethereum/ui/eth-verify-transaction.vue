@@ -187,15 +187,19 @@
 
     <template #button-left>
       <base-button
-        title="Decline"
-        :click="deny"
+        :title="isUnknown ? 'Close' : 'Decline'"
+        :click="isUnknown ? close : deny"
         :no-background="true"
-        :disabled="isProcessing"
+        :disabled="isProcessing || isBusy"
       />
     </template>
 
     <template #button-right>
-      <base-button title="Send" :click="approve" :disabled="!canSend" />
+      <base-button
+        :title="isUnknown ? 'Send the same again' : 'Send'"
+        :click="approve"
+        :disabled="!canSend"
+      />
     </template>
   </common-popup>
 </template>
@@ -211,7 +215,7 @@ import SigningRows from '@action/views/common-popup/signing-rows.vue';
 import SigningStatus from '@action/views/common-popup/signing-status.vue';
 import SendFeeSelect from '@/providers/common/ui/send-transaction/send-fee-select.vue';
 import TransactionFeeView from '@action/views/transaction-fee/index.vue';
-import { getCustomError } from '@/libs/error';
+import { getCustomError, toProviderError } from '@/libs/error';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
 import { formatWorth } from '@action/utils/filters';
@@ -237,16 +241,17 @@ import {
 } from '../libs/transaction/prepared';
 import { lookUpToken } from '../libs/transaction/token-info';
 import { ProviderRequestOptions } from '@/types/provider';
+import { InternalOnMessageResponse } from '@/types/messenger';
 import { GasFeeType, GasPriceTypes } from '@/providers/common/types';
 import { defaultGasCostVals } from '@/providers/common/libs/default-vals';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { TransactionSigner } from './libs/signer';
 import { isSelfSend } from '../libs/activity-handlers/is-self-send';
-import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
+import { Activity, ActivityType } from '@/types/activity';
 import { generateAddress, bigIntToBytes } from '@ethereumjs/util';
-import ActivityState from '@/libs/activity-state';
 import { bigIntToHex, fromBase, bufferToHex } from '@enkryptcom/utils';
-import broadcastTx from '../libs/tx-broadcaster';
+import { broadcastEvm } from '../libs/broadcast';
+import { useDelivery } from '@/providers/common/ui/verify-transaction/use-delivery';
 import { trackSendEvents } from '@/libs/metrics';
 import { SendEventType } from '@/libs/metrics/types';
 
@@ -257,6 +262,9 @@ interface Shown {
 }
 
 const isProcessing = ref(false);
+const { isUnknown, isBusy, unknownText, start, again } = useDelivery();
+/** what the site gets if the user leaves it at that */
+let unknownAnswer: InternalOnMessageResponse | undefined;
 const isOpenSelectFee = ref(false);
 const providerVerifyTransactionScrollRef = ref<ComponentPublicInstance>();
 const isOpenData = ref(false);
@@ -357,6 +365,9 @@ const topNotices = computed<Notice[]>(() => {
   if (!shown.value) return [];
   const { notices, refusal: why } = shown.value.description;
   return [
+    ...(unknownText.value
+      ? [{ level: 'warning' as const, text: unknownText.value }]
+      : []),
     ...(why ? [{ level: 'danger' as const, text: why }] : []),
     ...(feeNotice.value
       ? [{ level: 'warning' as const, text: feeNotice.value }]
@@ -366,7 +377,10 @@ const topNotices = computed<Notice[]>(() => {
 });
 const canSend = computed(
   () =>
-    !!shown.value && !shown.value.description.refusal && !isProcessing.value,
+    !!shown.value &&
+    !shown.value.description.refusal &&
+    !isProcessing.value &&
+    !isBusy.value,
 );
 
 const fiatOf = ({ base, token }: SentAmount): string => {
@@ -414,6 +428,7 @@ const isCurrent = async (
 
 const approve = async () => {
   if (!canSend.value) return;
+  if (isUnknown.value) return again();
   const approved = shown.value!;
   const type = selectedFee.value;
   isProcessing.value = true;
@@ -431,7 +446,7 @@ const approve = async () => {
   trackSendEvents(SendEventType.SendAPIApprove, {
     network: network.value.name,
   });
-  const { Resolve } = await windowPromise;
+  const { Resolve, IfClosed } = await windowPromise;
   const { transaction } = approved.prepared.tiers[type];
   try {
     const signed = await TransactionSigner({
@@ -443,7 +458,12 @@ const approve = async () => {
     const { sends, token } = approved.description;
     const [sent] = sends;
     const listed = sent ? sent.token : token;
-    const txActivity: Activity = {
+    if (
+      signed.getSenderAddress().toString().toLowerCase() !==
+      account.value.address.toLowerCase()
+    )
+      throw new Error("The signature isn't this account's");
+    const txActivity: Omit<Activity, 'transactionHash' | 'status'> = {
       from: account.value.address,
       to: signed.to
         ? signed.to.toString()
@@ -461,7 +481,6 @@ const approve = async () => {
         account.value.address,
       ),
       network: network.value.name,
-      status: ActivityStatus.pending,
       timestamp: new Date().getTime(),
       token: listed
         ? {
@@ -480,43 +499,47 @@ const approve = async () => {
           },
       type: ActivityType.transaction,
       value: bigIntToHex(sent?.base ?? 0n),
-      transactionHash: '',
     };
-    const addActivity = (activity: Activity) =>
-      new ActivityState()
-        .addActivities([activity], {
-          address: activity.from,
-          network: network.value.name,
-        })
-        .catch(console.error);
-    const onHash = async (hash: string) => {
-      trackSendEvents(SendEventType.SendAPIComplete, {
-        network: network.value.name,
-      });
-      await addActivity({
+    const hash = bufferToHex(signed.hash());
+    const answer = { result: JSON.stringify(hash) };
+    await start(
+      {
+        hash,
+        broadcast: mayBeOut => {
+          IfClosed(answer);
+          return broadcastEvm(network.value, rawTx, hash, mayBeOut);
+        },
+      },
+      {
         ...txActivity,
-        transactionHash: hash,
         nonce: bigIntToHex(transaction.nonce),
         // Fork: so Speed up and Cancel can rebuild it.
         signedTx: rawTx,
-      });
-      Resolve.value({ result: JSON.stringify(hash) });
-    };
-    broadcastTx(rawTx, network.value.name)
-      .then(onHash)
-      .catch(() => {
-        new Web3Eth(network.value.node)
-          .sendSignedTransaction(rawTx)
-          .on('transactionHash', onHash)
-          .on('error', async error => {
-            await addActivity({ ...txActivity, status: ActivityStatus.failed });
-            trackSendEvents(SendEventType.SendAPIFailed, {
-              network: network.value.name,
-              error: error.message,
-            });
-            Resolve.value({ error: getCustomError(error.message) });
+      },
+      { address: txActivity.from, network: network.value.name },
+      outcome => {
+        if (outcome.kind === 'accepted') {
+          trackSendEvents(SendEventType.SendAPIComplete, {
+            network: network.value.name,
           });
-      });
+          Resolve.value(answer);
+          return;
+        }
+        trackSendEvents(SendEventType.SendAPIFailed, {
+          network: network.value.name,
+          error: outcome.reason,
+        });
+        if (outcome.kind === 'refused')
+          Resolve.value({
+            error: toProviderError(
+              outcome.error ?? getCustomError(outcome.reason),
+            ),
+          });
+        // it stays open: the site hears of it when the user is done here
+        else onUnknown(answer);
+      },
+    );
+    isProcessing.value = false;
   } catch (err: any) {
     trackSendEvents(SendEventType.SendAPIFailed, {
       network: network.value.name,
@@ -524,6 +547,18 @@ const approve = async () => {
     });
     Resolve.value(err);
   }
+};
+const onUnknown = (answer: InternalOnMessageResponse) => {
+  unknownAnswer = answer;
+  document
+    .querySelector('.provider-verify-transaction__main')
+    ?.scrollIntoView?.();
+};
+/** Fork: the site gets the transaction's hash, to follow it. Told of an error
+ * it might ask for a second payment. */
+const close = async () => {
+  const { Resolve } = await windowPromise;
+  Resolve.value(unknownAnswer!);
 };
 const deny = async () => {
   trackSendEvents(SendEventType.SendAPIDecline, {
@@ -534,7 +569,8 @@ const deny = async () => {
 };
 
 const toggleSelectFee = () => {
-  if (!isProcessing.value) isOpenSelectFee.value = !isOpenSelectFee.value;
+  if (!isProcessing.value && !isUnknown.value)
+    isOpenSelectFee.value = !isOpenSelectFee.value;
 };
 const selectFee = (type: GasPriceTypes) => {
   selectedFee.value = type as keyof GasCosts;

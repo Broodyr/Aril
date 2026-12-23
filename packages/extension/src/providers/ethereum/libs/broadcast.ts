@@ -40,6 +40,8 @@ export type EvmVerdict =
   | {
       kind: 'invalid' | 'tooPoor' | 'unwanted' | 'usedNonce' | 'unknown';
       reason: string;
+      /** the node's own */
+      error?: unknown;
     };
 
 export const readAnswer = ({ result, error }: Answer = {}): EvmVerdict => {
@@ -49,11 +51,11 @@ export const readAnswer = ({ result, error }: Answer = {}): EvmVerdict => {
   if (!reason)
     return { kind: 'unknown', reason: "The node's answer doesn't say." };
   if (KNOWN.test(reason)) return { kind: 'accepted' };
-  if (USED_NONCE.test(reason)) return { kind: 'usedNonce', reason };
-  if (TOO_POOR.test(reason)) return { kind: 'tooPoor', reason };
-  if (INVALID.test(reason)) return { kind: 'invalid', reason };
+  if (USED_NONCE.test(reason)) return { kind: 'usedNonce', reason, error };
+  if (TOO_POOR.test(reason)) return { kind: 'tooPoor', reason, error };
+  if (INVALID.test(reason)) return { kind: 'invalid', reason, error };
   if (UNWANTED.test(reason) || REFUSAL_CODES.includes(error?.code ?? 0))
-    return { kind: 'unwanted', reason };
+    return { kind: 'unwanted', reason, error };
   return { kind: 'unknown', reason };
 };
 
@@ -107,22 +109,22 @@ export const broadcastEvm = async (
     askNode(network.node, 'eth_sendRawTransaction', [raw]),
   );
   if (verdict.kind === 'accepted') return accepted;
-  if (verdict.kind === 'invalid') return refused(verdict.reason);
+  const no = () => refused(verdict.reason, verdict.error);
+  if (verdict.kind === 'invalid') return no();
   if (verdict.kind === 'unknown') return unknown(verdict.reason);
-  if (verdict.kind === 'tooPoor' && !mayBeOut) return refused(verdict.reason);
   if (verdict.kind === 'usedNonce' || verdict.kind === 'tooPoor') {
     const found = await askNode(network.node, 'eth_getTransactionByHash', [
       hash,
     ]).catch(() => undefined);
     if (found?.result) return accepted;
     if (verdict.kind === 'tooPoor')
-      return found?.result === null
-        ? refused(verdict.reason)
+      return found?.result === null || !mayBeOut
+        ? no()
         : unknown(verdict.reason);
     if (mayBeOut || !found)
       return unknown(
         "This account's transaction with the same number has gone through. It is probably this one: Activity will show it.",
       );
   }
-  return mayBeOut ? unknown(verdict.reason) : refused(verdict.reason);
+  return mayBeOut ? unknown(verdict.reason) : no();
 };

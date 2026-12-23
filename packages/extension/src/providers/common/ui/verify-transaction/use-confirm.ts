@@ -12,7 +12,8 @@ import PublicKeyRing from '@/libs/keyring/public-keyring';
 import ActivityState from '@/libs/activity-state';
 import { portfolioCache } from '@/libs/portfolio';
 import { getNetworkByName } from '@/libs/utils/networks';
-import { errorText, useDescription } from '@/libs/signing/use-description';
+import { errorText } from '@/libs/error';
+import { useDescription } from '@/libs/signing/use-description';
 import { Activity, ActivityType } from '@/types/activity';
 import type { BaseNetwork } from '@/types/base-network';
 import type { ToTokenData } from '@action/types/token';
@@ -23,6 +24,7 @@ import {
   Delivery,
   Outcome,
   SignedSend,
+  UNKNOWN_TEXT,
 } from '@/providers/common/libs/send/broadcast';
 import { DONE_STAY } from '@/providers/common/libs/send/waits';
 import type { ConfirmParams } from '../send-transaction/use-send';
@@ -33,9 +35,6 @@ export interface ShownSend {
   token: ToTokenData;
   fee: GasFeeInfo;
 }
-
-const UNKNOWN =
-  "It isn't known whether this went out, and it may still go through: don't pay a second time. Sending the same transaction again is safe, because it can only go through once.";
 
 /**
  * Fork: the confirm screen of all chains. It shows only what `load` read from
@@ -118,7 +117,7 @@ export const useConfirm = <
     message.value =
       outcome.kind === 'refused'
         ? `Not sent. ${outcome.reason}`
-        : `${UNKNOWN} (${outcome.reason})`;
+        : `${UNKNOWN_TEXT} (${outcome.reason})`;
   };
 
   const send = async () => {

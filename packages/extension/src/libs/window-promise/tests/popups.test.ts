@@ -31,6 +31,7 @@ interface Popup {
   runtime: ReturnType<typeof runtimeOf>;
   reload: () => void;
   answer: (result: unknown, id?: number) => void;
+  ifClosed: (result: unknown) => void;
 }
 const popups: Popup[] = [];
 const load = (tab: Popup['tab']) => {
@@ -44,6 +45,12 @@ const load = (tab: Popup['tab']) => {
     reload: port.disconnect,
     answer: (result, id = popup.shown.at(-1)!.id) =>
       port.postMessage({ id, answer: { result } }),
+    ifClosed: result =>
+      port.postMessage({
+        id: popup.shown.at(-1)!.id,
+        answer: { result },
+        isIfClosed: true,
+      }),
   };
   port.onMessage.addListener(request => popup.shown.push(request));
   port.onDisconnect.addListener(() => (popup.isDisconnected = true));
@@ -114,6 +121,29 @@ describe('a popup', () => {
     const answer = ask('request');
     closeTab((await showing(0)).tab.id);
     expect(await answer).toEqual(declined);
+  });
+
+  it.each(['closed', 'gone'])(
+    'counts as what it said, when it is %s after it has sent something',
+    async how => {
+      const answer = ask('request');
+      const popup = await showing(0);
+      popup.ifClosed('hash');
+      await settles();
+      // it is still open, and the site still waits
+      expect(tabs.size).toBe(1);
+      if (how === 'closed') closeTab(popup.tab.id);
+      else popup.reload();
+      expect(await answer).toEqual({ result: 'hash' });
+    },
+  );
+
+  it('can still answer something else after that', async () => {
+    const answer = ask('request');
+    const popup = await showing(0);
+    popup.ifClosed('hash');
+    popup.answer('refused');
+    expect(await answer).toEqual({ result: 'refused' });
   });
 
   it('counts as declined when it is closed before it has loaded', async () => {

@@ -241,14 +241,15 @@ describe('Esplora API', () => {
 
   it('broadcasts the raw hex and surfaces a rejection', async () => {
     const calls = fakeNode({ tx: 'abc123' });
-    expect(await api().broadcastTx('00ff')).toBe(true);
+    expect(await api().send('00ff', 'id', false)).toEqual({ kind: 'accepted' });
     expect(calls[0].init).toMatchObject({ method: 'POST', body: '00ff' });
     vi.stubGlobal(
       'fetch',
       async () => new Response('min relay fee not met', { status: 400 }),
     );
-    await expect(api().broadcastTx('00ff')).rejects.toBe(
-      'min relay fee not met',
-    );
+    expect(await api().send('00ff', 'id', false)).toEqual({
+      kind: 'refused',
+      reason: 'min relay fee not met',
+    });
   });
 });

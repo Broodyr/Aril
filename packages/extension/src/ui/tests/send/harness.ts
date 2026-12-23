@@ -224,6 +224,30 @@ const headerBalance = (network: BaseNetwork, address: string) =>
       )
     : '~';
 
+/** Shows one screen on its own, such as a dialog or a site's popup. */
+export const mount = (component: any, props: Record<string, unknown> = {}) => {
+  const page = document.createElement('div');
+  document.body.append(page);
+  const app = createApp(component, props);
+  app.config.globalProperties.$filters = filters as any;
+  app.config.warnHandler = () => {};
+  app.use(createPinia()).mount(page);
+  apps.push(app);
+  const button = (name: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('a.button, button')).find(
+      el => el.textContent!.trim() === name,
+    );
+  return {
+    text: () => document.body.textContent!.replace(/[\s\u00a0]+/g, ' ').trim(),
+    isOn: (name: string) =>
+      !!button(name) && !button(name)!.classList.contains('disabled'),
+    press: async (name: string) => {
+      button(name)!.click();
+      await pause(30);
+    },
+  };
+};
+
 /** Opens Send as the assets view does. */
 export const openSend = async (
   network: BaseNetwork,

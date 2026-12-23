@@ -95,6 +95,8 @@ interface Activity {
   transactionHash: string;
   /** Fork: replaced by another transaction of the same coins (BIP-125) */
   replaced?: boolean;
+  /** Fork: the hashes of the Bitcoin transactions this one takes the place of */
+  replaces?: string[];
   /** Fork: pays only this account's own addresses, so only the fee leaves it */
   isSelfTransfer?: boolean;
   /** Fork: the replacement made by Cancel */
