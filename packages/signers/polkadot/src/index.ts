@@ -15,7 +15,9 @@ import {
   ed25519Sign,
   secp256k1Sign,
   sr25519Sign,
-  signatureVerify,
+  ed25519Verify,
+  secp256k1Verify,
+  sr25519Verify,
   keyExtractSuri,
   keyFromPath,
   mnemonicToMiniSecret,
@@ -28,6 +30,16 @@ import { KeyPair, SignOptions } from "./types";
 const SUBSTRATE_PREFIX = 42;
 
 export { SignerType };
+
+/** Accounts imported from an ecdsa keystore file by older builds hold only 32 of
+ * the 33 bytes of their public key. */
+const wholeEcdsaKey = ({ secretKey, publicKey }: KeyPair): Uint8Array => {
+  if (publicKey.length !== 32) return publicKey;
+  const whole = secp256k1PairFromSeed(secretKey).publicKey;
+  return Buffer.from(publicKey).equals(whole.subarray(0, 32))
+    ? whole
+    : publicKey;
+};
 
 export class PolkadotSigner implements SignerInterface {
   type: SignerType;
@@ -90,8 +102,21 @@ export class PolkadotSigner implements SignerInterface {
     publicKey: string,
   ): Promise<boolean> {
     await waitReady();
-    const rpubkey = signatureVerify(msgHash, sig, publicKey);
-    return rpubkey.isValid;
+    const message = hexToBuffer(msgHash);
+    const signature = hexToBuffer(sig);
+    const key = hexToBuffer(publicKey);
+    // Not signatureVerify, which has to guess the type: it takes the first byte
+    // of an ecdsa signature for one if it is 0, 1 or 2.
+    switch (this.type) {
+      case SignerType.ecdsa:
+        return secp256k1Verify(message, signature, key, "blake2");
+      case SignerType.ed25519:
+        return ed25519Verify(message, signature, key);
+      case SignerType.sr25519:
+        return sr25519Verify(message, signature, key);
+      default:
+        throw new Error(Errors.SigningErrors.NotSupported);
+    }
   }
 
   async sign(
@@ -100,50 +125,35 @@ export class PolkadotSigner implements SignerInterface {
     options: SignOptions = { onlyJS: false },
   ): Promise<string> {
     const msgHashBuffer = hexToBuffer(msgHash);
-    let sig: Buffer;
     const pair: KeyPair = {
       secretKey: hexToBuffer(keyPair.privateKey),
       publicKey: hexToBuffer(keyPair.publicKey),
     };
     await waitReady();
+    let sig: Uint8Array;
+    let { publicKey } = pair;
     switch (this.type) {
       case SignerType.ecdsa:
-        sig = Buffer.from(
-          secp256k1Sign(msgHashBuffer, pair, "blake2", options.onlyJS),
-        );
-        assert(
-          this.verify(
-            bufferToHex(msgHashBuffer),
-            bufferToHex(sig),
-            bufferToHex(pair.publicKey),
-          ),
-          Errors.SigningErrors.UnableToVerify,
-        );
-        return bufferToHex(sig);
+        sig = secp256k1Sign(msgHashBuffer, pair, "blake2", options.onlyJS);
+        publicKey = wholeEcdsaKey(pair);
+        break;
       case SignerType.ed25519:
-        sig = Buffer.from(ed25519Sign(msgHashBuffer, pair, options.onlyJS));
-        assert(
-          this.verify(
-            bufferToHex(msgHashBuffer),
-            bufferToHex(sig),
-            bufferToHex(pair.publicKey),
-          ),
-          Errors.SigningErrors.UnableToVerify,
-        );
-        return bufferToHex(sig);
+        sig = ed25519Sign(msgHashBuffer, pair, options.onlyJS);
+        break;
       case SignerType.sr25519:
-        sig = Buffer.from(sr25519Sign(msgHashBuffer, pair));
-        assert(
-          this.verify(
-            bufferToHex(msgHashBuffer),
-            bufferToHex(sig),
-            bufferToHex(pair.publicKey),
-          ),
-          Errors.SigningErrors.UnableToVerify,
-        );
-        return bufferToHex(sig);
+        sig = sr25519Sign(msgHashBuffer, pair);
+        break;
       default:
         throw new Error(Errors.SigningErrors.NotSupported);
     }
+    assert(
+      await this.verify(
+        bufferToHex(msgHashBuffer),
+        bufferToHex(sig),
+        bufferToHex(publicKey),
+      ),
+      Errors.SigningErrors.UnableToVerify,
+    );
+    return bufferToHex(sig);
   }
 }

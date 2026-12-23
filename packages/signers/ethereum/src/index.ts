@@ -3,6 +3,7 @@ import {
   ecsign,
   ecrecover,
   fromRpcSig,
+  importPublic,
   toRpcSig,
   privateToAddress,
 } from "@ethereumjs/util";
@@ -51,7 +52,10 @@ export class EthereumSigner implements SignerInterface {
       sigdecoded.r,
       sigdecoded.s,
     );
-    return bufferToHex(rpubkey) === publicKey;
+    // accounts can hold their public key in any of its forms
+    return (
+      bufferToHex(rpubkey) === bufferToHex(importPublic(hexToBuffer(publicKey)))
+    );
   }
 
   async sign(msgHash: string, keyPair: KeyPair): Promise<string> {
@@ -59,10 +63,15 @@ export class EthereumSigner implements SignerInterface {
     const privateKeyBuffer = hexToBuffer(keyPair.privateKey);
     const signature = ecsign(msgHashBuffer, privateKeyBuffer);
     const rpcSig = toRpcSig(signature.v, signature.r, signature.s);
-    if (!this.verify(bufferToHex(msgHashBuffer), rpcSig, keyPair.publicKey)) {
+    const isValid = await this.verify(
+      bufferToHex(msgHashBuffer),
+      rpcSig,
+      keyPair.publicKey,
+    );
+    if (!isValid) {
       throw new Error(Errors.SigningErrors.UnableToVerify);
     }
-    return toRpcSig(signature.v, signature.r, signature.s);
+    return rpcSig;
   }
 
   async getEncryptionPublicKey(keyPair: KeyPair): Promise<string> {

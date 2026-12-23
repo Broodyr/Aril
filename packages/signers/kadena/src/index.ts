@@ -1,4 +1,5 @@
 import {
+  Errors,
   KeyPair,
   MnemonicWithExtraWord,
   SignerInterface,
@@ -45,6 +46,14 @@ export class KadenaSigner implements SignerInterface {
       hexToBuffer(msgHash),
       hexToBuffer(keyPair.privateKey),
     );
+    const isValid = await this.verify(
+      msgHash,
+      bufferToHex(sig),
+      keyPair.publicKey,
+    );
+    if (!isValid) {
+      throw new Error(Errors.SigningErrors.UnableToVerify);
+    }
     return bufferToHex(sig);
   }
 }

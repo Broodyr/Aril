@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { MemoryStorage } from "@enkryptcom/utils";
+import { MemoryStorage, bufferToHex, hexToBuffer } from "@enkryptcom/utils";
+import { privateToPublic } from "@ethereumjs/util";
 import { Storage } from "@enkryptcom/storage";
 import { Errors, SignerType, WalletType } from "@enkryptcom/types";
 import KeyRing from "../src";
@@ -38,7 +39,7 @@ const imported = (n: number) => ({
   address: `0x${`${n}`.repeat(40)}`,
   name: `Imported ${n}`,
   privateKey: `0x${`${n}`.repeat(64)}`,
-  publicKey: `0x${`${n}`.repeat(128)}`,
+  publicKey: bufferToHex(privateToPublic(hexToBuffer(`${n}`.repeat(64)))),
   signerType: SignerType.secp256k1,
 });
 

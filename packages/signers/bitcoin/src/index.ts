@@ -38,8 +38,10 @@ export class BitcoinSigner implements SignerInterface {
     sig: string,
     publicKey: string,
   ): Promise<boolean> {
+    // the last byte only helps to find the public key; the library takes no
+    // signature that still has it
     return verify(
-      hexToBuffer(sig),
+      hexToBuffer(sig).subarray(0, 64),
       hexToBuffer(msgHash),
       hexToBuffer(publicKey),
     );
@@ -53,13 +55,12 @@ export class BitcoinSigner implements SignerInterface {
       recovered: true,
     });
     const signature = Buffer.concat([rsig[0], Buffer.from([rsig[1]])]);
-    if (
-      !this.verify(
-        bufferToHex(msgHashBuffer),
-        bufferToHex(signature),
-        keyPair.publicKey,
-      )
-    ) {
+    const isValid = await this.verify(
+      bufferToHex(msgHashBuffer),
+      bufferToHex(signature),
+      keyPair.publicKey,
+    );
+    if (!isValid) {
       throw new Error(Errors.SigningErrors.UnableToVerify);
     }
     return bufferToHex(signature);
