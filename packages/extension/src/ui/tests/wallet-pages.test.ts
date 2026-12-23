@@ -303,6 +303,116 @@ describe.each([
   });
 });
 
+describe('Restoring with an extra word', () => {
+  const start = async () => {
+    const page = await setup('/restore-wallet/enter-recovery-phrase', '');
+    const back = async () => {
+      page.querySelector<HTMLElement>('.onboard__back')!.click();
+      await wait();
+    };
+    const toggle = async () => {
+      page.querySelector<HTMLElement>('.switch')!.click();
+      await wait();
+    };
+    const canGoOn = () =>
+      !button(page, 'Next')[0].classList.contains('disabled');
+    const finish = async () => {
+      await type(page, 'input[type=password]', PASSWORD);
+      await click(page, 'Next');
+      await showsText(page, /Confirm your password/);
+      await type(page, 'input[type=password]', PASSWORD);
+      await click(page, 'Next');
+      await showsText(page, /wallet is ready/);
+      await unlock();
+      return evmAccounts();
+    };
+    return { page, back, toggle, canGoOn, finish };
+  };
+  const WORD_FIELD = '.enter-recovery-phrase__extra-word__input';
+  // PHRASE with the extra word "TREZOR", as ethers and Trezor derive it
+  const TREZOR_EVM_ADDRESS = '0x9c32f71d4db8fb9e1a58b0a80df79935e7256fa6';
+
+  it('uses it', async () => {
+    const { page, toggle, finish } = await start();
+    await type(page, 'textarea', PHRASE);
+    await toggle();
+    await type(page, WORD_FIELD, 'TREZOR');
+    await click(page, 'Next');
+    expect(await finish()).toEqual([TREZOR_EVM_ADDRESS]);
+  });
+
+  it('doesn’t use one from before going back', async () => {
+    const { page, back, toggle, finish } = await start();
+    await type(page, 'textarea', PHRASE);
+    await toggle();
+    await type(page, WORD_FIELD, 'TREZOR');
+    await click(page, 'Next');
+    await back();
+    await type(page, 'textarea', PHRASE);
+    await click(page, 'Next');
+    expect(await finish()).toEqual([EVM_ADDRESS]);
+  });
+
+  it('doesn’t use one that was typed and then turned off', async () => {
+    const { page, back, toggle, finish } = await start();
+    await type(page, 'textarea', PHRASE);
+    await toggle();
+    await type(page, WORD_FIELD, 'TREZOR');
+    await click(page, 'Next');
+    await back();
+    await type(page, 'textarea', PHRASE);
+    await toggle();
+    await type(page, WORD_FIELD, 'TREZOR');
+    await toggle();
+    await click(page, 'Next');
+    expect(await finish()).toEqual([EVM_ADDRESS]);
+  });
+
+  it('uses the last one typed', async () => {
+    const { page, back, toggle, finish } = await start();
+    for (const word of ['something else', 'TREZOR']) {
+      await type(page, 'textarea', PHRASE);
+      await toggle();
+      await type(page, WORD_FIELD, word);
+      await click(page, 'Next');
+      if (word !== 'TREZOR') await back();
+    }
+    expect(await finish()).toEqual([TREZOR_EVM_ADDRESS]);
+  });
+
+  it('forgets the phrase and the word on the way back', async () => {
+    const { page, back, toggle } = await start();
+    await type(page, 'textarea', PHRASE);
+    await toggle();
+    await type(page, WORD_FIELD, 'TREZOR');
+    await click(page, 'Next');
+    await back();
+    // the browser's own Forward would otherwise go on with what isn't shown
+    expect(useRestoreStore().mnemonic).toBe('');
+    expect(useRestoreStore().extraWord).toBe('');
+  });
+
+  it('asks for the word while it is on and blank', async () => {
+    const { page, toggle, canGoOn } = await start();
+    await type(page, 'textarea', PHRASE);
+    expect(canGoOn()).toBe(true);
+    await toggle();
+    expect(canGoOn()).toBe(false);
+    await type(page, WORD_FIELD, '  ');
+    expect(canGoOn()).toBe(false);
+    await click(page, 'Next');
+    expect(text(page)).toMatch(/Enter your ?recovery phrase/);
+    await type(page, WORD_FIELD, 'word');
+    expect(canGoOn()).toBe(true);
+    expect(text(page)).not.toMatch(/space/);
+    await type(page, WORD_FIELD, 'word ');
+    expect(canGoOn()).toBe(true);
+    expect(text(page)).toMatch(/ends with a space/);
+    await toggle();
+    expect(canGoOn()).toBe(true);
+  });
+});
+
 describe('Two setup pages', () => {
   it('the second says that its phrase is not in use', async () => {
     const second = await setup('/create-wallet/check-phrase', OTHER);

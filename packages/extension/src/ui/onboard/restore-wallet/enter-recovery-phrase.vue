@@ -28,11 +28,18 @@
           class="enter-recovery-phrase__extra-word__input"
           autocomplete="off"
         />
+        <p
+          v-if="isWordSpaced"
+          class="enter-recovery-phrase__extra-word__spaced"
+        >
+          The extra word starts or ends with a space, which counts as part of
+          it.
+        </p>
       </div>
     </div>
 
     <div class="enter-recovery-phrase__buttons">
-      <base-button title="Next" :click="nextAction" :disabled="!validate" />
+      <base-button title="Next" :click="nextAction" :disabled="!canGoOn" />
     </div>
   </div>
 </template>
@@ -52,22 +59,28 @@ const router = useRouter();
 /** -------------------
  * Extra Word
  * ------------------- */
-const extraWord = ref<string | undefined>('');
+const extraWord = ref('');
 const hasExtraWord = ref(false);
 
 const extraWordToggleString = computed(() =>
   hasExtraWord.value ? 'Yes' : 'No',
+);
+const isWordSpaced = computed(
+  () => !isWordMissing.value && extraWord.value.trim() !== extraWord.value,
+);
+const isWordMissing = computed(
+  () => hasExtraWord.value && extraWord.value.trim() === '',
 );
 
 /** -------------------
  * Methods
  * ------------------- */
 const nextAction = () => {
+  if (!canGoOn.value) return;
   store.setMnemonic(formattedMnemonic.value);
-  if (hasExtraWord.value && extraWord.value && extraWord.value !== '') {
-    store.setExtraWord(extraWord.value);
-    extraWord.value = '';
-  }
+  // Always: another extra word opens another wallet, without any error.
+  store.setExtraWord(hasExtraWord.value ? extraWord.value : '');
+  extraWord.value = '';
   mnemonic.value = '';
   router.push({
     name: routes.pickPassword.name,
@@ -82,6 +95,12 @@ const formattedMnemonic = computed(() => {
 const validate = computed(() => {
   return validateMnemonic(formattedMnemonic.value);
 });
+const canGoOn = computed(() => validate.value && !isWordMissing.value);
+
+// This page starts out blank, also when coming back to it. What was entered
+// before must not be used without being on screen.
+store.setMnemonic('');
+store.setExtraWord('');
 </script>
 
 <style lang="less">
@@ -155,6 +174,10 @@ const validate = computed(() => {
     &__switch-label {
       margin-left: auto;
       margin-right: 8px;
+    }
+    p&__spaced {
+      margin-top: 8px;
+      color: @secondaryLabel;
     }
     &__input {
       width: 100%;
