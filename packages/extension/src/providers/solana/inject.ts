@@ -1,6 +1,10 @@
 import EventEmitter from 'eventemitter3';
 import { handleIncomingMessage } from './libs/message-router';
-import { EthereumRequest, EthereumResponse } from '@/providers/ethereum/types';
+import {
+  EmitEvent,
+  EthereumRequest,
+  EthereumResponse,
+} from '@/providers/ethereum/types';
 import {
   ProviderName,
   ProviderOptions,
@@ -48,8 +52,12 @@ export class Provider
     });
   }
   disconnect(): Promise<void> {
+    const hadAccounts = !!this.accounts.length;
     this.accounts = [];
     this.connected = false;
+    // Fork: or its wallet object (Wallet Standard) would keep the account. Once,
+    // as a site may disconnect again when it hears of it.
+    if (hadAccounts) this.emit(EmitEvent.accountsChanged);
     return Promise.resolve();
   }
   signAndSendTransaction(

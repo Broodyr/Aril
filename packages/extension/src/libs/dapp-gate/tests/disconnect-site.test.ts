@@ -146,6 +146,29 @@ describe('Disconnecting a site', () => {
     expect(standard.accounts).toHaveLength(1);
   });
 
+  it('a Solana site that disconnects itself hears the same', async () => {
+    const it = await page();
+    const standard = new EnkryptWallet(it.solana as any);
+    await standard.features['standard:connect'].connect();
+    const changes: unknown[] = [];
+    standard.features['standard:events'].on('change', change =>
+      changes.push(change),
+    );
+    // some disconnect again when they hear of it
+    it.solana.on('accountsChanged', () => {
+      if (!it.solana.accounts.length) it.solana.disconnect();
+    });
+    await standard.features['standard:disconnect'].disconnect();
+    expect(changes).toEqual([{ accounts: [] }]);
+    expect(standard.accounts).toEqual([]);
+    // the user's approval stays, so connecting again doesn't ask
+    const popups = state.popups.length;
+    await standard.features['standard:connect'].connect();
+    expect(state.popups).toHaveLength(popups);
+    expect(standard.accounts).toHaveLength(1);
+    expect(changes).toHaveLength(2);
+  });
+
   it('a Polkadot site’s subscribers get an empty list', async () => {
     const it = await page();
     const injected = await it.polkadot.enable('dapp');
