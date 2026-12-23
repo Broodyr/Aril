@@ -1,0 +1,110 @@
+import { errorText } from '@/libs/signing/use-description';
+import { Activity, ActivityStatus } from '@/types/activity';
+import { BROADCAST_PATIENCE } from './waits';
+
+/**
+ * Fork: what became of a signed transaction that was handed to the network.
+ * Only a node that clearly refuses it makes it a failure. No answer, or one
+ * that doesn't say, is "unknown": it may be on its way, and another payment
+ * could then be a second one.
+ */
+export type Outcome =
+  | { kind: 'accepted' }
+  | { kind: 'refused'; reason: string }
+  | { kind: 'unknown'; reason: string };
+
+export const accepted: Outcome = { kind: 'accepted' };
+export const refused = (reason: string): Outcome => ({
+  kind: 'refused',
+  reason,
+});
+export const unknown = (reason: string): Outcome => ({
+  kind: 'unknown',
+  reason,
+});
+
+export interface SignedSend {
+  hash: string;
+  /**
+   * Hands these bytes to the network, the same ones each time.
+   * `mayBeOut`: an earlier try may have got through, so "already used" can
+   * mean this very transaction.
+   */
+  broadcast: (mayBeOut: boolean) => Promise<Outcome>;
+  /** forgets what is no longer true of the account */
+  after?: (outcome: Outcome) => unknown;
+}
+
+export interface ActivityStore {
+  addActivities: (
+    activities: Activity[],
+    owner: { address: string; network: Activity['network'] },
+  ) => Promise<void>;
+  /** marks one failed, unless more is known about it by now */
+  markRefused: (
+    hash: string,
+    owner: { address: string; network: Activity['network'] },
+  ) => Promise<void>;
+}
+
+/**
+ * Sends a signed transaction, and the same one again if asked. It is saved as
+ * pending before anything leaves the computer.
+ */
+export class Delivery {
+  #isSaved = false;
+  #mayBeOut = false;
+  #run = 0;
+
+  constructor(
+    private send: SignedSend,
+    private activity: Omit<Activity, 'transactionHash' | 'status'>,
+    private owner: { address: string; network: Activity['network'] },
+    private store: ActivityStore,
+    /** also called later, if an answer comes after the wait for it ended */
+    private onOutcome: (outcome: Outcome) => void,
+  ) {}
+
+  async deliver(): Promise<void> {
+    const run = ++this.#run;
+    if (!this.#isSaved) {
+      await this.store.addActivities(
+        [
+          {
+            ...this.activity,
+            transactionHash: this.send.hash,
+            status: ActivityStatus.pending,
+          },
+        ],
+        this.owner,
+      );
+      this.#isSaved = true;
+    }
+    const settle = async (outcome: Outcome) => {
+      if (run !== this.#run) return;
+      if (outcome.kind === 'refused')
+        await this.store
+          .markRefused(this.send.hash, this.owner)
+          .catch(console.error);
+      else this.#mayBeOut = true;
+      try {
+        await this.send.after?.(outcome);
+      } catch (e) {
+        console.error(e);
+      }
+      if (run === this.#run) this.onOutcome(outcome);
+    };
+    const answer = this.send
+      .broadcast(this.#mayBeOut)
+      .catch(e => unknown(errorText(e)));
+    let timer: ReturnType<typeof setTimeout>;
+    const late = new Promise<undefined>(resolve => {
+      timer = setTimeout(() => resolve(undefined), BROADCAST_PATIENCE);
+    });
+    const outcome = await Promise.race([answer, late]);
+    clearTimeout(timer!);
+    if (outcome) return settle(outcome);
+    await settle(unknown("The network didn't answer."));
+    answer.then(settle);
+  }
+}

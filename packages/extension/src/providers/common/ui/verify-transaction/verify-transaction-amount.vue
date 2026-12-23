@@ -3,7 +3,7 @@
     <img :src="token.icon" alt="" />
 
     <div class="verify-transaction-amount__info">
-      <p>Amount</p>
+      <p>{{ isEverything ? 'Everything, about' : 'Amount' }}</p>
       <h4>
         {{ fromBase(token.amount, token.decimals) }}
         <span>{{ token.symbol }}</span>
@@ -19,6 +19,11 @@ import { ToTokenData } from '@/ui/action/types/token';
 import { PropType } from 'vue';
 
 defineProps({
+  /** the transaction says "everything", so the amount is what that is now */
+  isEverything: {
+    type: Boolean,
+    default: false,
+  },
   token: {
     type: Object as PropType<ToTokenData>,
     default: () => {

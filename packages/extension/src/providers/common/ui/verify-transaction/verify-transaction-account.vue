@@ -21,6 +21,7 @@
       <h6 v-show="!!name">
         {{ $filters.replaceWithEllipsis(address, 6, 4) }}
       </h6>
+      <h6 v-if="foundBy">{{ foundBy }} leads to this address</h6>
     </div>
   </div>
 </template>
@@ -41,6 +42,11 @@ defineProps({
     default: () => {
       return null;
     },
+  },
+  /** the name the address was looked up with */
+  foundBy: {
+    type: String,
+    default: undefined,
   },
   avatar: {
     type: String,

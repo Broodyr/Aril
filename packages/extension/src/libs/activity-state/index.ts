@@ -89,6 +89,18 @@ class ActivityState {
     );
   }
 
+  /** Fork: a send that was saved before it left, and then refused. Nothing is
+   * changed if it turned out otherwise meanwhile. */
+  async markRefused(hash: string, options: ActivityOptions): Promise<void> {
+    await this.#updateActivities(options, stored =>
+      stored.map(act =>
+        act.transactionHash === hash && act.status === ActivityStatus.pending
+          ? { ...act, status: ActivityStatus.failed }
+          : act,
+      ),
+    );
+  }
+
   async setCacheTime(options: ActivityOptions): Promise<void> {
     await this.#storage.set(this.getActivityCacheId(options), {
       [STORAGE_KEY]: new Date().getTime(),

@@ -257,6 +257,10 @@ export class PortfolioCache {
       isPriced: false,
     });
   }
+  /** After a send: what is kept of the account is no longer true. */
+  forget(network: string, address: string): void {
+    this.#entries.delete(`${network}|${address}`);
+  }
   /** Adds their prices to `assets`, unless there are newer ones by now. */
   setPriced(
     network: string,

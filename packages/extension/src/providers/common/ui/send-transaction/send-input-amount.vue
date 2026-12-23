@@ -52,16 +52,22 @@ const props = defineProps({
     type: null as unknown as PropType<Price | undefined>,
     default: undefined,
   },
+  /** what is in the field */
   amount: {
     type: String,
     default: '',
+  },
+  /** the amount that was read from it, 0 when it can't be read */
+  value: {
+    type: String,
+    default: '0',
   },
   showMax: {
     type: Boolean,
     default: true,
   },
 });
-const fiatEquivalent = computed(() => worth(props.amount || 0, props.price));
+const fiatEquivalent = computed(() => worth(props.value, props.price));
 const amount = computed({
   get: () => props.amount,
   set: value => {
@@ -77,8 +83,11 @@ const onlyNumber = ($event: KeyboardEvent) => {
   if (keyCode >= /* 0 */ 48 && keyCode <= /* 9 */ 57) {
     return;
   }
-  // Only allow a single period
-  if (keyCode === /* '.' */ 46 && amount.value.indexOf('.') === -1) {
+  // Only allow a single period, or a comma in its place
+  if (
+    (keyCode === /* '.' */ 46 || keyCode === /* ',' */ 44) &&
+    !/[.,]/.test(amount.value)
+  ) {
     return;
   }
   // Alphabetical (/non-numeric) or mulitple periods. Don't propagate change
