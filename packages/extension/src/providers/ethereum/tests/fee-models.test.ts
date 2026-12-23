@@ -98,7 +98,7 @@ describe('L1 data fees', () => {
       oracle: SCROLL_ORACLE,
       l1Fee: 260_000_000_000,
     });
-    const costs = await transaction(web3, scroll.chainID).getGasCosts();
+    const costs = await transaction(web3, scroll.chainID).prepareTiers();
     expect(contract).toHaveBeenCalledWith(SCROLL_ORACLE);
     expect(contract).not.toHaveBeenCalledWith(OP_ORACLE);
     const asked = getL1Fee.mock.calls[0] as unknown as [string];
@@ -107,7 +107,7 @@ describe('L1 data fees', () => {
     expect(asked[0].endsWith('ff'.repeat(67))).toBe(true);
     expect(padded).toBeGreaterThan(134);
     // Economy: (base + tip) * gas, plus the L1 fee, which is most of it.
-    const economy = toBN(costs[GasPriceTypes.ECONOMY]);
+    const economy = costs.tiers[GasPriceTypes.ECONOMY].fee;
     expect(economy.toString()).toBe(
       toBN(100_100).muln(21000).add(toBN(260_000_000_000)).toString(),
     );
@@ -120,7 +120,7 @@ describe('L1 data fees', () => {
       oracle: OP_ORACLE,
       l1Fee: 5,
     });
-    await transaction(web3, base.chainID).getGasCosts();
+    await transaction(web3, base.chainID).prepareTiers();
     expect(contract).toHaveBeenCalledWith(OP_ORACLE);
     const asked = getL1Fee.mock.calls[0] as unknown as [string];
     expect(asked[0].endsWith('ff'.repeat(67))).toBe(false);
@@ -132,16 +132,16 @@ describe('L1 data fees', () => {
       oracle: OP_ORACLE,
       l1Fee: 7_000,
     });
-    const costs = await transaction(web3, opBNB.chainID).getGasCosts();
-    expect(toBN(costs[GasPriceTypes.ECONOMY]).toString()).toBe(
+    const costs = await transaction(web3, opBNB.chainID).prepareTiers();
+    expect(costs.tiers[GasPriceTypes.ECONOMY].fee.toString()).toBe(
       toBN(GWEI).muln(21000).addn(7_000).toString(),
     );
   });
 
   it('a legacy chain without an oracle has no L1 part', async () => {
     const { web3 } = fakeWeb3({ gasPrice: GWEI });
-    const costs = await transaction(web3, '0x38').getGasCosts();
-    expect(toBN(costs[GasPriceTypes.ECONOMY]).toString()).toBe(
+    const costs = await transaction(web3, '0x38').prepareTiers();
+    expect(costs.tiers[GasPriceTypes.ECONOMY].fee.toString()).toBe(
       toBN(GWEI).muln(21000).toString(),
     );
   });
@@ -156,59 +156,63 @@ describe('L1 data fees', () => {
       call: () => Promise.reject(new Error('oracle down')),
     }));
     await expect(
-      transaction(web3, scroll.chainID).getGasCosts(),
+      transaction(web3, scroll.chainID).prepareTiers(),
     ).rejects.toThrow('oracle down');
   });
 
-  it('the fee shown pays for L1 and gas at the confirm step', async () => {
-    const l1Fee = 260_000_000_000;
-    const { web3 } = fakeWeb3({
+  it('the gas price that is signed leaves out the L1 fee', async () => {
+    const onScroll = fakeWeb3({
       baseFee: 100_000,
       rewards: [100, 100, 100, 100],
       oracle: SCROLL_ORACLE,
-      l1Fee,
+      l1Fee: 260_000_000_000,
     });
-    const tx = transaction(web3, scroll.chainID);
-    const { [GasPriceTypes.ECONOMY]: shown } = await tx.getGasCosts();
-    const { transaction: final } = await tx.finalizeTransaction({
-      gasPriceType: GasPriceTypes.ECONOMY,
-      totalGasPrice: toBN(shown),
+    const scrollTiers = await transaction(
+      onScroll.web3,
+      scroll.chainID,
+    ).prepareTiers();
+    expect(scrollTiers.tiers[GasPriceTypes.ECONOMY].transaction).toMatchObject({
+      maxFeePerGas: 100_100n,
     });
-    expect(toBN((final as any).maxFeePerGas).toString()).toBe('100100');
-  });
-
-  it('a rise in L1 since the fee was shown leaves a usable gas price', async () => {
-    // Shown with L1 at 260, now 300: more than the whole total.
-    let l1Fee = 260_000_000_000;
-    const { web3 } = fakeWeb3({
-      baseFee: 100_000,
-      rewards: [100, 100, 100, 100],
-      oracle: SCROLL_ORACLE,
-      l1Fee: () => l1Fee,
-    });
-    const tx = transaction(web3, scroll.chainID);
-    const { [GasPriceTypes.ECONOMY]: shown } = await tx.getGasCosts();
-    l1Fee = 300_000_000_000;
-    const { transaction: final } = await tx.finalizeTransaction({
-      gasPriceType: GasPriceTypes.ECONOMY,
-      totalGasPrice: toBN(shown),
-    });
-    expect(toBN((final as any).maxFeePerGas).toString()).toBe('100100');
-  });
-
-  it('opBNB: the confirm step takes L1 out of the total', async () => {
-    const { web3 } = fakeWeb3({
+    const onOpBnb = fakeWeb3({
       gasPrice: GWEI,
       oracle: OP_ORACLE,
       l1Fee: 21_000,
     });
-    const tx = transaction(web3, opBNB.chainID);
-    const { [GasPriceTypes.ECONOMY]: shown } = await tx.getGasCosts();
-    const { transaction: final } = await tx.finalizeTransaction({
-      gasPriceType: GasPriceTypes.ECONOMY,
-      totalGasPrice: toBN(shown),
+    const legacy = await transaction(
+      onOpBnb.web3,
+      opBNB.chainID,
+    ).prepareTiers();
+    expect(legacy.tiers[GasPriceTypes.ECONOMY].transaction).toMatchObject({
+      gasPrice: BigInt(GWEI),
     });
-    expect(toBN((final as any).gasPrice).toString()).toBe(String(GWEI));
+  });
+
+  it('sending everything leaves exactly each tier’s fee', async () => {
+    const { web3 } = fakeWeb3({
+      baseFee: 100_000,
+      rewards: [100, 200, 300, 400],
+      oracle: OP_ORACLE,
+      l1Fee: 5_000_000,
+    });
+    const asked: any[] = [];
+    web3.estimateGas = async (tx: any) => {
+      asked.push(BigInt(tx.value));
+      return 21000;
+    };
+    const balance = 10n ** 15n;
+    const { tiers } = await transaction(web3, base.chainID).prepareTiers(
+      balance,
+    );
+    for (const { transaction: tx, fee } of Object.values(tiers))
+      expect(tx.value).toBe(balance - fee);
+    // some nodes refuse to estimate a send that leaves nothing for the fee
+    for (const value of asked)
+      expect(value).toBeLessThanOrEqual(
+        balance - tiers[GasPriceTypes.FASTEST].fee,
+      );
+    const poor = await transaction(web3, base.chainID).prepareTiers(1000n);
+    expect(poor.tiers[GasPriceTypes.ECONOMY].transaction.value).toBe(0n);
   });
 });
 
@@ -289,9 +293,9 @@ describe('Tips where blocks show none', () => {
       gasPrice: 45_250_000,
       gasLimit: 177_052,
     });
-    const costs = await transaction(web3, zksync.chainID).getGasCosts();
+    const costs = await transaction(web3, zksync.chainID).prepareTiers();
     // zkSync real fee: about 104,000 gas at 0.04525 gwei, so a maximum.
-    expect(toBN(costs[GasPriceTypes.ECONOMY]).toString()).toBe(
+    expect(costs.tiers[GasPriceTypes.ECONOMY].fee.toString()).toBe(
       toBN(45_250_000 + 181_000_000)
         .muln(177_052)
         .toString(),
@@ -301,8 +305,8 @@ describe('Tips where blocks show none', () => {
   it('a failed gas price lookup keeps the old fallback', async () => {
     const { web3 } = fakeWeb3({ baseFee: 45_250_000, gasLimit: 21000 });
     web3.getGasPrice = () => Promise.reject(new Error('down'));
-    const costs = await transaction(web3, zksync.chainID).getGasCosts();
-    expect(toBN(costs[GasPriceTypes.ECONOMY]).toString()).toBe(
+    const costs = await transaction(web3, zksync.chainID).prepareTiers();
+    expect(costs.tiers[GasPriceTypes.ECONOMY].fee.toString()).toBe(
       toBN(45_250_000 + GWEI)
         .muln(21000)
         .toString(),

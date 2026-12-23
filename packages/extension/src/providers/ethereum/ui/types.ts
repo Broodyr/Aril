@@ -1,25 +1,22 @@
 import { BaseNetwork } from '@/types/base-network';
-import type { ToTokenData } from '@/ui/action/types/token';
 import { EnkryptAccount } from '@enkryptcom/types';
 import { FeeMarketEIP1559Transaction, LegacyTransaction } from '@ethereumjs/tx';
-import { GasPriceTypes } from '@/providers/common/types';
+import type { Price } from '@/libs/market-data/types';
+import type { ConfirmParams } from '@/providers/common/ui/send-transaction/use-send';
+import type { EvmTier, PackedTier } from '../libs/send';
 import type { GasFeeInfo } from '@/providers/common/types';
 
-export interface SendTransactionDataType {
-  chainId: `0x${string}`;
-  from: `0x${string}`;
-  value: `0x${string}`;
-  to: `0x${string}`;
-  data: `0x${string}`;
-}
-export interface VerifyTransactionParams {
-  fromAddress: string;
-  fromAddressName: string;
+/** What Send passes on to be confirmed. */
+export interface EvmConfirmParams extends ConfirmParams {
+  /** the transaction of the fee tier on screen */
+  prepared: PackedTier;
+  tier: EvmTier;
+  /** the token's contract, or the stand-in for the coin */
+  contract: string;
   toAddress: string;
-  toToken: ToTokenData;
-  gasFee: GasFeeInfo;
-  gasPriceType: GasPriceTypes;
-  TransactionData: SendTransactionDataType;
+  /** sends everything, so its amount follows from the fee */
+  isMax: boolean;
+  coinPrice: Price;
 }
 
 export interface SignerTransactionOptions {

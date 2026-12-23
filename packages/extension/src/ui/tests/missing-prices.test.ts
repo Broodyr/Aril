@@ -62,9 +62,11 @@ vi.mock('vue-echarts', () => ({
 vi.mock('@/providers/ethereum/libs/transaction', () => ({
   default: class {
     // 0.001 ETH
-    getGasCosts = async () => {
-      const fee = '1000000000000000';
-      return { ECONOMY: fee, REGULAR: fee, FAST: fee, FASTEST: fee };
+    prepareTiers = async () => {
+      const tier = { fee: 10n ** 15n };
+      return {
+        tiers: { ECONOMY: tier, REGULAR: tier, FAST: tier, FASTEST: tier },
+      };
     };
   },
 }));

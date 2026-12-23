@@ -4,7 +4,6 @@ import {
   FinalizedFeeMarketEthereumTransaction,
   FinalizedLegacyEthereumTransaction,
   FormattedFeeHistory,
-  GasCosts,
   TransactionOptions,
 } from './types';
 import { BNType, GasPriceTypes } from '@/providers/common/types';
@@ -106,21 +105,6 @@ class Transaction {
       .call()
       .then((val: string) => toBN(val));
   }
-  /**
-   * Fork: the gas price part of a total that includes the L1 fee. Where L1 is
-   * most of the fee (Scroll, opBNB), a small rise since the total was shown
-   * used to leave little or even less than nothing for gas; never go below
-   * the going price.
-   */
-  private l2PriceFromTotal(
-    total: BNType,
-    opFee: BNType,
-    gasLimit: string,
-    goingPrice: BNType,
-  ): BNType {
-    const price = total.sub(opFee).div(toBN(gasLimit));
-    return price.lt(goingPrice) ? goingPrice : price;
-  }
   private getFeeMarketGasInfo = (
     baseFeePerGas: string,
     formattedFeeHistory: FormattedFeeHistory,
@@ -204,11 +188,15 @@ class Transaction {
     return { nonce, gasLimit, baseFeePerGas, formattedFeeHistory };
   }
 
-  private async buildTransaction(
+  private buildTransaction(
     market: Market,
     options: TransactionOptions,
-  ): Promise<FinalizedTransaction> {
+  ): FinalizedTransaction {
     const { nonce, gasLimit } = market;
+    const value =
+      options.value !== undefined
+        ? (numberToHex(options.value.toString()) as `0x${string}`)
+        : this.tx.value || '0x0';
     if (market.gasPrice !== undefined) {
       const { gasPrice } = market;
       const legacyTx: FinalizedLegacyEthereumTransaction = {
@@ -217,45 +205,21 @@ class Transaction {
         data: this.tx.data || '0x',
         from: this.tx.from,
         gasLimit,
-        gasPrice: !options.totalGasPrice
-          ? (numberToHex(
-              getGasBasedOnType(gasPrice, options.gasPriceType),
-            ) as `0x${string}`)
-          : (numberToHex(
-              options.totalGasPrice.div(toBN(gasLimit)),
-            ) as `0x${string}`),
+        gasPrice: numberToHex(
+          getGasBasedOnType(gasPrice, options.gasPriceType),
+        ) as `0x${string}`,
         nonce: this.tx.nonce || (numberToHex(nonce) as `0x${string}`),
-        value: this.tx.value || '0x0',
+        value,
       };
       const common = Common.custom({
         chainId: BigInt(this.tx.chainId),
       });
-      let finalizedTransaction = LegacyTransaction.fromTxData(
+      const finalizedTransaction = LegacyTransaction.fromTxData(
         legacyTx as FinalizedLegacyEthereumTransaction,
         {
           common,
         },
       );
-      if (options.totalGasPrice) {
-        // Fork: opBNB's base fee is 0, so it comes through here, with an L1 fee.
-        const opFee = await this.getOPfees(finalizedTransaction);
-        if (opFee.gtn(0)) {
-          legacyTx.gasPrice = numberToHex(
-            this.l2PriceFromTotal(
-              options.totalGasPrice,
-              opFee,
-              gasLimit,
-              getGasBasedOnType(gasPrice, options.gasPriceType),
-            ),
-          ) as `0x${string}`;
-          finalizedTransaction = LegacyTransaction.fromTxData(
-            legacyTx as FinalizedLegacyEthereumTransaction,
-            {
-              common,
-            },
-          );
-        }
-      }
       return {
         transaction: legacyTx,
         gasPrice: gasPrice,
@@ -275,10 +239,7 @@ class Transaction {
           if (!al.storageKeys) al.storageKeys = [];
         });
       }
-      let maxFeePerGas = !options.totalGasPrice
-        ? feeMarket.maxFeePerGas
-        : options.totalGasPrice.div(toBN(gasLimit));
-      const maxPriorityFeePerGas = feeMarket.maxPriorityFeePerGas;
+      const { maxFeePerGas, maxPriorityFeePerGas } = feeMarket;
       const feeMarketTx: FinalizedFeeMarketEthereumTransaction = {
         to: this.tx.to || undefined,
         chainId: this.tx.chainId,
@@ -286,7 +247,7 @@ class Transaction {
         from: this.tx.from,
         gasLimit,
         nonce: this.tx.nonce || (numberToHex(nonce) as `0x${string}`),
-        value: this.tx.value || '0x0',
+        value,
         maxFeePerGas: numberToHex(maxFeePerGas) as `0x${string}`,
         maxPriorityFeePerGas: numberToHex(
           maxPriorityFeePerGas.gt(maxFeePerGas)
@@ -300,35 +261,12 @@ class Transaction {
         chainId: BigInt(this.tx.chainId),
         defaultHardfork: Hardfork.London,
       });
-      let finalizedTransaction = FeeMarketEIP1559Transaction.fromTxData(
+      const finalizedTransaction = FeeMarketEIP1559Transaction.fromTxData(
         feeMarketTx as FinalizedFeeMarketEthereumTransaction,
         {
           common,
         },
       );
-      if (options.totalGasPrice) {
-        const opFee = await this.getOPfees(finalizedTransaction);
-        if (opFee.gtn(0)) {
-          maxFeePerGas = this.l2PriceFromTotal(
-            options.totalGasPrice,
-            opFee,
-            gasLimit,
-            feeMarket.maxFeePerGas,
-          );
-          feeMarketTx.maxFeePerGas = numberToHex(maxFeePerGas) as `0x${string}`;
-          feeMarketTx.maxPriorityFeePerGas = numberToHex(
-            maxPriorityFeePerGas.gt(maxFeePerGas)
-              ? maxFeePerGas
-              : maxPriorityFeePerGas,
-          ) as `0x${string}`;
-          finalizedTransaction = FeeMarketEIP1559Transaction.fromTxData(
-            feeMarketTx as FinalizedFeeMarketEthereumTransaction,
-            {
-              common,
-            },
-          );
-        }
-      }
       return {
         transaction: feeMarketTx,
         gasLimit: feeMarketTx.gasLimit,
@@ -342,38 +280,54 @@ class Transaction {
   }
 
   /**
-   * Create a sendable transaction
-   *
-   * Gathers last live bits of data required to send the transaction then
-   * creates a sendable transaction from it
+   * Fork: the transaction of every fee tier, all from one look at the network,
+   * so what a popup shows for a tier is the transaction it signs. With
+   * `sendAll`, the balance, each tier sends what its own fee leaves of it.
    */
-  async getFinalizedTransaction(
-    options: TransactionOptions,
-  ): Promise<LegacyTransaction | FeeMarketEIP1559Transaction> {
-    const { finalizedTransaction } = await this.finalizeTransaction(options);
-    return finalizedTransaction;
+  async prepareTiers(sendAll?: bigint): Promise<PreparedTransaction> {
+    if (sendAll !== undefined) return this.prepareSendAll(sendAll);
+    const market = await this.lookUpMarket();
+    return this.prepareFor(market);
   }
 
-  /**
-   * Fork: the transaction of every fee tier, all from one look at the network,
-   * so what a popup shows for a tier is the transaction it signs.
-   */
-  async prepareTiers(): Promise<PreparedTransaction> {
+  private async prepareSendAll(balance: bigint): Promise<PreparedTransaction> {
+    const { tx } = this;
+    const { fee } = (await this.prepareTiers()).tiers[GasPriceTypes.FASTEST];
+    // Gas is estimated for about what will be sent: some nodes refuse an
+    // amount that leaves nothing for the fee.
+    const value = balance > fee ? balance - fee : 0n;
+    this.tx = { ...tx, value: numberToHex(value.toString()) as `0x${string}` };
     const market = await this.lookUpMarket();
+    const { l1Fee, tiers } = await this.prepareFor(market);
+    const left = (type: GasPriceTypes) => {
+      const amount = balance - tiers[type as keyof typeof tiers].fee;
+      return amount > 0n ? amount : 0n;
+    };
+    const prepared = await this.prepareFor(market, { l1Fee, valueOf: left });
+    this.tx = tx;
+    return prepared;
+  }
+
+  private async prepareFor(
+    market: Market,
+    sendAll?: { l1Fee: bigint; valueOf: (type: GasPriceTypes) => bigint },
+  ): Promise<PreparedTransaction> {
     const types = [
       GasPriceTypes.ECONOMY,
       GasPriceTypes.REGULAR,
       GasPriceTypes.FAST,
       GasPriceTypes.FASTEST,
     ] as const;
-    const transactions = await Promise.all(
-      types.map(gasPriceType =>
-        this.buildTransaction(market, { gasPriceType }).then(
-          ({ finalizedTransaction }) => finalizedTransaction,
-        ),
-      ),
+    const transactions = types.map(
+      gasPriceType =>
+        this.buildTransaction(market, {
+          gasPriceType,
+          value: sendAll?.valueOf(gasPriceType),
+        }).finalizedTransaction,
     );
-    const l1Fee = BigInt((await this.getOPfees(transactions[0])).toString());
+    const l1Fee =
+      sendAll?.l1Fee ??
+      BigInt((await this.getOPfees(transactions[0])).toString());
     return {
       tiers: Object.fromEntries(
         types.map((type, i) => [
@@ -389,11 +343,6 @@ class Transaction {
       goingPrice: BigInt(market.gasPrice ?? market.baseFeePerGas),
       preparedAt: Date.now(),
     };
-  }
-
-  async getMessageToSign(options: TransactionOptions): Promise<Uint8Array> {
-    const tx = await this.getFinalizedTransaction(options);
-    return tx.getHashedMessageToSign();
   }
 
   /**
@@ -426,84 +375,6 @@ class Transaction {
       [GasPriceTypes.FAST]: tierFees(GasPriceTypes.FAST),
       [GasPriceTypes.FASTEST]: tierFees(GasPriceTypes.FASTEST),
     };
-  }
-
-  async getGasCosts(): Promise<GasCosts> {
-    const {
-      gasLimit,
-      gasPrice,
-      baseFeePerGas,
-      formattedFeeHistory,
-      finalizedTransaction,
-    } = await this.finalizeTransaction({
-      gasPriceType: GasPriceTypes.ECONOMY,
-    });
-    if (gasPrice) {
-      // Fork: a legacy chain can have an L1 fee too (opBNB).
-      const opFee = await this.getOPfees(finalizedTransaction);
-      return {
-        [GasPriceTypes.ECONOMY]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.ECONOMY)
-            .mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.REGULAR]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.REGULAR)
-            .mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.FAST]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.FAST)
-            .mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.FASTEST]: numberToHex(
-          getGasBasedOnType(gasPrice, GasPriceTypes.FASTEST)
-            .mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-      };
-    } else {
-      const opFee = await this.getOPfees(finalizedTransaction);
-      return {
-        [GasPriceTypes.ECONOMY]: numberToHex(
-          this.getFeeMarketGasInfo(
-            baseFeePerGas!,
-            formattedFeeHistory!,
-            GasPriceTypes.ECONOMY,
-          )
-            .maxFeePerGas.mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.REGULAR]: numberToHex(
-          this.getFeeMarketGasInfo(
-            baseFeePerGas!,
-            formattedFeeHistory!,
-            GasPriceTypes.REGULAR,
-          )
-            .maxFeePerGas.mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.FAST]: numberToHex(
-          this.getFeeMarketGasInfo(
-            baseFeePerGas!,
-            formattedFeeHistory!,
-            GasPriceTypes.FAST,
-          )
-            .maxFeePerGas.mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-        [GasPriceTypes.FASTEST]: numberToHex(
-          this.getFeeMarketGasInfo(
-            baseFeePerGas!,
-            formattedFeeHistory!,
-            GasPriceTypes.FASTEST,
-          )
-            .maxFeePerGas.mul(toBN(gasLimit))
-            .add(opFee),
-        ),
-      };
-    }
   }
 }
 

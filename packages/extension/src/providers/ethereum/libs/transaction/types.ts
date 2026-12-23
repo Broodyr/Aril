@@ -76,7 +76,8 @@ export interface DecodedTx {
 
 export interface TransactionOptions {
   gasPriceType: GasPriceTypes;
-  totalGasPrice?: BN;
+  /** instead of the transaction's own */
+  value?: bigint;
 }
 export interface GasCosts {
   [GasPriceTypes.ECONOMY]: string;
