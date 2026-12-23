@@ -14,6 +14,7 @@ class API implements ProviderAPIInterface {
   name: string;
   prefix: number;
   api!: ApiPromise;
+  provider!: WsProvider;
   constructor(node: string, options: PolkadotAPIOptions) {
     this.node = node;
     this.decimals = options.decimals;
@@ -36,6 +37,7 @@ class API implements ProviderAPIInterface {
     ])
       .then(api => {
         this.api = api;
+        this.provider = provider;
       })
       .catch(e => {
         // Stop the retries too; the next attempt opens a new connection.
@@ -45,6 +47,13 @@ class API implements ProviderAPIInterface {
         );
       })
       .finally(() => clearTimeout(timer));
+  }
+  /**
+   * Fork: hands a signed transaction to the node, each time it is called. With
+   * `api.rpc`, a second try would only wait for the answer to the first.
+   */
+  async submit(raw: string): Promise<void> {
+    await this.provider.send('author_submitExtrinsic', [raw]);
   }
   async getTransactionStatus(
     hash: string,

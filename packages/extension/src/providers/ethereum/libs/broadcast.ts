@@ -24,9 +24,12 @@ const KNOWN =
 /** another transaction, or this very one, has used its number */
 const USED_NONCE =
   /nonce (is )?too low|old ?nonce|nonce has already been used|nonce.*(already used|lower than)/i;
+/** true on every node, but it may be this transaction that spent the money */
+const TOO_POOR =
+  /insufficient ?(funds|balance)|upfront cost exceeds|doesn't have enough funds|does not have enough funds/i;
 /** true on every node, so this one can't go through anywhere */
 const INVALID =
-  /insufficient ?(funds|balance)|upfront cost exceeds|doesn't have enough funds|does not have enough funds|intrinsic gas|exceeds block gas limit|gas limit is too high|oversized data|invalid (sender|signature|chain ?id|transaction)|tip above fee cap|priority fee per gas higher|type not supported|unsupported transaction type|\brlp\b|decode/i;
+  /intrinsic gas|exceeds block gas limit|gas limit is too high|oversized data|invalid (sender|signature|chain ?id|transaction)|tip above fee cap|priority fee per gas higher|type not supported|unsupported transaction type|\brlp\b|decode/i;
 /** this node doesn't want it; another might */
 const UNWANTED =
   /underpriced|(fee|price) (is )?too low|less than block base fee|less than (the )?(min|base)|pool is full|exceeds the configured cap|nonce too high|future transaction|limit (reached|exceeded) for (the )?(sender|account)|nonce ?gap|gas ?limit ?exceeded|execution reverted/i;
@@ -34,7 +37,10 @@ const REFUSAL_CODES = [3, -32600, -32601, -32602, -32700, -32003];
 
 export type EvmVerdict =
   | { kind: 'accepted' }
-  | { kind: 'invalid' | 'unwanted' | 'usedNonce' | 'unknown'; reason: string };
+  | {
+      kind: 'invalid' | 'tooPoor' | 'unwanted' | 'usedNonce' | 'unknown';
+      reason: string;
+    };
 
 export const readAnswer = ({ result, error }: Answer = {}): EvmVerdict => {
   if (typeof result === 'string' && /^0x[0-9a-f]{64}$/i.test(result))
@@ -44,6 +50,7 @@ export const readAnswer = ({ result, error }: Answer = {}): EvmVerdict => {
     return { kind: 'unknown', reason: "The node's answer doesn't say." };
   if (KNOWN.test(reason)) return { kind: 'accepted' };
   if (USED_NONCE.test(reason)) return { kind: 'usedNonce', reason };
+  if (TOO_POOR.test(reason)) return { kind: 'tooPoor', reason };
   if (INVALID.test(reason)) return { kind: 'invalid', reason };
   if (UNWANTED.test(reason) || REFUSAL_CODES.includes(error?.code ?? 0))
     return { kind: 'unwanted', reason };
@@ -102,11 +109,16 @@ export const broadcastEvm = async (
   if (verdict.kind === 'accepted') return accepted;
   if (verdict.kind === 'invalid') return refused(verdict.reason);
   if (verdict.kind === 'unknown') return unknown(verdict.reason);
-  if (verdict.kind === 'usedNonce') {
+  if (verdict.kind === 'tooPoor' && !mayBeOut) return refused(verdict.reason);
+  if (verdict.kind === 'usedNonce' || verdict.kind === 'tooPoor') {
     const found = await askNode(network.node, 'eth_getTransactionByHash', [
       hash,
     ]).catch(() => undefined);
     if (found?.result) return accepted;
+    if (verdict.kind === 'tooPoor')
+      return found?.result === null
+        ? refused(verdict.reason)
+        : unknown(verdict.reason);
     if (mayBeOut || !found)
       return unknown(
         "This account's transaction with the same number has gone through. It is probably this one: Activity will show it.",

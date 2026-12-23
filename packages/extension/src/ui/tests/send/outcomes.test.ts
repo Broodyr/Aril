@@ -9,9 +9,12 @@ import {
   sendCalmly,
   settle,
   signed,
+  substrate,
   world,
+  type Page,
 } from './harness';
-import { answerBroadcast, chains } from './chains';
+import { answerBroadcast, chains, type TestChain } from './chains';
+import { RpcFailure } from '@/providers/polkadot/tests/fake-node';
 import { fillWallet } from './ordinary-sends';
 
 // What the wallet makes of each answer to a broadcast.
@@ -159,6 +162,28 @@ describe.each(Object.entries(chains))('%s', (_name, chain) => {
     expect(signed).toHaveLength(signatures);
   });
 
+  it('is sent again although the first try is still unanswered', async () => {
+    const page = await openSend(network);
+    await settle();
+    await page.setTo(to);
+    await page.setAmount('0.0021');
+    await settle();
+    await page.pressSend();
+    await vi.waitFor(() => expect(page.isConfirming()).toBe(true));
+    await settle();
+    const silence = hold(chain.broadcast);
+    await page.pressConfirm();
+    await vi.waitFor(() => expect(page.text()).toContain(AGAIN), 5000);
+    const signatures = signed.length;
+    const tries = silence.held.length;
+    await page.pressConfirm();
+    await vi.waitFor(() => expect(silence.held.length).toBeGreaterThan(tries));
+    silence.let(tries);
+    await vi.waitFor(() => expect(chain.sent()).toHaveLength(1));
+    await vi.waitFor(() => expect(page.text()).toContain('Assets'), 8000);
+    expect(signed).toHaveLength(signatures);
+  });
+
   it('a second press signs nothing', async () => {
     const page = await openSend(network);
     await settle();
@@ -173,6 +198,60 @@ describe.each(Object.entries(chains))('%s', (_name, chain) => {
     await pause(50);
     await settle();
     expect(chain.sent()).toHaveLength(1);
+  });
+});
+
+describe('an answer that got lost', () => {
+  const lose = () => {
+    throw new TypeError('NetworkError when attempting to fetch resource.');
+  };
+  const expectUnknown = async (page: Page, { network }: TestChain) => {
+    expect(page.text()).toContain(AGAIN);
+    expect(page.text()).not.toContain('Not sent');
+    const [{ address }] = await accountsOf(network);
+    const [last] = await activitiesOf(network, address);
+    expect(last.status).toBe(ActivityStatus.pending);
+  };
+
+  it.each([
+    ['cannot pay the fee', 'Inability to pay some fees'],
+    ['is too old', 'Transaction has an ancient birth block'],
+  ])(
+    'Polkadot: Max emptied the account, and sent again it %s',
+    async (_what, reason) => {
+      const { network, to } = chains.dot;
+      const [{ address }] = await accountsOf(network);
+      Object.assign(substrate.accounts[address], { nonce: 7 });
+      const page = await openSend(network);
+      await settle();
+      await page.setTo(to);
+      await page.max();
+      substrate.submit = () => {
+        delete substrate.accounts[address];
+        return lose();
+      };
+      await sendCalmly(page);
+      await expectUnknown(page, chains.dot);
+      substrate.submit = () => {
+        throw new RpcFailure(1010, `Invalid Transaction: ${reason}`);
+      };
+      await page.pressConfirm();
+      await settle();
+      await expectUnknown(page, chains.dot);
+    },
+  );
+
+  it('Bitcoin: the second server has rules of its own', async () => {
+    const { network, to } = chains.btc;
+    const page = await openSend(network);
+    await settle();
+    await page.setTo(to);
+    await page.setAmount('0.0021');
+    world.bitcoin.submit = lose;
+    world.bitcoin.submitFallback = () =>
+      new Response('mempool min fee not met', { status: 400 });
+    await sendCalmly(page);
+    await expectUnknown(page, chains.btc);
   });
 });
 

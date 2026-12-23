@@ -708,7 +708,9 @@ Built 2026-12-22. The four send screens (Ethereum and other EVM networks; Bitcoi
 - **Sent:** a node took it, or has it already.
 - **Refused:** a node clearly said no. Activity shows it as failed, and the send can be changed or tried again.
 - **Unknown:** no answer in 30 s, a lost connection, or an answer that doesn't say. The screen says that it may still go through and not to pay again. "Send the same again" sends the very same bytes, which can only go through once; nothing new is signed. Activity keeps it as pending. An answer that comes later still counts.
-- After an unknown outcome, a node's "already used" or "coins spent" may mean this very transaction, so it isn't called a failure unless the chain shows that it can't have gone through.
+- After an unknown outcome, a node's "already used", "coins spent" or "not enough funds" may mean this very transaction, so it isn't called a failure unless the chain shows that it can't have gone through. The same goes for a refusal by one server's own rules, such as its lowest fee: another server may have taken it.
+- *Polkadot:* a Max send can empty the account. The chain then forgets it and counts its transactions from 0 again, and a node says that it can't pay the fee. That reads as unknown, not as refused.
+- *Polkadot:* a repeat goes to the node directly (`submit` in `libs/api.ts`). Through `api.rpc` it would only wait for the answer to the first try.
 - After any send the cached balance and, on Bitcoin, the scan of coins are dropped. Coins that carry assets are locked before the broadcast (WP11).
 - Which answers mean what is per chain, in `providers/<chain>/libs/broadcast.ts` (Bitcoin's servers: `postTransaction`). An answer nobody has seen yet counts as unknown.
 
@@ -717,7 +719,7 @@ Built 2026-12-22. The four send screens (Ethereum and other EVM networks; Bitcoi
 **Tests** (`ui/tests/send`): they run the real screens, keyring and signing against pretend servers; none reaches the internet.
 - *Signed transactions:* 61 sends recorded with the screens from before this change. They have to stay the same byte for byte, and what the confirm screen shows is compared with the bytes. Polkadot's signatures differ each time, so those are left out of the comparison. Update a recording only when a change to what is signed is meant.
 - *Everything else:* switches during slow answers, amounts, outcomes, trying again, old confirm screens, and random hurried use, where whatever gets signed has to be what was on screen.
-- When this was built, another 300 varied sends were compared once with what the screens before it had signed: no difference.
+- When this was built, another 760 varied sends were compared once with what the screens before it had signed: no difference.
 
 **Checked in Firefox 162** (temporary profiles, public test phrase, everything pointed at pretend servers on this computer), on Ethereum, Bitcoin, Asset Hub and Solana: a normal send, a token, Max, a comma, switching account or token while answers are slow, a slow name, a refusal, no answer followed by the same bytes again, a cut connection, and balances that fail and then load. Each transaction the server got matched the confirm screen. Both themes were looked at.
 

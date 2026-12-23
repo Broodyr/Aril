@@ -6,6 +6,7 @@ import { EnkryptAccount } from '@enkryptcom/types';
 import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import { withAmount } from '@/providers/common/ui/send-transaction/use-send';
 import type { ShownSend } from '@/providers/common/ui/verify-transaction/use-confirm';
+import type SubstrateAPI from '../../libs/api';
 import { broadcastSubstrate } from '../../libs/broadcast';
 import { connected } from '../../libs/connected';
 import { readCall, readSendAll } from '../../libs/send';
@@ -96,7 +97,8 @@ export const signSend = async (
       broadcast: async (mayBeOut: boolean) =>
         broadcastSubstrate(
           await connected(network),
-          { raw, from: params.fromAddress, nonce },
+          async () => ((await network.api()) as SubstrateAPI).submit(raw),
+          { from: params.fromAddress, nonce },
           mayBeOut,
         ),
     },

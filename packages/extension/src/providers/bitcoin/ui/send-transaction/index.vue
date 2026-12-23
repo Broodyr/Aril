@@ -236,6 +236,7 @@ const addressInputTo = ref();
 // Fork: opened from the assets view's warning, this send moves only the coins
 // whose address has spent before (public key on the chain) to a fresh address.
 const isMovingExposed = route.query.move === 'exposed';
+let movesTo: string | undefined;
 
 const {
   state,
@@ -259,7 +260,10 @@ const {
     // which coins there are doesn't depend on what is sent
     termsKey: ({ from }) => from,
     onTerms: ({ moveTo }) => {
-      if (isMovingExposed) state.setRecipient(moveTo ?? '');
+      if (!isMovingExposed) return;
+      // an account with one address has none to give: its owner picks one
+      if (moveTo || movesTo) state.setRecipient(moveTo ?? '');
+      movesTo = moveTo;
     },
     patience: network.isTestNetwork ? TESTNET_PATIENCE : LONG_PATIENCE,
   },

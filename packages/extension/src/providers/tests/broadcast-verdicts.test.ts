@@ -50,8 +50,8 @@ describe('Ethereum', () => {
     ['AlreadyKnown', 'accepted'],
     ['Known transaction', 'accepted'],
     ['Transaction with the same hash was already imported.', 'accepted'],
-    ['insufficient funds for gas * price + value', 'invalid'],
-    ['InsufficientFunds, Account balance: 1', 'invalid'],
+    ['insufficient funds for gas * price + value', 'tooPoor'],
+    ['InsufficientFunds, Account balance: 1', 'tooPoor'],
     ['intrinsic gas too low', 'invalid'],
     ['invalid sender', 'invalid'],
     ['replacement transaction underpriced', 'unwanted'],
@@ -101,6 +101,18 @@ describe('Ethereum', () => {
     expect((await sendTo(base)).kind).toBe('unknown');
   });
 
+  it('too little money after an earlier try: this one may have spent it', async () => {
+    node.says.eth_sendRawTransaction = {
+      error: { message: 'insufficient funds for gas * price + value' },
+    };
+    expect((await sendTo(base)).kind).toBe('refused');
+    expect((await sendTo(base, true)).kind).toBe('unknown');
+    node.says.eth_getTransactionByHash = { result: null };
+    expect((await sendTo(base, true)).kind).toBe('refused');
+    node.says.eth_getTransactionByHash = { result: { hash: HASH } };
+    expect((await sendTo(base, true)).kind).toBe('accepted');
+  });
+
   it('a node that does not want it says nothing about an earlier try', async () => {
     node.says.eth_sendRawTransaction = {
       error: { message: 'transaction underpriced' },
@@ -139,7 +151,7 @@ describe('Ethereum', () => {
       expect((await sendTo(eth)).kind).toBe('unknown');
       // this holds on every node, so it did not go through there either
       node.says.eth_sendRawTransaction = {
-        error: { message: 'insufficient funds' },
+        error: { message: 'intrinsic gas too low' },
       };
       expect((await sendTo(eth)).kind).toBe('refused');
     });
@@ -155,10 +167,11 @@ describe('Bitcoin', () => {
     ['bad-txns-inputs-missingorspent', 'spent'],
     ['Missing inputs', 'spent'],
     ['txn-mempool-conflict', 'spent'],
-    ['min relay fee not met', 'refused'],
-    ['dust', 'refused'],
-    ['insufficient fee, rejecting replacement', 'refused'],
-    ['mandatory-script-verify-flag-failed', 'refused'],
+    ['min relay fee not met', 'unwanted'],
+    ['dust', 'unwanted'],
+    ['insufficient fee, rejecting replacement', 'unwanted'],
+    ['mandatory-script-verify-flag-failed', 'invalid'],
+    ['bad-txns-in-belowout', 'invalid'],
   ])('"%s" is %s', (reason, kind) => {
     expect(readRefusal(reason).kind).toBe(kind);
   });
@@ -171,6 +184,19 @@ describe('Bitcoin', () => {
     expect(await kindOf(false, async () => false)).toBe('refused');
     expect(await kindOf(true, async () => false)).toBe('unknown');
     expect(await kindOf(false, () => Promise.reject())).toBe('unknown');
+  });
+
+  it('one server’s own rules say nothing about an earlier try', async () => {
+    const kindOf = async (reason: string, mayBeOut: boolean, found = false) =>
+      (await judge(readRefusal(reason), mayBeOut, async () => found)).kind;
+    expect(await kindOf('mempool min fee not met', false)).toBe('refused');
+    expect(await kindOf('mempool min fee not met', true)).toBe('unknown');
+    expect(await kindOf('mempool min fee not met', true, true)).toBe(
+      'accepted',
+    );
+    expect(await kindOf('mandatory-script-verify-flag-failed', true)).toBe(
+      'refused',
+    );
   });
 
   const { networkInfo } = bitcoinNetworks.bitcoin;
@@ -206,7 +232,10 @@ describe('Bitcoin', () => {
     expect((await mainnet().send('00', 'id', false)).kind).toBe('accepted');
     servers(first, new Response('busy', { status: 503 }));
     expect((await mainnet().send('00', 'id', false)).kind).toBe('unknown');
+    // the first may have passed it on, and have other rules
     servers(first, new Response('min relay fee not met', { status: 400 }));
+    expect((await mainnet().send('00', 'id', false)).kind).toBe('unknown');
+    servers(first, new Response('bad-txns-in-belowout', { status: 400 }));
     expect((await mainnet().send('00', 'id', false)).kind).toBe('refused');
   });
 
@@ -296,26 +325,27 @@ describe('Solana', () => {
 describe('Polkadot', () => {
   const failure = (code: number | undefined, message: string) =>
     Object.assign(new Error(message), code === undefined ? {} : { code });
-  const send = (error: Error | null, mayBeOut: boolean, next: number | null) =>
+  const send = (
+    error: Error | null,
+    mayBeOut: boolean,
+    next: number | null,
+    providers = 1,
+  ) =>
     broadcastSubstrate(
       {
-        rpc: {
-          author: {
-            submitExtrinsic: async () => {
-              if (error) throw error;
-            },
-          },
-        },
         query: {
           system: {
             account: async () => {
               if (next === null) throw new Error('down');
-              return { nonce: { toNumber: () => next } };
+              return { nonce: { toNumber: () => next }, providers };
             },
           },
         },
       } as any,
-      { raw: '0x', from: 'me', nonce: 5 },
+      async () => {
+        if (error) throw error;
+      },
+      { from: 'me', nonce: 5 },
       mayBeOut,
     ).then(({ kind }) => kind);
   const outdated = failure(
@@ -325,6 +355,11 @@ describe('Polkadot', () => {
   const ancient = failure(
     1010,
     'Invalid Transaction: Transaction has an ancient birth block',
+  );
+
+  const tooPoor = failure(
+    1010,
+    'Invalid Transaction: Inability to pay some fees',
   );
 
   it('knows a yes', async () => {
@@ -363,12 +398,15 @@ describe('Polkadot', () => {
     );
     // too old, and its number still free: it never went in
     expect(await send(ancient, true, 5)).toBe('refused');
-    expect(
-      await send(
-        failure(1010, 'Invalid Transaction: Inability to pay some fees'),
-        true,
-        5,
-      ),
-    ).toBe('refused');
+    expect(await send(tooPoor, true, 5)).toBe('refused');
+  });
+
+  it('an emptied account starts counting at 0 again', async () => {
+    for (const error of [ancient, tooPoor]) {
+      expect(await send(error, true, 0, 0)).toBe('unknown');
+      // it has received something since
+      expect(await send(error, true, 0, 1)).toBe('unknown');
+      expect(await send(error, false, 0, 0)).toBe('refused');
+    }
   });
 });

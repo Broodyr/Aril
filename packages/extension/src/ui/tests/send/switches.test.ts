@@ -11,6 +11,7 @@ import {
 } from './harness';
 import { chains } from './chains';
 import { fillWallet } from './ordinary-sends';
+import { HaskoinAPI } from '@/providers/bitcoin/libs/api';
 
 // A change of the account, the token or the recipient while the answers for the
 // old one, or the new one, are still on their way.
@@ -214,3 +215,25 @@ it('a token send pressed quickly is not signed with a plain send’s fee', async
     world.evm.baseFee,
   );
 });
+
+it.each([
+  ['stays if the account has one address', true],
+  ['becomes a fresh address of the account', false],
+])(
+  'moving exposed coins: a recipient entered before they are in %s',
+  async (_what, isSingle) => {
+    const { network, to } = chains.btc;
+    const [{ address }] = await accountsOf(network);
+    if (isSingle)
+      vi.spyOn(HaskoinAPI.prototype, 'getChangeAddress').mockResolvedValue({
+        address: network.displayAddress(address),
+      });
+    const coins = hold(chains.btc.terms);
+    const page = await openSend(network, { query: { move: 'exposed' } });
+    await page.setTo(to);
+    await vi.waitFor(() => expect(coins.held.length).toBeGreaterThan(0));
+    coins.release();
+    await settle();
+    expect((await page.recipient()) === to).toBe(isSingle);
+  },
+);
