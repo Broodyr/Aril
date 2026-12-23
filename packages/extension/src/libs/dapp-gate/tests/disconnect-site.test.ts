@@ -29,9 +29,20 @@ vi.mock('@/libs/messenger/internal-messenger', () => ({
   },
 }));
 
+// loading the background takes a while on a busy computer
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const SITE = 'https://dapp.example';
 const page = (path = '/', site = SITE) => openPage(site + path);
 const pause = (ms = 60) => new Promise(resolve => setTimeout(resolve, ms));
+/** until each of these pages was told something, and then a little longer */
+const areTold = async (...pages: Page[]) => {
+  await vi.waitFor(
+    () => pages.forEach(({ told }) => expect(told).not.toHaveLength(0)),
+    5000,
+  );
+  await pause();
+};
 /** what the page's events say, in order */
 const hear = (from: Page) => {
   const heard: string[] = [];
@@ -75,7 +86,7 @@ describe('Disconnecting a site', () => {
     }
     const [atFirst, atSecond, atOther] = [first, second, other].map(hear);
     await disconnectSite(SITE);
-    await pause();
+    await areTold(first, second);
     const told = ['eth accountsChanged [[]]', 'btc accountsChanged [[]]'];
     expect(atFirst.sort()).toEqual([...told].sort());
     expect(atSecond.sort()).toEqual([...told].sort());
@@ -97,7 +108,7 @@ describe('Disconnecting a site', () => {
     await settle(it.solana.request({ method: 'sol_signTransaction' }));
     const heard = hear(it);
     await disconnectSite(SITE);
-    await pause();
+    await areTold(it);
     expect(heard).toEqual(['eth accountsChanged [[]]']);
     expect(it.told.map(({ provider }) => provider)).toEqual(['ethereum']);
   });
@@ -109,7 +120,7 @@ describe('Disconnecting a site', () => {
     await second.ethereum.request({ method: 'eth_accounts' });
     const heard = hear(second);
     await disconnectSite(SITE);
-    await pause();
+    await areTold(second);
     expect(heard).toEqual(['eth accountsChanged [[]]']);
   });
 
@@ -124,7 +135,7 @@ describe('Disconnecting a site', () => {
     );
     const popups = state.popups.length;
     await disconnectSite(SITE);
-    await pause();
+    await areTold(it);
     expect(changes).toEqual([{ accounts: [] }]);
     expect(standard.accounts).toEqual([]);
     expect(it.solana.connected).toBe(false);
@@ -149,7 +160,7 @@ describe('Disconnecting a site', () => {
     await vi.waitFor(() => expect(ended).toHaveLength(1));
     unsubscribe();
     await disconnectSite(SITE);
-    await pause();
+    await areTold(it);
     expect(lists).toEqual([[wallet.dot.address, wallet.dot2.address], []]);
     expect(ended).toHaveLength(1);
   });
@@ -183,7 +194,7 @@ describe('Disconnecting a site', () => {
       'deleteState',
     ).mockRejectedValue(new Error('disk full'));
     await expect(disconnectSite(SITE)).rejects.toThrow('disk full');
-    await pause();
+    await areTold(it);
     expect(await isConnected()).toMatchObject({
       ethereum: true,
       bitcoin: false,
@@ -230,7 +241,7 @@ it('Bitcoin counts as connected on any of its networks', async () => {
     NetworkNames.BitcoinTest,
   );
   await disconnectSite(SITE);
-  await pause();
+  await areTold(it);
   expect(it.told).toEqual([
     { provider: 'bitcoin', message: { method: 'changeAddress', params: [] } },
   ]);

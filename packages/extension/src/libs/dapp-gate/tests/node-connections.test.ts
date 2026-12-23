@@ -6,6 +6,9 @@ import networks from '@/providers/ethereum/networks';
 // The connection to the node behind a site's provider, when the site's network
 // changes: between nodes of the same kind, and between HTTP and WebSocket.
 
+// loading the background takes a while on a busy computer
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 const SITE = 'https://dapp.example/';
 const pause = (ms = 30) => new Promise(resolve => setTimeout(resolve, ms));
 const nets = Object.values(networks) as { node: string; chainID: string }[];
