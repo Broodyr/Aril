@@ -163,9 +163,9 @@ Audit of the rest (2026-11-01, Firefox): each page's stylesheets were compared w
 - Known gap: fees assume a P2WPKH recipient output; a Taproot recipient (12 vB larger) gets a slightly lower effective rate.
 - Fixed (2026-11-02): while a custom rate is active, the fee picker highlights the custom row instead of a preset tier, and its header and the tiers' differences use the custom fee.
 - The big balance at the top of the assets and activity views stayed at its old value after a send; it now refreshes on the way back from the verify screen (all networks).
-- A failed scan now rejects instead of reading as balance 0 or empty activity: the assets view shows its error, Activity shows "Couldn't load activity", Send blocks. "Not enough balance" no longer flashes while coins are loading.
+- A failed scan now rejects instead of reading as balance 0 or empty activity: the assets view shows its error, Activity shows "Couldn't load activity", Send blocks and offers another try (WP18). "Not enough balance" no longer flashes while coins are loading.
 - Upstream BTC issues fixed (2026-10-30), checked in Firefox:
-  - A failed UTXO or ordinals lookup now shows "Couldn't load your coins…" and blocks Send, instead of looking like an empty wallet.
+  - A failed UTXO or ordinals lookup blocks Send and says so, instead of looking like an empty wallet. Since 2026-12-22 it reads "Couldn't load your balances", with "Try again" (WP18).
   - The ordinals filter excludes exactly the inscribed outputs (since WP11 it marks and locks them instead, so they're listed); upstream's misplaced "≤ 1000 sats" check hid small coins, so Max sent less than the balance. Your address still goes to MEW's ordinals service on each lookup (WP4-E).
   - The NFT send toggle was off in the BTC, ETH and Solana send screens; the code is gone (2026-12-21).
   - Litecoin/Dogecoin fees never had a silent fallback; a malformed response now errors instead of becoming a zero/NaN rate.
@@ -177,9 +177,9 @@ Audit of the rest (2026-11-01, Firefox): each page's stylesheets were compared w
 
 **B. Change to a fresh address.** ✅ Done (2026-10-30) as proper BIP-84 accounts. (`libs/accounts-state` turned out to be only dApp connection approvals; the one-address limit was in the keyring.)
 - Keyring: a BTC base path that stops at the coin type (`m/84'/0'`) derives account `n` as `m/84'/0'/<n>'/0/0`; the account record stores its xpub (`extendedPublicKey`); `sign` takes an optional `addressPath {change, index}`, validated. Signer: `getExtendedPublicKey`, `deriveChildPublicKey`.
-- `providers/bitcoin/libs/hd-account.ts`: gap-limit scan (20) of both chains from the xpub. A failed lookup fails the scan (never treated as "unused"). The cache (`BitcoinHDState`: highest used index per chain) only sizes the first request; losing it costs a longer scan, never coins. Scans are shared for 20 s between callers.
+- `providers/bitcoin/libs/hd-account.ts`: gap-limit scan (20) of both chains from the xpub. A failed lookup fails the scan (never treated as "unused"). The cache (`BitcoinHDState`: highest used index per chain) only sizes the first request; losing it costs a longer scan, never coins. Scans are shared for 20 s between callers, and dropped after a send.
 - Haskoin API: balance, coins and activity cover all of an account's addresses; balances use MEW's multi-address endpoint (100 per request; confirmed working 2026-10-30) with a per-address fallback and one retry on 5xx; history uses 20 addresses per request.
-- Send: change goes to the first unused change address; each input is signed with its own address's key; after a broadcast the change index is marked used so the next send moves on even before the indexer sees it. Deposit shows the first unused receive address (never past the gap limit). Activity merges all addresses; payments between them aren't "incoming".
+- Send: change goes to the first unused change address; each input is signed with its own address's key; after a broadcast that wasn't refused the change index is marked used so the next send moves on even before the indexer sees it. Deposit shows the first unused receive address (never past the gap limit). Activity merges all addresses; payments between them aren't "incoming".
 - Restore: account discovery (BIP-44) adds Bitcoin Account 2, 3… while each has receive history, stopping at the first unused one. Since 2026-12-22 the scan goes on after the unlock, at most 60 s per coin, and what it finds appears by itself (WP15).
 - Checked in Firefox with the public `abandon … about` seed (mainnet, real history): discovery added the used accounts; the scan followed account 1 to receive #41 and Deposit showed receive #42 (cross-checked by an independent derivation); with fake coins on receive #3 and change #0, a 0.0008 BTC send picked two of three coins, sent change to change #1, and the signed tx (caught before broadcast) had valid signatures from both keys, RBF, and a fee of exactly 1 sat/vB × 209 vB.
 - Upstream bugs found on the way, fixed: initAccounts could run twice at once (Enter + click on unlock) and create duplicate accounts; now single-flight, and the lock screen ignores a second unlock. An outgoing tx whose only output is OP_RETURN (no address) crashed the activity list; shown as "(no address)".
@@ -198,7 +198,7 @@ Audit of the rest (2026-11-01, Firefox): each page's stylesheets were compared w
 
 **E. Backend.** ✅ Decided and built (2026-10-30, `libs/api-fallback.ts`): mainnet BTC stays on MEW's Haskoin node (`partners.mewapi.io`), and uses `blockstream.info` when MEW can't answer. Blockstream sees nothing while MEW works. Checked with unit tests (including that the fallback isn't contacted while MEW answers) and one live pass with a dead primary; not yet seen in the wallet. During an outage, activity shows the newest 25 transactions per address instead of 100.
 - Why Blockstream over `api.haskoin.com`: its operator is known, and it runs different software, so it's less likely to fail together with MEW's Haskoin. Why not make it the main backend: the ordinals filter stays on MEW, so two companies would see your addresses.
-- Also fixed: only a broadcast answered with a txid counts as sent. Upstream took any answer without an `error` field as success, and MEW's outages answer 200 with only a `message`, so the wallet could report a send that never left. When MEW's answer doesn't say, the transaction goes to Blockstream too; sending it twice is harmless. The txid shape comes from what I recall of Haskoin Store's API, not from a live send: if it's wrong, successful sends also get posted to Blockstream, which answers "already known" (treated as sent).
+- Broadcasts have had three outcomes since 2026-12-22 (WP18); what follows is how they were first fixed. Only a broadcast answered with a txid counts as sent. Upstream took any answer without an `error` field as success, and MEW's outages answer 200 with only a `message`, so the wallet could report a send that never left. When MEW's answer doesn't say, the transaction goes to Blockstream too; sending it twice is harmless. The txid shape comes from what I recall of Haskoin Store's API, not from a live send: if it's wrong, successful sends also get posted to Blockstream, which answers "already known" (treated as sent).
 
 Hosted options, tried from the extension on 2026-10-30; none hides your addresses from whoever runs it, so this only decides who sees them:
   - **MEW's Haskoin (current):** multi-address, works, occasional 5xx under bursts.
@@ -286,9 +286,11 @@ Hosted options, tried from the extension on 2026-10-30; none hides your addresse
 - [ ] **Move exposed coins with an asset coin (WP11 + WP4-G; only if both ever meet on one address):** Move lists every output on the confirm screen, keeps the asset on its own output, and afterwards the warning is gone.
 - [ ] **dApp account and key record (WP12; no funds needed beyond what you hold):** mark an EVM and a BTC account "Use for dApps". On a real dApp, the connect popup picks it; switching to an account with funds you've never sent from shows the warning. After a login signature or a BTC site reading the key, Bitcoin's assets view counts that address (if it holds coins) and Deposit offers the next address. Visiting an unconnected site and switching accounts in the popup leaves it unconnected (its connect still asks).
 - [ ] **Dust warning (WP9; only if a small coin ever arrives on a used address):** Coins flags it as possible dust. A send that would spend it warns first, and "Don't spend" stops the warning.
+- [ ] **Sending again (WP18), with the first small send on each chain:** the confirm screen shows the recipient, amount and fee you picked, and the explorer shows the same amount and at most that fee. Right after the send, Activity lists it as pending, and Send opens with the new balance.
+- [ ] **If a send ever ends in "It isn't known whether this went out" (WP18):** look it up on an explorer before anything else. "Send the same again" can't pay twice; a new send can.
 - [ ] **ETH on Base, then USDC on Base:** the fee shown on the confirm screen is at least what Basescan reports (Transaction Fee, with the L1 fee rows under "More details"); the shown fee is a maximum, so it may be higher, but not lower.
 - [ ] **ETH Max on Base:** the tx goes through; what's left is only unused max-fee headroom (cents at most, WP8).
-- [ ] **ETH on Ethereum:** a normal send at Recommended confirms within a few blocks (WP8 base-fee fix).
+- [ ] **ETH on Ethereum, then a token such as USDC:** a normal send at Recommended confirms within a few blocks (WP8 base-fee fix; for tokens, WP18).
 - [ ] **DOT on Asset Hub:** a keep-alive send, then a send-all. Subscan shows the amounts the wallet showed. Send-all from an account that also holds USDC keeps 0.01 DOT and says so (WP8).
 - [ ] **USDC on Asset Hub with less than fee + 0.01 DOT:** "Not enough DOT for the network fee", Send disabled (WP8).
 - [ ] **dApp `approve`** (a testnet dApp, or decline on mainnet): the TO row shows the spender, not the token contract (WP8).
@@ -370,12 +372,12 @@ EVM findings, fixed:
 EVM, checked and fine or decided:
 - ERC-20 sends encode `toBase(amount, decimals)` from the typed string (exact); Max = the exact base-unit balance. The verify screen shows the same value that's encoded.
 - Max ETH: amount = balance − (gas limit × max fee + L1 fee); the unused max-fee headroom stays behind (inherent to EIP-1559; cents at most).
-- Decided, no L1 buffer for Max on Base: the L1 fee is re-estimated at confirm, but if it rises before inclusion the node rejects the tx ("insufficient funds for l1Fee + l2Fee + value"). Nothing is lost; resend. OP's docs prescribe no buffer.
+- Decided, no L1 buffer for Max on Base: the L1 fee is part of the total that was shown, and is looked at again only when that is over 20 s old (WP18). If it rises before inclusion, the node rejects the tx ("insufficient funds for l1Fee + l2Fee + value"). Nothing is lost; resend. OP's docs prescribe no buffer.
 - **Speed up and Cancel (built 2026-11-09):** a pending send from this account gets both buttons in Activity on every EVM network. Both sign another transaction with the same nonce (`libs/transaction/replace.ts`, `ui/replace-transaction.vue`, unit-tested). Speed up repeats the original; Cancel sends 0 to yourself with the node's gas estimate (21000 when there is none). Fees are the picked tier's, never under geth's minimum of +10% on every fee field; the L1 fee counts on Base, OP and Scroll. A Max send can give up part of its amount for the higher fee only after consent; token sends and contract calls are refused instead. Sends now keep their signed transaction in the activity record (send screen, dApp popup, swap legs), so the dialog rebuilds exactly what was sent; older entries use the node's copy. An EVM send with no receipt whose nonce a mined transaction used reads "Replaced" (seen on two polls 5 s apart), also after a replacement made elsewhere; before, it read "Sending" until it expired after 12 hours.
   - Live on Sepolia (stuck sends made by rewriting the fee data the page read, so the max fee was 1 wei under the 17 wei base fee): Speed up of `0xd33a3da2…` → `0x1819a560…` mined, the original "Replaced"; Cancel of `0x290022b1…` → `0x6218790b…` (0 SEP to self) mined, "Cancelled". Setting a replaced entry back to pending in storage: the nonce check marked it "Replaced" again within about 10 s. Cancel's switch from a 21000 floor to the estimate is unit-tested only (Sepolia charges 12000 for a plain send).
   - Found in that test, fixed: Sepolia's activity source (Rivet's `flume_` API on MEW's node) no longer answers; Sepolia now uses `eth-sepolia.blockscout.com`. And a failed activity lookup hid this wallet's own records, so a stuck send couldn't be reached; the list now shows them under "Couldn't load the full history (…). Showing what this wallet sent."
   - Follow-up, same day: a pending EVM send this wallet signed (it has `signedTx` and a nonce) no longer expires from Activity after 12 h; it stays until mined or replaced (`isKept` in `libs/activity-state`). The dialog's tiers use the send screen's names (Economy / Recommended / Higher priority / Highest priority). EVM sends to yourself read "Moving to yourself" / "Moved to yourself" like BTC (`isSelfSend`, set by the send screens and every EVM explorer handler), and Cancel is hidden on them.
-  - Not done: no custom nonce or custom gas field (the replacement covers the stuck-tx case). A stuck send this wallet didn't record (sent from another wallet, after a restore) can't be cancelled from the wallet. Swap legs aren't handled specially: the built-in exchange is disabled in this fork's UI. Fee tiers are still a fixed max fee from the send screen.
+  - Not done: no custom nonce or custom gas field (the replacement covers the stuck-tx case). A stuck send this wallet didn't record (sent from another wallet, after a restore) can't be cancelled from the wallet. Swap legs aren't handled specially: the built-in exchange is disabled in this fork's UI. The send screen has no custom fee either.
 - eth_sign is signed as personal_sign (prefixed), so a dApp can't get a raw-hash signature.
 - **Keys stay with their chain (2026-12-21):** every signing request names the key types it is for, and the background refuses an account of any other type (`libs/background/internal/sign.ts`). A Solana message is signed only by a Solana account, and a plain message only for a site connected to that account. Signing in works before connecting, and approving it connects the site, since sites go on to sign with the account it returns.
 - **One gate for dApp requests (2026-12-21):** every dApp method of all four providers goes through `libs/dapp-gate`. A method declares what it needs (nothing, a connected site, or an account approved for that site), how to read its parameters and which account it names. The gate checks that, opens the popup, and always answers. A method that declares nothing stops the provider from starting, and a test lists what every method needs (`libs/dapp-gate/tests/gate.test.ts`): a new one has to be added there.
@@ -405,7 +407,7 @@ DOT findings, fixed:
 - Asset (USDC) sends never checked DOT for the fee: with 0 DOT Send was enabled and failed with a raw `1010` error. Fees are withdrawn keeping the account alive, so now DOT ≥ fee + locks/ED is required ("Not enough DOT for the network fee").
 - Sends used `free`, which includes frozen DOT (staking/governance locks, on Asset Hub since the migration). Now the spendable balance (free − max(frozen − reserved, 0)); Max shows what `transferAll(to, false)` will actually move: it keeps locks, and keeps the 0.01 DOT ED when the account can't be reaped (e.g. it holds an asset). `libs/transferable.ts`.
 - Native DOT was recognised by name/symbol, so an asset named "Polkadot"/"DOT" got DOT's Max and fee handling. Now by type.
-- Failed balance or fee lookups left a spinner or a silently disabled Send; now an error. The asset minimum-balance warning named DOT's ED; it now names the asset's `minBalance`, and no longer subtracts the DOT fee in the asset's units.
+- Failed balance or fee lookups left a spinner or a silently disabled Send; now an error, with "Try again" (WP18). The asset minimum-balance warning named DOT's ED; it now names the asset's `minBalance`, and no longer subtracts the DOT fee in the asset's units.
 - Every Asset Hub asset without an account was queried again one by one (hundreds of RPC calls per load); now 0.
 
 DOT, checked and fine or decided:
@@ -487,7 +489,7 @@ Audit (2026-10-30), by family:
 - **dApp approvals are per network (2026-12-21):** a site connected on Bitcoin has to connect again on Litecoin, Dogecoin or Testnet4, and only an account of that network can be used there. Earlier approvals carried over for seed accounts, each on its own coin. Imported keys show on all four networks, so sites that used one have to connect again. A site that is connected on one of the four can switch between them.
 
 **Solana, done.**
-- **Wrong amount signed (fixed):** the transaction was rebuilt in the background on every keystroke, and Send signed whichever build last finished. Typing an amount and pressing Send quickly could sign the previous one. Now only a build made from what's on screen can be signed.
+- **Wrong amount signed (fixed):** the transaction was rebuilt in the background on every keystroke, and Send signed whichever build last finished. Now only a build made from what's on screen can be signed, and since WP18 every chain works that way.
 - **Hidden payment (fixed):** upstream used a token account's rent for plain SOL sends and topped up any recipient below it, so sending to a new address paid them about 0.002 SOL more, labelled as a fee. Now they get the amount; an amount too small to open a new address is refused.
 - **Max (fixed):** the fee was estimated without a compute limit, then the verify screen set one, so the real fee was lower. By Solana's rules a sliver left in an account below the rent minimum should make the transaction fail. A plain transfer now carries its limit from the start (seen live: 5,050 lamports). Not run with real funds.
 - **Other send fixes:** leaving less than the rent minimum is refused with a message. Token amounts above 2^53 no longer crash the build, and transfers use `transferChecked`, which refuses wrong decimals and is what Token-2022 mints with extensions require. A failed lookup of the recipient's token account no longer reads as "they have none". A failed balance or build lookup shows an error. The available balance is exact, not the header's display value.
@@ -514,8 +516,8 @@ Audit (2026-10-30), by family:
 
 **Named EVM chains, done.** The fee formula compared with real transactions on each chain; 15 chains also through the real code.
 - **Scroll (fixed):** it charges an L1 fee from its own oracle, about 100x the L2 fee of a plain send (2.6e-7 against 2.7e-9 ETH), and upstream showed none. Max then failed. The oracle counts the signed bytes, so the estimate adds a signature's worth: on four real transactions it came out 3–10% above the receipt, while the unsigned bytes came out at half to two-thirds of it. A failed lookup blocks Send, as on Base.
-- **opBNB (fixed):** its base fee is 0, so it takes the legacy path, which never added the L1 fee: about a third of the real cost. Now included, at the confirm step too.
-- **Where L1 is most of the fee (fixed):** the gas price at confirm is the total minus a fresh L1 estimate, so a small rise could leave almost nothing for gas, or a negative figure. It now never goes below the going price. On a normal send you may pay a hair over the figure shown; on Max the node refuses and nothing is lost.
+- **opBNB (fixed):** its base fee is 0, so it takes the legacy path, which never added the L1 fee: about a third of the real cost. Now included.
+- **Where L1 is most of the fee (fixed):** the gas price at confirm was the total minus a fresh L1 estimate, so a small rise could leave almost nothing for gas, or a negative figure. Since WP18 nothing is worked back from a total: the transaction that was priced is the one that is signed.
 - **The 1 gwei tip (fixed):** where recent blocks show no tips, upstream used 1 gwei. On quiet OP-stack chains (Mode, Fraxtal), which really charge it, that was about 1000x the going rate. On Arbitrum, zkSync and Abstract, which ignore tips, it overstated the fee 20x and left that much behind on Max. It's now the node's own suggestion, or four base fees for headroom (Arbitrum's base fee more than doubled within seconds in the sample), and no higher than 1 gwei unless the node asks. Arbitrum's maximum dropped from 21x the real fee to about 2x. Economy could also come out dearer than Recommended; it now takes the lowest percentile that pays.
 - **Blast (fixed):** its node answered "no available nodes"; now `rpc.blast.io`.
 - **Celo (fixed from reading, not seen):** the coin is also an ERC-20 at `0x471E…`, with the same balance. If MEW's list includes it (Cloudflare blocks checking that from here), it counted twice, and Max on it reverts because the fee comes out of the same coins. Now filtered out. Since Celo became an L2 its L1 fee is 0 (the oracle and receipts agree), and the fee formula covers what's paid. Sends pay in CELO; Celo's fee-currency transactions aren't used.
@@ -668,7 +670,7 @@ Built 2026-12-22.
 - **Totals** say how many held tokens they leave out. A total of nothing but unpriced tokens reads "No price".
 - **The exposed-account card (WP12)** suggests no move while prices can't be loaded: it couldn't tell tokens from spam, and moving the coin first would leave tokens behind without a fee.
 - **Fee tiers** are compared in the network's coin when it has no price. Amounts are only typed in the coin or token; the dollar figure is for reading.
-- Ethereum's Send says when balances can't be loaded, with "Try again". It also does that when the token it was opened for is missing, rather than offer another.
+- Send says when balances can't be loaded, with "Try again" (all chains since WP18). It also does that when the token it was opened for is missing, rather than offer another.
 
 **Cached answers** (`libs/cache-fetch`): a lookup says with `check` what a good answer looks like. Anything else, an HTTP error included, is an error and never kept, and a bad one kept earlier isn't used. For Litecoin and Dogecoin coins that is the transaction asked for, with its raw bytes and outputs. Token lists can fall back on their last good copy.
 
@@ -682,7 +684,49 @@ Built 2026-12-22.
 
 **A node that doesn't answer** (2026-12-22) holds up only what it alone can say. On networks with a balance service the coin and the tokens on the public list still load; after 10 s the rest is left out, since without a token's decimals its amount can't be shown. A token the user added whose balance can't be read is listed with "~" and "No price". If an EVM network's assets aren't there after 30 s, the assets view and Send say so and offer another try.
 
-**Known gaps:** tokens left out because the node didn't answer aren't mentioned. An hour-old price isn't marked as old. Bitcoin, Polkadot and Solana balances have no time limit of their own.
+**Known gaps:** tokens left out because the node didn't answer aren't mentioned. An hour-old price isn't marked as old. In the assets view, Bitcoin, Polkadot and Solana balances have no time limit of their own; in Send they do (WP18).
+
+### WP18 — Sending
+Built 2026-12-22. The four send screens (Ethereum and other EVM networks; Bitcoin, Litecoin and Dogecoin; Polkadot and other Substrate chains; Solana) share one state, one confirm step and one way to broadcast. What differs per chain is passed in.
+
+**The rule:** what is on screen when Send is pressed is what the confirm screen shows, and that is what gets signed.
+
+**One state** (`providers/common/libs/send`, without Vue): `SendState` holds the account, recipient, token, amount or Max, and fee tier. A change makes everything that depends on it unknown until it has been looked up again, and an answer to an older question is dropped (`Lookup`). Send is off until all of it is there.
+- *Per chain* (`providers/<chain>/libs/send.ts`): how to load balances and what only the network can say about a send (its fee, its coins, the call), and a function that works out from that what the screen says and whether it can be sent. A new check on a recipient or a fee belongs there.
+- **Switching the account** clears Max and keeps a typed amount. The token goes back to the one Send was opened for, and the amount is cleared if that is another one.
+- **Balances that can't be loaded** read "Couldn't load your balances", with "Try again", also when a node doesn't answer: after 30 s, 60 s for Bitcoin and Polkadot, 4 minutes for Bitcoin's testnet, whose server has to be asked slowly. The account can still be changed.
+- **Names** (ENS and the like) are shown with the address they led to, here and on the confirm screen. The address appears once it is known, and never replaces something typed since.
+- **Amounts** are read in one way everywhere (`amount.ts`), typed or pasted: digits with a point, or with one comma as the decimal sign. "1,234" can mean two things and is refused, as are signs, exponents, other separators and more decimals than the coin has.
+
+**One confirm step** (`use-confirm.ts`, and `ui/libs/confirm-send.ts` per chain): recipient, amount and token are read from the transaction itself, and one that doesn't match what was asked for isn't shown. On Ethereum and Bitcoin the signatures are checked to be the account's before anything is sent, on Bitcoin every input's; elsewhere the node refuses a wrong one.
+- *Ethereum:* the send screen prepares the transaction of each fee tier in full, for tokens too, and the picked one is signed as it is. Over 20 s after that, Confirm looks at the network again: if the shown one would still go through it is signed, otherwise the new one is shown and waits for another Confirm. Recommended is preselected on every network.
+- *Bitcoin:* the inputs and outputs are fixed on the send screen, and the fee is the difference between them.
+- *Polkadot:* the call is fixed on the send screen. One that sends everything names no amount, so the screen says "Everything, about", with what the account can move right now.
+- *Solana:* the instructions are fixed on the send screen. The block and, for tokens, the compute limit are added when confirming.
+
+**What became of it** (`broadcast.ts`): a signed transaction is saved as pending before it leaves the computer. If it can't be saved, it isn't sent.
+- **Sent:** a node took it, or has it already.
+- **Refused:** a node clearly said no. Activity shows it as failed, and the send can be changed or tried again.
+- **Unknown:** no answer in 30 s, a lost connection, or an answer that doesn't say. The screen says that it may still go through and not to pay again. "Send the same again" sends the very same bytes, which can only go through once; nothing new is signed. Activity keeps it as pending. An answer that comes later still counts.
+- After an unknown outcome, a node's "already used" or "coins spent" may mean this very transaction, so it isn't called a failure unless the chain shows that it can't have gone through.
+- After any send the cached balance and, on Bitcoin, the scan of coins are dropped. Coins that carry assets are locked before the broadcast (WP11).
+- Which answers mean what is per chain, in `providers/<chain>/libs/broadcast.ts` (Bitcoin's servers: `postTransaction`). An answer nobody has seen yet counts as unknown.
+
+**Also:** the balances in the header belong to the network and accounts on screen, whichever answer comes last (`ui/action/utils/active-balances.ts`), and so does what the form for adding a token found.
+
+**Tests** (`ui/tests/send`): they run the real screens, keyring and signing against pretend servers; none reaches the internet.
+- *Signed transactions:* 61 sends recorded with the screens from before this change. They have to stay the same byte for byte, and what the confirm screen shows is compared with the bytes. Polkadot's signatures differ each time, so those are left out of the comparison. Update a recording only when a change to what is signed is meant.
+- *Everything else:* switches during slow answers, amounts, outcomes, trying again, old confirm screens, and random hurried use, where whatever gets signed has to be what was on screen.
+- When this was built, another 300 varied sends were compared once with what the screens before it had signed: no difference.
+
+**Checked in Firefox 162** (temporary profiles, public test phrase, everything pointed at pretend servers on this computer), on Ethereum, Bitcoin, Asset Hub and Solana: a normal send, a token, Max, a comma, switching account or token while answers are slow, a slow name, a refusal, no answer followed by the same bytes again, a cut connection, and balances that fail and then load. Each transaction the server got matched the confirm screen. Both themes were looked at.
+
+**Known gaps:**
+- No live send yet (WP6). How nodes word a refusal comes from their source and documentation: one that isn't recognised reads as unknown, never as sent.
+- Popups for sites, and Speed up and Cancel, still know only sent and not sent.
+- Solana names don't resolve, as before.
+- "Verify Transaction" on Ethereum's confirm screen is there but can't be seen, as before.
+- While a name is looked up, the recipient is shown in red.
 
 ## 3. Open hands-on checks
 
