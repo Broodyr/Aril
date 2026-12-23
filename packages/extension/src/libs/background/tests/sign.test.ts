@@ -79,7 +79,10 @@ describe('background sign', () => {
 });
 
 describe('each provider signs only with its own keys', () => {
-  const network = { name: 'network', networkInfo: {} } as any;
+  const network = {
+    name: 'network',
+    networkInfo: { messagePrefix: '\x01x' },
+  } as any;
   const payload = Buffer.alloc(32, 1);
   const signers: [string, SignerType[], (acc: EnkryptAccount) => any][] = [
     [

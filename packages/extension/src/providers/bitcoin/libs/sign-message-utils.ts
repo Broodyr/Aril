@@ -1,7 +1,5 @@
 import { sha256 } from 'ethereum-cryptography/sha256';
 
-const MAGIC_BYTES = Buffer.from('Bitcoin Signed Message:\n');
-
 const varintBufNum = (n: number) => {
   let buf;
   if (n < 253) {
@@ -24,10 +22,14 @@ const varintBufNum = (n: number) => {
   return buf;
 };
 
-export const magicHash = (messageBuffer: Buffer) => {
-  const prefix1 = varintBufNum(MAGIC_BYTES.length);
-  const prefix2 = varintBufNum(messageBuffer.length);
-  const buf = Buffer.concat([prefix1, MAGIC_BYTES, prefix2, messageBuffer]);
+/** `messagePrefix` is the network's own, with its length in front, as in its
+ * `networkInfo`. */
+export const magicHash = (messageBuffer: Buffer, messagePrefix: string) => {
+  const buf = Buffer.concat([
+    Buffer.from(messagePrefix, 'latin1'),
+    varintBufNum(messageBuffer.length),
+    messageBuffer,
+  ]);
   return Buffer.from(sha256(sha256(buf)));
 };
 

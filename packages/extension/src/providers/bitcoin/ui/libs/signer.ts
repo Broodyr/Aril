@@ -149,7 +149,7 @@ const MessageSigner = (
         });
       },
     };
-    const mHash = magicHash(payload);
+    const mHash = magicHash(payload, network.networkInfo.messagePrefix);
     return signer.sign(mHash).then(sig => {
       return {
         result: JSON.stringify(

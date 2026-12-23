@@ -244,7 +244,10 @@ describe('Bitcoin message popup', () => {
     expect((await popup.answered).result).toBeTruthy();
     const [{ params }] = state.sign.mock.calls[0];
     expect(params[0]).toBe(
-      `0x${magicHash(Buffer.from(message)).toString('hex')}`,
+      `0x${magicHash(
+        Buffer.from(message),
+        networks.bitcoin.networkInfo.messagePrefix,
+      ).toString('hex')}`,
     );
   });
 });
