@@ -33,7 +33,10 @@ export abstract class RequestClass extends EventEmitter {
 
   abstract request(req: RPCRequestType): Promise<any>;
 
+  /** For good: its calls end, and it opens no other connection. */
   abstract disconnect(): void;
+
+  abstract isDisconnected: boolean;
 
   abstract isOpen(): boolean;
 }

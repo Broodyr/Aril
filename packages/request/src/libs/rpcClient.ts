@@ -3,6 +3,7 @@ import { JSONRPCClient } from "json-rpc-2.0";
 import { MiddlewareFunction, RPCRequestType } from "@enkryptcom/types";
 import { RequestClass } from "../types";
 import MiddleWare from "./middleware";
+import { connectionEnded } from "./ended";
 
 class RPCClient extends EventEmitter implements RequestClass {
   url: string;
@@ -12,6 +13,8 @@ class RPCClient extends EventEmitter implements RequestClass {
   middleware: MiddleWare;
 
   client: JSONRPCClient;
+
+  isDisconnected = false;
 
   constructor(url: string, middlewares: MiddlewareFunction[] = []) {
     super();
@@ -53,16 +56,19 @@ class RPCClient extends EventEmitter implements RequestClass {
         if (error) return reject(error);
         return resolve(result);
       };
-      this.middleware
-        .run(req, callback)
-        .then(() =>
-          this.client.request(req.method, req.params).then(resolve, reject),
-        );
+      this.middleware.run(req, callback).then(() => {
+        if (this.isDisconnected) return reject(connectionEnded());
+        return this.client
+          .request(req.method, req.params)
+          .then(resolve, reject);
+      });
     });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  disconnect(): void {}
+  /** Calls under way still get their answers. */
+  disconnect(): void {
+    this.isDisconnected = true;
+  }
 
   isOpen(): boolean {
     return true;

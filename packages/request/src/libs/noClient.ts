@@ -10,6 +10,8 @@ class RPCClient extends EventEmitter implements RequestClass {
 
   middleware: MiddleWare;
 
+  isDisconnected = false;
+
   constructor(url = "", middlewares: MiddlewareFunction[] = []) {
     super();
     this.middlewares = middlewares;
@@ -39,8 +41,9 @@ class RPCClient extends EventEmitter implements RequestClass {
     });
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-empty-function
-  disconnect(): void {}
+  disconnect(): void {
+    this.isDisconnected = true;
+  }
 
   isOpen(): boolean {
     return true;

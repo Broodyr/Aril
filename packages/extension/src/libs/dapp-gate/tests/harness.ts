@@ -38,6 +38,8 @@ const { state } = vi.hoisted(() => ({
     /** what the node answers, or `down` */
     node: null as null | 'down' | ((method: string, params: any) => any),
     nodeCalls: [] as string[],
+    /** connections to WebSocket nodes, also those that ended */
+    sockets: [] as any[],
     onboardings: 0,
     background: null as any,
   },
@@ -94,9 +96,10 @@ vi.mock('isomorphic-ws', () => {
     static CLOSING = 2;
     readyState = 0;
     listeners: Record<string, ((event: any) => void)[]> = {};
-    constructor() {
+    constructor(public url: string) {
+      state.sockets.push(this);
       setTimeout(() => {
-        if (state.node === 'down') return;
+        if (state.node === 'down' || this.readyState) return;
         this.readyState = 1;
         this.emit('open', {});
       });
@@ -256,6 +259,7 @@ export const reset = async () => {
     answer: agreeable,
     node,
     nodeCalls: [],
+    sockets: [],
     onboardings: 0,
   });
   pages.clear();
@@ -335,11 +339,20 @@ export const openPage = async (
           name: ProviderName.polkadot,
           type: ProviderType.substrate,
         }).enable(dappName),
+      handleMessage: (message: string) =>
+        new Polkadot({
+          ...options,
+          name: ProviderName.polkadot,
+          type: ProviderType.substrate,
+        }).handleMessage(message),
     },
   };
-  listen(({ provider, message }) =>
-    (providers as any)[provider].handleMessage(message),
-  );
+  /** what the wallet told the page's providers by itself */
+  const told: { provider: string; message: any }[] = [];
+  listen(({ provider, message }) => {
+    told.push({ provider, message: JSON.parse(message) });
+    (providers as any)[provider].handleMessage(message);
+  });
   /** a raw message, as a page can send around the wallet's scripts */
   const send = (provider: string, method: unknown, params?: unknown) =>
     sendMessageHandler(
@@ -348,7 +361,7 @@ export const openPage = async (
     );
   const settings = (message: string) =>
     sendMessageHandler(ProviderName.enkrypt, message);
-  return { ...providers, send, settings, tabId, window, runtime };
+  return { ...providers, send, settings, tabId, window, runtime, told };
 };
 export type Page = Awaited<ReturnType<typeof openPage>>;
 
