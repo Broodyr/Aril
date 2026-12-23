@@ -34,6 +34,7 @@ const CALLS: Record<string, string[]> = {
   enkrypt_waitForFoundAccounts: ['action.html'],
   enkrypt_changeNetwork: ['action.html'],
   enkrypt_sendToTab: ['action.html'],
+  enkrypt_siteDisconnected: ['action.html'],
 };
 
 describe('the calls each wallet page may make', () => {

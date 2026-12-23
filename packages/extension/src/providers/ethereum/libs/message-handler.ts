@@ -44,8 +44,13 @@ const handleIncomingMessage: handleIncomingMessageType = (
         _provider.emit(EmitEvent.chainChanged, chainId);
       }
     } else if (jsonMsg.method === MessageMethod.changeAddress) {
-      const address = jsonMsg.params[0] as string;
-      if (_provider.selectedAddress !== address) {
+      const address = jsonMsg.params[0] as string | undefined;
+      if (!address) {
+        // Fork: the user disconnected this site. No `disconnect` event, which
+        // means that the wallet can't reach any chain (EIP-1193).
+        _provider.selectedAddress = null;
+        _provider.emit(EmitEvent.accountsChanged, []);
+      } else if (_provider.selectedAddress !== address) {
         _provider.selectedAddress = address;
         _provider.emit(EmitEvent.accountsChanged, [address]);
       }

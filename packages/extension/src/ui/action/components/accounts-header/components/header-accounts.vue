@@ -65,10 +65,8 @@
 
 <script setup lang="ts">
 import DomainState from '@/libs/domain-state';
-import BtcAccountState from '@/providers/bitcoin/libs/accounts-state';
-import EvmAccountState from '@/providers/ethereum/libs/accounts-state';
-import SolanaAccountState from '@/providers/solana/libs/accounts-state';
-import SubstrateAccountState from '@/providers/polkadot/libs/accounts-state';
+import { disconnectSite } from '@/libs/utils/disconnect-site';
+import { siteApprovals } from '@/libs/utils/site-approvals';
 import { BaseNetwork } from '@/types/base-network';
 import Notification from '@action/components/notification/index.vue';
 import Tooltip from '@action/components/tooltip/index.vue';
@@ -89,12 +87,9 @@ import { replaceWithEllipsis } from '@action/utils/filters';
 const domainState = new DomainState();
 const isConnectedDomain = ref(false);
 const currentDomain = ref('');
-const allAccountStates = [
-  new EvmAccountState(),
-  new BtcAccountState(),
-  new SolanaAccountState(),
-  new SubstrateAccountState(),
-];
+const allAccountStates = Object.values(siteApprovals).map(
+  Approvals => new Approvals(),
+);
 
 const props = defineProps({
   name: {
@@ -189,9 +184,7 @@ onMounted(async () => {
   checkAndSetConnectedDapp();
 });
 const disconnectFromDapp = async () => {
-  await Promise.all(
-    allAccountStates.map(as => as.deleteState(currentDomain.value)),
-  );
+  await disconnectSite(currentDomain.value);
   isConnectedDomain.value = false;
 };
 </script>

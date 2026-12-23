@@ -8,6 +8,7 @@ import newAccount from './new-account';
 import lock from './lock';
 import createWallet from './create-wallet';
 import manageAccounts from './manage-accounts';
+import siteDisconnected from './site-disconnected';
 import respond from './respond';
 export {
   sign,
@@ -20,5 +21,6 @@ export {
   lock,
   createWallet,
   manageAccounts,
+  siteDisconnected,
   respond,
 };

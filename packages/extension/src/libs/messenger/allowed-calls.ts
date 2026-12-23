@@ -26,6 +26,7 @@ export const ALLOWED_CALLS: Record<InternalMethods, readonly WalletPage[]> = {
   [InternalMethods.waitForFoundAccounts]: ['action.html'],
   [InternalMethods.changeNetwork]: ['action.html'],
   [InternalMethods.sendToTab]: ['action.html'],
+  [InternalMethods.siteDisconnected]: ['action.html'],
 };
 
 export const isAllowed = (page: WalletPage, method: unknown): boolean =>

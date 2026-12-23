@@ -37,6 +37,10 @@ export const pageInTab = (tabId: number, origin: string): Page | undefined => {
   return page?.origin === origin ? page : undefined;
 };
 
+/** The pages of a site in all tabs. */
+export const pagesOf = (origin: string): Page[] =>
+  [...shown.values()].filter(page => !!origin && page.origin === origin);
+
 const connectPage = (port: Runtime.Port, sender: PageSender) => {
   const gone = new AbortController();
   const tell = (message: ToPage) => {

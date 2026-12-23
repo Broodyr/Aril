@@ -9,7 +9,7 @@ import { v4 as randomUUID } from 'uuid';
 import { getCustomError, getError, toProviderError } from '../error';
 import { ErrorCodes } from '@/providers/ethereum/types';
 import KeyRingBase from '../keyring/keyring';
-import { Page, pageInTab } from '@/libs/messenger/background';
+import { Page, pageInTab, pagesOf } from '@/libs/messenger/background';
 import { PageAnswer, ProviderMessage } from '@/libs/messenger/protocol';
 import { ProviderName } from '@/types/provider';
 import Providers from '@/providers';
@@ -25,6 +25,7 @@ import {
   unlock,
   changeNetwork,
   sendToTab,
+  siteDisconnected,
   newAccount,
   lock,
   createWallet,
@@ -237,6 +238,12 @@ class BackgroundHandler {
         });
       case InternalMethods.sendToTab:
         return sendToTab(message, this.#getProviderInTab(msg));
+      case InternalMethods.siteDisconnected:
+        return siteDisconnected(message, (origin, name) =>
+          pagesOf(origin).flatMap(
+            page => this.#pageProviders.get(page)?.get(name)?.provider ?? [],
+          ),
+        );
       case InternalMethods.getNewAccount:
       case InternalMethods.saveNewAccount:
         return newAccount(this.#keyring, message);

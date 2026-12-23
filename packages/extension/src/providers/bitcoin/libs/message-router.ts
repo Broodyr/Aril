@@ -26,8 +26,8 @@ const handleIncomingMessage: handleIncomingMessageType = (
         _provider.emit(EmitEvent.disconnect);
       }
     } else if (jsonMsg.method === MessageMethod.changeAddress) {
-      const address = jsonMsg.params[0] as string;
-      _provider.emit(EmitEvent.accountsChanged, [address]);
+      // Fork: none when the user disconnected this site, as UniSat does
+      _provider.emit(EmitEvent.accountsChanged, [...jsonMsg.params]);
     } else if (
       (jsonMsg.method as EnkryptProviderEventMethods) ===
       EnkryptProviderEventMethods.chainChanged

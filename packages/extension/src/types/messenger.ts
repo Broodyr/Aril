@@ -14,6 +14,7 @@ export enum InternalMethods {
   getNewAccount = 'enkrypt_getNewAccount',
   saveNewAccount = 'enkrypt_saveNewAccount',
   changeNetwork = 'enkrypt_changeNetwork',
+  siteDisconnected = 'enkrypt_siteDisconnected',
   createWallet = 'enkrypt_createWallet',
   resetWallet = 'enkrypt_resetWallet',
   revealPhrase = 'enkrypt_revealPhrase',

@@ -22,6 +22,16 @@ const handleIncomingMessage: handleIncomingMessageType = (
       } else {
         _provider.emit(EmitEvent.disconnect);
       }
+    } else if (
+      jsonMsg.method === MessageMethod.changeAddress &&
+      !jsonMsg.params.length
+    ) {
+      // Fork: the user disconnected this site. Its wallet object then tells it
+      // so with a `change` to no accounts (Wallet Standard). Asking for the
+      // account, as below, would open a popup.
+      _provider.accounts = [];
+      _provider.connected = false;
+      _provider.emit(EmitEvent.accountsChanged);
     } else if (jsonMsg.method === MessageMethod.changeAddress) {
       _provider
         .request({
