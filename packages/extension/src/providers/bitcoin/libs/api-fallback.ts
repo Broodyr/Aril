@@ -7,8 +7,13 @@ import {
 import { HaskoinAPI } from './api';
 import type { Outcome } from '@/providers/common/libs/send/broadcast';
 import EsploraAPI from './api-esplora';
-import { FIRST_PATIENCE } from '@/providers/common/libs/send/waits';
+import {
+  FIRST_PATIENCE,
+  SEEN_GAP,
+  SEEN_PATIENCE,
+} from '@/providers/common/libs/send/waits';
 import { inTime } from '@/libs/utils/in-time';
+import { isHang } from './request';
 import { BitcoinVerdict, judge, noVerdict } from './broadcast';
 import { AddressStats } from './hd-account';
 
@@ -19,6 +24,12 @@ import { AddressStats } from './hd-account';
 // it fails.
 const FALLBACK_NODE = 'https://blockstream.info/api/';
 
+/** One lookup takes many requests, so after one that got no answer at all MEW's
+ * node isn't waited for again for a while. */
+const REST_MS = 60_000;
+let restsUntil = 0;
+export const forgetHang = () => (restsUntil = 0);
+
 class FallbackAPI extends HaskoinAPI {
   private fallback: EsploraAPI;
 
@@ -28,24 +39,28 @@ class FallbackAPI extends HaskoinAPI {
   }
 
   private withFallback<T>(
-    primary: Promise<T>,
+    primary: () => Promise<T>,
     fallback: () => Promise<T>,
   ): Promise<T> {
-    return primary.catch(e => {
+    if (Date.now() < restsUntil) return fallback().catch(primary);
+    return primary().catch(e => {
       console.warn('Bitcoin: using the fallback node', e);
+      if (isHang(e)) restsUntil = Date.now() + REST_MS;
       return fallback();
     });
   }
 
   async getAddressStats(addresses: string[]): Promise<AddressStats[]> {
-    return this.withFallback(super.getAddressStats(addresses), () =>
-      this.fallback.getAddressStats(addresses),
+    return this.withFallback(
+      () => super.getAddressStats(addresses),
+      () => this.fallback.getAddressStats(addresses),
     );
   }
 
   async getAddressUTXOs(address: string): Promise<HaskoinUnspentType[]> {
-    return this.withFallback(super.getAddressUTXOs(address), () =>
-      this.fallback.getAddressUTXOs(address),
+    return this.withFallback(
+      () => super.getAddressUTXOs(address),
+      () => this.fallback.getAddressUTXOs(address),
     );
   }
 
@@ -56,30 +71,52 @@ class FallbackAPI extends HaskoinAPI {
   }
 
   async getTransaction(hash: string): Promise<HaskoinTxType | null> {
-    return this.withFallback(super.getTransaction(hash), () =>
-      this.fallback.getTransaction(hash),
+    return this.withFallback(
+      () => super.getTransaction(hash),
+      () => this.fallback.getTransaction(hash),
     );
   }
 
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
-    return this.withFallback(super.getTransactionStatus(hash), () =>
-      this.fallback.getTransactionStatus(hash),
+    return this.withFallback(
+      () => super.getTransactionStatus(hash),
+      () => this.fallback.getTransactionStatus(hash),
     );
   }
 
-  /** A refusal is an answer; only without one the second node is asked. */
+  /**
+   * A refusal is an answer; without one the second node is asked. A yes counts
+   * once the first node has the transaction: some versions of its software only
+   * pass it on to a few others and give back its ID, whatever those make of it.
+   */
   async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {
     const verdict = await inTime(
       super.postTransaction(rawtx),
       FIRST_PATIENCE,
       'No answer',
     ).catch(() => noVerdict());
-    if (verdict.kind !== 'unknown')
-      return judge(verdict, mayBeOut, () => this.isThere(txid));
+    const isSure =
+      verdict.kind === 'accepted'
+        ? await this.isSeen(txid)
+        : verdict.kind !== 'unknown';
+    if (isSure) return judge(verdict, mayBeOut, () => this.isThere(txid));
     // the first may have passed it on without saying so
     return judge(await this.fallback.postTransaction(rawtx), true, () =>
       this.isThere(txid),
     );
+  }
+
+  /** Whether the first node shows it. The second isn't asked. */
+  private async isSeen(txid: string): Promise<boolean> {
+    const end = Date.now() + SEEN_PATIENCE;
+    const look = async () => {
+      while (Date.now() < end) {
+        if (await super.getTransaction(txid).catch(() => null)) return true;
+        await new Promise(resolve => setTimeout(resolve, SEEN_GAP));
+      }
+      return false;
+    };
+    return inTime(look(), SEEN_PATIENCE, '').catch(() => false);
   }
 
   private isThere(txid: string): Promise<boolean> {

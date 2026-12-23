@@ -10,6 +10,7 @@ import BrowserStorage from '@/libs/common/browser-storage';
 import { getAccountsByNetworkName } from '@/libs/utils/accounts';
 import { InternalStorageNamespace } from '@/types/provider';
 import { forgetHDScan } from '@/providers/bitcoin/libs/hd-account';
+import { forgetHang } from '@/providers/bitcoin/libs/api-fallback';
 import bitcoinNetworks from '@/providers/bitcoin/networks';
 import ActivityState from '@/libs/activity-state';
 import { portfolioCache } from '@/libs/portfolio';
@@ -155,6 +156,9 @@ vi.mock('@/providers/common/libs/send/waits', () => ({
   TESTNET_PATIENCE: 1500,
   BROADCAST_PATIENCE: 600,
   FIRST_PATIENCE: 200,
+  REQUEST_PATIENCE: 300,
+  SEEN_PATIENCE: 100,
+  SEEN_GAP: 20,
   DONE_STAY: 4500,
 }));
 vi.mock('@/libs/name-resolver', () => ({
@@ -497,6 +501,8 @@ beforeAll(async () => {
 /** So that no test finds what an earlier one left. */
 const forgetScans = async () => {
   await new BrowserStorage(InternalStorageNamespace.bitcoinHDState).clear();
+  await new BrowserStorage(InternalStorageNamespace.bitcoinSpentCoins).clear();
+  forgetHang();
   for (const network of [
     bitcoinNetworks.bitcoin,
     bitcoinNetworks.litecoin,

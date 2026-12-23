@@ -2,7 +2,8 @@ import { address as bitcoinAddress } from '@/providers/bitcoin/libs/bitcoinjs';
 import { BTCRawInfo } from '@/types/activity';
 import { AddressStats, getHDAccount } from './hd-account';
 import { markInscriptions } from './filter-ordinals';
-import { HaskoinAPI, fetchWithRetry, mergeTransactions } from './api';
+import { HaskoinAPI, mergeTransactions } from './api';
+import { fetchWithRetry } from './request';
 import { BitcoinVerdict, noVerdict, readRefusal } from './broadcast';
 import {
   BitcoinNetworkInfo,
@@ -60,7 +61,6 @@ interface EsploraTx {
   status: EsploraStatus;
 }
 
-const REQUEST_TIMEOUT_MS = 20_000;
 const RATE_LIMIT_RETRIES = 3;
 
 export interface EsploraOptions {
@@ -95,9 +95,7 @@ const fetchPaced = async (
 ): Promise<Response> => {
   for (let attempt = 0; ; attempt++) {
     await waitForSlot(node, spacingMs);
-    const res = await fetchWithRetry(url, () => ({
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    }));
+    const res = await fetchWithRetry(url);
     if (res.status !== 429 || attempt === RATE_LIMIT_RETRIES) return res;
     const retryAfter = Number(res.headers.get('Retry-After') ?? NaN);
     const seconds = Number.isFinite(retryAfter) ? retryAfter : 5 * 2 ** attempt;

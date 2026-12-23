@@ -15,6 +15,9 @@ const runesOf = (outpoints: string[], incomplete = false) => ({
 vi.mock('../libs/coin-holds', () => ({
   getHeldCoins: async () => heldCoins,
 }));
+vi.mock('../libs/spent-coins', () => ({
+  withoutSpent: async (_network: string, coins: unknown[]) => coins,
+}));
 vi.mock('../libs/asset-coins', () => ({
   getLocalAssetCoins: async () => new Set<string>(),
 }));

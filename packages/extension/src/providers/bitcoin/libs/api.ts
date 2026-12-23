@@ -16,6 +16,8 @@ import { getExposedKeys } from '@/libs/exposed-keys';
 import { getRuneCoins } from './filter-runes';
 import type { Outcome } from '@/providers/common/libs/send/broadcast';
 import { BitcoinVerdict, judge, noVerdict, readRefusal } from './broadcast';
+import { fetchWithRetry, isHang, request } from './request';
+import { withoutSpent } from './spent-coins';
 import { isPossibleDust, isSpendable } from './tx-plan';
 import {
   AddressStats,
@@ -30,20 +32,11 @@ const BATCH_SIZE = 100;
 const TX_BATCH_SIZE = 20;
 const TX_LIMIT = 100;
 const PARALLEL_REQUESTS = 4;
+/** what the node lists of anything when it isn't given a limit */
+const DEFAULT_LIMIT = 100;
+const COINS_PAGE = 1000;
 // nodes that refused a multi-address request; they get one request per address
 const noBatchNodes = new Set<string>();
-
-// One retry after a network error or a 5xx, which this node returns now and
-// then under bursts of requests.
-export const fetchWithRetry = async (
-  url: string,
-  init?: () => RequestInit,
-): Promise<Response> => {
-  const res = await fetch(url, init?.()).catch(() => null);
-  if (res && res.status < 500) return res;
-  await new Promise(resolve => setTimeout(resolve, 500));
-  return fetch(url, init?.());
-};
 
 export const inParallel = async <T, R>(
   items: T[],
@@ -120,7 +113,7 @@ class API implements ProviderAPIInterface {
     throw new Error('Transaction lookup failed');
   }
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
-    return fetch(`${this.node}transaction/${hash}`)
+    return request(`${this.node}transaction/${hash}`)
       .then(res => res.json())
       .then((tx: HaskoinTxType) => {
         if ((tx as any).error) return null;
@@ -198,6 +191,14 @@ class API implements ProviderAPIInterface {
   /** The account's coins, including the ones getUTXOs leaves out because they
    * carry runes or are on hold. Rejects when a rune lookup fails. */
   async getCoins(pubkey: string): Promise<WalletCoin[]> {
+    return withoutSpent(
+      this.networkInfo.name,
+      await this.getListedCoins(pubkey),
+      txid => this.getTransaction(txid).then(tx => !!tx),
+    );
+  }
+
+  private async getListedCoins(pubkey: string): Promise<WalletCoin[]> {
     const hdAccount = await getHDAccount(pubkey, this.networkInfo);
     const [held, localAssets, exposed] = await Promise.all([
       getHeldCoins(this.networkInfo.name),
@@ -438,10 +439,11 @@ class API implements ProviderAPIInterface {
             ',',
           )}&limit=${TX_LIMIT}`;
       for (let attempt = 0; attempt < 2; attempt++) {
-        const txs = await fetch(url)
+        const txs = await request(url)
           .then(res => res.json())
-          .catch(() => null);
+          .catch(e => (isHang(e) ? 'hang' : null));
         if (Array.isArray(txs)) return txs as HaskoinTxType[];
+        if (txs === 'hang') break;
         await new Promise(resolve => setTimeout(resolve, 500));
       }
       return this.getFailedTransactions(group);
@@ -457,15 +459,46 @@ class API implements ProviderAPIInterface {
     return [];
   }
 
+  /**
+   * Fork: every coin of an address, page by page. Without a limit the node lists
+   * 100 and doesn't say that there are more, so a list of that length or longer
+   * is also checked against the number of coins the address has.
+   */
+  private async getWholeCoinList(
+    address: string,
+  ): Promise<HaskoinUnspentType[]> {
+    const get = async (path: string) => {
+      const res = await fetchWithRetry(
+        `${this.node}address/${address}/${path}`,
+      );
+      if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
+      return res.json();
+    };
+    const coins = new Map<string, HaskoinUnspentType>();
+    let known: number;
+    let page: HaskoinUnspentType[];
+    do {
+      known = coins.size;
+      page = await get(`unspent?limit=${COINS_PAGE}&offset=${known}`);
+      if (!Array.isArray(page)) throw new Error('UTXO lookup failed');
+      // a coin that arrives meanwhile moves the others on by one
+      page.forEach(coin => coins.set(`${coin.txid}:${coin.index}`, coin));
+    } while (page.length >= DEFAULT_LIMIT && coins.size > known);
+    if (coins.size >= DEFAULT_LIMIT) {
+      const { utxo } = (await get('balance')) as HaskoinBalanceType;
+      if (!(coins.size >= utxo))
+        throw new Error(
+          `The server listed only ${coins.size} of the ${utxo} coins on ${address}`,
+        );
+    }
+    return [...coins.values()];
+  }
+
   async getAddressUTXOs(address: string): Promise<HaskoinUnspentType[]> {
-    const res = await fetch(`${this.node}address/${address}/unspent`);
-    if (!res.ok) throw new Error(`UTXO lookup failed (HTTP ${res.status})`);
-    const utxos = await res.json();
-    if (!Array.isArray(utxos)) throw new Error('UTXO lookup failed');
     const futxos = await markInscriptions(
       address,
       this.networkInfo.name,
-      utxos as HaskoinUnspentType[],
+      await this.getWholeCoinList(address),
     );
     futxos.sort((a, b) => {
       return a.value - b.value;

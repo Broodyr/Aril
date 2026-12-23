@@ -9,6 +9,7 @@ import type BitcoinAPI from '../../libs/api';
 import { addAssetSplitTx, addLocalAssetCoins } from '../../libs/asset-coins';
 import { forgetHDScan, markHDAddressUsed } from '../../libs/hd-account';
 import { readTxInfo, SplitOutput } from '../../libs/send';
+import { forgetSpend, noteSpend } from '../../libs/spent-coins';
 import type { BitcoinNetwork } from '../../types/bitcoin-network';
 import type { BitcoinConfirmParams } from '../types';
 import { TransactionSigner } from './signer';
@@ -85,9 +86,14 @@ export const signSend = async (
   return {
     send: {
       hash: txid,
-      broadcast: async (mayBeOut: boolean) =>
-        ((await network.api()) as BitcoinAPI).send(raw, txid, mayBeOut),
+      broadcast: async (mayBeOut: boolean) => {
+        await noteSpend(network.networkInfo.name, txid, params.txInfo.inputs);
+        const api = (await network.api()) as BitcoinAPI;
+        return api.send(raw, txid, mayBeOut);
+      },
       after: async ({ kind }: Outcome) => {
+        if (kind === 'refused')
+          await forgetSpend(network.networkInfo.name, txid);
         if (!account.extendedPublicKey) return;
         // the next lookup has to see it
         forgetHDScan(account, network.networkInfo);

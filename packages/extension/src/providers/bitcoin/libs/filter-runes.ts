@@ -1,3 +1,4 @@
+import { isHang, request } from './request';
 import { NetworkNames } from '@enkryptcom/types';
 
 // Fork: a coin carrying runes would be spent as plain BTC, and by protocol
@@ -38,10 +39,13 @@ const lookupFailed = () => new Error("Unknown error, can't retrieve runes");
 
 // One retry: MEW's proxy answers bursts of requests with a 5xx now and then.
 const getJson = async (url: string) => {
-  const res = await fetch(url).catch(() => null);
+  const res = await request(url).catch(e => {
+    if (isHang(e)) throw e;
+    return null;
+  });
   if (res?.ok) return res.json();
   await new Promise(resolve => setTimeout(resolve, 500));
-  return (await fetch(url)).json();
+  return (await request(url)).json();
 };
 
 const countRunes = async (

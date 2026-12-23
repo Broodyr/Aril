@@ -128,6 +128,7 @@ import {
   speedUpRefusal,
 } from '../libs/speed-up';
 import { checkFee } from '../libs/fee-check';
+import { forgetSpend, noteSpend } from '../libs/spent-coins';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
 import { portfolioCache } from '@/libs/portfolio';
@@ -358,11 +359,15 @@ const send = async () => {
     await start(
       {
         hash,
-        broadcast: mayBeOut => api.send(raw, hash, mayBeOut),
+        broadcast: async mayBeOut => {
+          await noteSpend(props.network.networkInfo.name, hash, inputs);
+          return api.send(raw, hash, mayBeOut);
+        },
         after: async ({ kind }) => {
           portfolioCache.forget(props.network.name, props.account.address);
           forgetHDScan(props.account, props.network.networkInfo);
-          if (kind === 'refused') return;
+          if (kind === 'refused')
+            return forgetSpend(props.network.networkInfo.name, hash);
           if (newChangePath)
             await markHDAddressUsed(
               props.account,

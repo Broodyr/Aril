@@ -159,6 +159,8 @@ export const bitcoinChain = () => ({
   /** the same for the second node */
   submitFallback: (raw: string): unknown => BtcTransaction.fromHex(raw).getId(),
   known: {} as Record<string, unknown>,
+  /** the IDs of what it took, which it shows from then on */
+  pool: new Set<string>(),
 });
 
 /** Litecoin and Dogecoin, on another kind of server. */
@@ -494,19 +496,32 @@ export const startWorld = () => {
       return get('btc balances', m[1], () =>
         m![1].split(',').map(bitcoinStats),
       );
-    if ((m = url.match(/hk\/btc\/address\/(\w+)\/unspent/)))
-      return get('btc coins', m[1], () => bitcoinCoins(m![1]));
+    if ((m = url.match(/hk\/btc\/address\/(\w+)\/unspent(.*)/))) {
+      const page = new URLSearchParams(m[2]);
+      const offset = Number(page.get('offset') ?? 0);
+      const limit = Number(page.get('limit') ?? 100);
+      return get('btc coins', m[1], () =>
+        bitcoinCoins(m![1]).slice(offset, offset + limit),
+      );
+    }
+    if ((m = url.match(/hk\/btc\/address\/(\w+)\/balance$/)))
+      return get('btc balance', m[1], () => bitcoinStats(m![1]));
     if (/hk\/btc\/transactions$/.test(url))
       return get('btc broadcast', body, () => {
         world.bitcoin.sent.push(body);
-        return world.bitcoin.submit(body);
+        const answer: any = world.bitcoin.submit(body);
+        if (answer?.txid) world.bitcoin.pool.add(answer.txid);
+        return answer;
       });
     if ((m = url.match(/hk\/btc\/transaction\/(\w+)/)))
       return get(
         'btc transaction',
         m[1],
         () =>
-          world.bitcoin.known[m![1]] ?? { error: 'not-found-or-invalid-arg' },
+          world.bitcoin.known[m![1]] ??
+          (world.bitcoin.pool.has(m![1])
+            ? { txid: m![1], block: { mempool: 1 } }
+            : { error: 'not-found-or-invalid-arg' }),
       );
     if (/blockstream\.info\/api\/tx$/.test(url))
       return get('btc second broadcast', body, () => {
@@ -573,6 +588,14 @@ export const startWorld = () => {
     world.bitcoin.coins.find(
       ({ address }, i) => `${coinId(i, address)}:${i % 3}` === outpoint,
     )?.value;
-  return Object.assign(world, { serve, evmRpc: evm, fetch, bitcoinValue });
+  const bitcoinId = (i: number) =>
+    `${coinId(i, world.bitcoin.coins[i].address)}:${i % 3}`;
+  return Object.assign(world, {
+    serve,
+    evmRpc: evm,
+    fetch,
+    bitcoinValue,
+    bitcoinId,
+  });
 };
 export type World = ReturnType<typeof startWorld>;

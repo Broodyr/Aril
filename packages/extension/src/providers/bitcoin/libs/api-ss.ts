@@ -7,12 +7,8 @@ import {
 } from '../types';
 import cacheFetch from '@/libs/cache-fetch';
 import { markInscriptions } from './filter-ordinals';
-import {
-  HaskoinAPI,
-  fetchWithRetry,
-  inParallel,
-  mergeTransactions,
-} from './api';
+import { HaskoinAPI, inParallel, mergeTransactions } from './api';
+import { fetchWithRetry, request } from './request';
 import { BitcoinVerdict, noVerdict, readRefusal } from './broadcast';
 import { AddressStats, getHDAccount } from './hd-account';
 
@@ -87,7 +83,7 @@ class API extends HaskoinAPI {
   }
 
   async getTransactionStatus(hash: string): Promise<BTCRawInfo | null> {
-    return fetch(`${this.node}/api/v1/tx/${hash}`)
+    return request(`${this.node}/api/v1/tx/${hash}`)
       .then(res => res.json())
       .then((tx: SSTxType) => {
         if ((tx as any).message) return null;

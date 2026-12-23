@@ -1,4 +1,5 @@
 import { GasPriceTypes } from '@/providers/common/types';
+import { request } from './request';
 
 interface FeeType {
   fast: {
@@ -17,7 +18,7 @@ interface FeeType {
 const SSFeeHandler = async (
   url: string,
 ): Promise<Record<GasPriceTypes, number>> => {
-  return fetch(url)
+  return request(url)
     .then(res => res.json())
     .then((json: FeeType) => {
       // an estimate the node doesn't have is negative: use the next slower one

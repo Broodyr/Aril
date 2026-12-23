@@ -58,6 +58,7 @@ export enum InternalStorageNamespace {
   bitcoinHDState = 'BitcoinHDState',
   bitcoinCoinHolds = 'BitcoinCoinHolds',
   bitcoinAssetCoins = 'BitcoinAssetCoins',
+  bitcoinSpentCoins = 'BitcoinSpentCoins',
   exposedKeys = 'ExposedKeys',
   dappAccounts = 'DappAccounts',
   tokenSymbolsState = 'TokenSymbolsState',

@@ -151,7 +151,9 @@ describe('Mainnet BTC broadcast', () => {
   it('counts a txid from MEW as sent', async () => {
     const calls = stub({ txid: 'abc' });
     expect(await send()).toEqual({ kind: 'accepted' });
-    expect(calls).toHaveLength(1);
+    // it is asked whether it has the transaction, and nobody else is
+    expect(calls).toHaveLength(2);
+    expect(calls.every(url => url.startsWith(MEW))).toBe(true);
   });
 
   it('does not count an outage as sent: it tries the fallback', async () => {
