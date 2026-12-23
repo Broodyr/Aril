@@ -97,13 +97,13 @@ import { switchSiteNetwork } from '@/libs/utils/switch-site-network';
 import { BaseNetwork } from '@/types/base-network';
 import { InternalMethods } from '@/types/messenger';
 import { EnkryptAccount } from '@enkryptcom/types';
-import { fromBase } from '@enkryptcom/utils';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AccountsHeader from './components/accounts-header/index.vue';
 import AppMenu from './components/app-menu/index.vue';
 import NetworkMenu from './components/network-menu/index.vue';
 import { AccountsHeaderData } from './types/account';
+import { activeBalances } from './utils/active-balances';
 import AddNetwork from './views/add-network/index.vue';
 import Settings from './views/settings/index.vue';
 import Restricted from './views/restricted/index.vue';
@@ -304,30 +304,9 @@ const setNetwork = async (
   await updateActiveBalances(network, activeAccounts);
 };
 
-const updateActiveBalances = async (
-  network: BaseNetwork,
-  activeAccounts: EnkryptAccount[],
-) => {
-  if (network.api) {
-    try {
-      const thisNetworkName = currentNetwork.value.name;
-      const api = await network.api();
-      const activeBalancePromises = activeAccounts.map(acc =>
-        api.getBalance(acc.address),
-      );
-      Promise.all(activeBalancePromises)
-        .then(balances => {
-          if (thisNetworkName === currentNetwork.value.name)
-            accountHeaderData.value.activeBalances = balances.map(bal =>
-              fromBase(bal, network.decimals),
-            );
-        })
-        .catch(console.error);
-    } catch (e) {
-      console.error(e);
-    }
-  }
-};
+const updateActiveBalances = activeBalances(balances => {
+  accountHeaderData.value.activeBalances = balances;
+});
 
 // Fork (WP7): a portfolio row opens its network's assets for the row's
 // account, with that token's detail (and so Send) already open.

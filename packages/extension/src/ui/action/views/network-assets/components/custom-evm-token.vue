@@ -137,7 +137,11 @@ const isInvalid = computed(() => {
   return !!contractAddress.value && !isValidAddress.value;
 });
 
+// Fork: what a token calls itself only counts for the address it was asked of.
+let latest = 0;
 watch([contractAddress, props], async () => {
+  const run = ++latest;
+  const isCurrent = () => run === latest;
   notTokenAddress.value = false;
   tokenInfo.value = undefined;
   accountBalance.value = undefined;
@@ -147,16 +151,18 @@ watch([contractAddress, props], async () => {
   }
 
   if (isValidAddress.value) {
+    const address = contractAddress.value as `0x${string}`;
+    const contract = address.toLowerCase();
     const api = (await props.network.api()) as API;
 
-    const info = await api.getTokenInfo(contractAddress.value!.toLowerCase());
+    const info = await api.getTokenInfo(contract);
+    if (!isCurrent()) return;
 
     if (info.name !== 'Unknown') {
       let icon = props.network.icon;
       let coingeckoID: string | undefined;
 
       // only for its picture
-      const contract = contractAddress.value!.toLowerCase();
       const market = (
         await soon(
           new MarketData().getMarketInfoByContracts(
@@ -177,7 +183,7 @@ watch([contractAddress, props], async () => {
           symbol: info.symbol,
           decimals: info.decimals,
           icon,
-          contract: contractAddress.value!.toLowerCase(),
+          contract,
           coingeckoID,
         });
 
@@ -186,14 +192,15 @@ watch([contractAddress, props], async () => {
             api,
             props.address,
           );
-          accountBalance.value = balance;
+          if (isCurrent()) accountBalance.value = balance;
         } catch {
           // Don't set balance
         }
       }
 
+      if (!isCurrent()) return;
       tokenInfo.value = {
-        address: contractAddress.value as `0x${string}`,
+        address,
         icon,
         type: TokenType.ERC20,
         coingeckoID,
@@ -214,7 +221,12 @@ const close = () => {
 };
 
 const addToken = async () => {
-  if (isValidAddress.value && tokenInfo.value) {
+  // it can be pressed between a change of the address and the look at it
+  if (
+    isValidAddress.value &&
+    tokenInfo.value &&
+    tokenInfo.value.address === contractAddress.value
+  ) {
     const inserted = await tokensState.addErc20Token(
       props.network.name,
       toRaw(tokenInfo.value),
