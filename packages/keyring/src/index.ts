@@ -63,6 +63,10 @@ class KeyRing extends KeyRingReader {
   /** counts the locks, so that an unlock under way doesn't undo one */
   #locks = 0;
 
+  /** counts what happened to the imported keys, so that an unlock under way
+   * doesn't bring back how they were */
+  #keyChanges = 0;
+
   #lastChange: Promise<unknown> = Promise.resolve();
 
   readonly autoLockTime: number;
@@ -116,6 +120,7 @@ class KeyRing extends KeyRingReader {
       await this.#storage.remove(keys.KEY_INFO);
       await this.#storage.remove(keys.PATH_INDEXES);
       await this.#storage.remove(keys.ENCRYPTED_PRIVKEYS);
+      await this.#storage.remove(keys.DELETED_PRIVKEYS);
       if (encryptedExtraWord)
         await this.#storage.set(keys.ENCRYPTED_EXTRA_WORD, encryptedExtraWord);
       else await this.#storage.remove(keys.ENCRYPTED_EXTRA_WORD);
@@ -167,20 +172,29 @@ class KeyRing extends KeyRingReader {
 
   async unlockMnemonic(password: string): Promise<void> {
     const locks = this.#locks;
-    await Promise.all([
-      this.#getMnemonic(password),
-      this.#getPrivateKeys(password),
-    ]).then((results) => {
+    let changes: number;
+    let mnemonic: MnemonicWithExtraWord;
+    let privkeys: Record<string, string>;
+    do {
+      changes = this.#keyChanges;
+      [mnemonic, privkeys] = await Promise.all([
+        this.#getMnemonic(password),
+        this.#getPrivateKeys(password),
+      ]);
       // locked, or reset, while this was reading the phrase
       assert(locks === this.#locks, Errors.KeyringErrors.Locked);
-      [this.#mnemonic, this.#privkeys] = results;
-      this.#isLocked = false;
-      this.#resetTimeout();
-    });
+    } while (changes !== this.#keyChanges);
+    this.#mnemonic = mnemonic;
+    this.#privkeys = privkeys;
+    this.#isLocked = false;
+    this.#resetTimeout();
+    this.#dropDeletedKeys(password);
   }
 
   async getMnemonic(password: string): Promise<MnemonicWithExtraWord> {
-    return this.#getMnemonic(password);
+    const mnemonic = await this.#getMnemonic(password);
+    this.#dropDeletedKeys(password);
+    return mnemonic;
   }
 
   async createKey(key: KeyRecordAdd): Promise<EnkryptAccount> {
@@ -347,21 +361,110 @@ class KeyRing extends KeyRingReader {
     });
   }
 
+  /** Deletes an imported account. Its key goes from memory at once. In storage
+   * all keys are encrypted together, so there it goes with the next step that
+   * has the password. */
   async deleteAccount(address: string): Promise<void> {
-    await this.#change(() =>
-      this.#storage.update<Accounts>(
+    const check = (accounts: Accounts | null): EnkryptAccount => {
+      const account = accounts?.[address];
+      assert(account, Errors.KeyringErrors.AddressDoesntExists);
+      assert(
+        account.walletType !== WalletType.mnemonic,
+        Errors.KeyringErrors.CantRemoveMnemonicAddress,
+      );
+      return account;
+    };
+    await this.#change(async () => {
+      const { walletType, pathIndex } = check(await this.getKeysObject());
+      // first: if the browser closes before the account is gone, the account
+      // stays and so does its key
+      if (walletType === WalletType.privkey)
+        await this.#storage.update<number[]>(
+          configs.STORAGE_KEYS.DELETED_PRIVKEYS,
+          (deleted) => [...new Set(deleted ?? []).add(pathIndex)],
+        );
+      await this.#storage.update<Accounts>(
         configs.STORAGE_KEYS.KEY_INFO,
         (stored) => {
-          assert(stored?.[address], Errors.KeyringErrors.AddressDoesntExists);
-          assert(
-            stored[address].walletType !== WalletType.mnemonic,
-            Errors.KeyringErrors.CantRemoveMnemonicAddress,
-          );
-          const { [address]: _deleted, ...others } = stored;
+          check(stored);
+          const { [address]: _deleted, ...others } = stored!;
           return others;
         },
+      );
+      if (walletType === WalletType.privkey) {
+        delete this.#privkeys[pathIndex];
+        this.#keyChanges += 1;
+      }
+    });
+  }
+
+  async #getDeletedKeys(): Promise<number[]> {
+    return (
+      (await this.#storage.get(configs.STORAGE_KEYS.DELETED_PRIVKEYS)) ?? []
+    );
+  }
+
+  /** Takes the keys of deleted accounts out of these. Only what was recorded as
+   * deleted: a key without an account isn't enough, because the list of
+   * accounts could be what is missing. */
+  async #withoutDeleted(
+    keys: Record<string, string>,
+    deleted: number[],
+  ): Promise<Record<string, string>> {
+    const inUse = (await this.getKeysArray())
+      .filter((account) => account.walletType === WalletType.privkey)
+      .map((account) => account.pathIndex);
+    return Object.fromEntries(
+      Object.entries(keys).filter(
+        ([index]) =>
+          !deleted.includes(Number(index)) || inUse.includes(Number(index)),
       ),
     );
+  }
+
+  /** After the keys were stored without these. */
+  async #forgetDeleted(done: number[]): Promise<void> {
+    await this.#storage.update<number[]>(
+      configs.STORAGE_KEYS.DELETED_PRIVKEYS,
+      (deleted) => {
+        const left = (deleted ?? []).filter((index) => !done.includes(index));
+        return left.length ? left : null;
+      },
+    );
+  }
+
+  /** Nobody waits for this. What fails or is cut short is done the next time
+   * the password is there. */
+  #dropDeletedKeys(password: string): void {
+    this.#change(async () => {
+      const deleted = await this.#getDeletedKeys();
+      if (!deleted.length) return;
+      const stored = await this.#getPrivateKeys(password);
+      const left = await this.#withoutDeleted(stored, deleted);
+      const gone = Object.keys(stored).filter((index) => !(index in left));
+      gone.forEach((index) => delete this.#privkeys[index]);
+      if (gone.length) await this.#setPrivateKeys(left, password);
+      this.#keyChanges += 1;
+      await this.#forgetDeleted(deleted);
+    }).catch((e) =>
+      console.error("Removing the keys of deleted accounts failed", e),
+    );
+  }
+
+  async #setPrivateKeys(
+    keys: Record<string, string>,
+    keyringPassword: string,
+  ): Promise<void> {
+    const name = configs.STORAGE_KEYS.ENCRYPTED_PRIVKEYS;
+    if (!Object.keys(keys).length) {
+      await this.#storage.remove(name);
+      return;
+    }
+    const encrypted = await encrypt(
+      Buffer.from(JSON.stringify(keys), "utf-8"),
+      keyringPassword,
+    );
+    await this.#storage.set(name, encrypted);
   }
 
   async #getPrivateKeys(
@@ -399,22 +502,25 @@ class KeyRing extends KeyRingReader {
       // the password is only checked by the phrase when this is the first key,
       // and a key under another password would stop the wallet from unlocking
       await this.#getMnemonic(keyringPassword);
-      const allKeys = await this.#getPrivateKeys(keyringPassword);
-      // a key can be there without its account: one that was deleted, or whose
-      // import was interrupted. Its place isn't used again.
-      while (allKeys[kpAcc.pathIndex]) kpAcc.pathIndex += 1;
-      allKeys[kpAcc.pathIndex] = keyPair.privateKey;
-      const encrypted = await encrypt(
-        Buffer.from(JSON.stringify(allKeys), "utf-8"),
-        keyringPassword,
-      );
-      await this.#storage.set(
-        configs.STORAGE_KEYS.ENCRYPTED_PRIVKEYS,
-        encrypted,
-      );
+      const stored = await this.#getPrivateKeys(keyringPassword);
+      const deleted = await this.#getDeletedKeys();
+      // A key can be there without its account: one that was deleted, or whose
+      // import was interrupted. Its place isn't used again, and neither is one
+      // that is recorded as deleted: the new key would go with it.
+      while (stored[kpAcc.pathIndex] || deleted.includes(kpAcc.pathIndex))
+        kpAcc.pathIndex += 1;
+      const allKeys = {
+        ...(await this.#withoutDeleted(stored, deleted)),
+        [kpAcc.pathIndex]: keyPair.privateKey,
+      };
+      await this.#setPrivateKeys(allKeys, keyringPassword);
       await this.#saveKeyRecord(kpAcc);
       // not into a keyring that was locked meanwhile
       if (locks === this.#locks) this.#privkeys = allKeys;
+      this.#keyChanges += 1;
+      // the account is there: a failure here leaves something to do later
+      if (deleted.length)
+        await this.#forgetDeleted(deleted).catch(console.error);
       return kpAcc;
     });
   }

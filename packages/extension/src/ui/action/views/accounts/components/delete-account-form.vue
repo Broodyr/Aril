@@ -10,6 +10,10 @@
         This account was imported, so your recovery phrase can't bring it back.
         To add it again, you need its private key or keystore file.
       </p>
+      <p v-if="account.walletType === WalletType.privkey">
+        Its key is erased from this device the next time you enter your
+        password.
+      </p>
 
       <p v-if="error" class="delete-account-form__error">{{ error }}</p>
 
@@ -38,7 +42,7 @@
 import AppDialog from '@action/components/app-dialog/index.vue';
 import { deleteAccount as remove } from '@/libs/keyring/client';
 import BaseButton from '@action/components/base-button/index.vue';
-import { EnkryptAccount } from '@enkryptcom/types';
+import { EnkryptAccount, WalletType } from '@enkryptcom/types';
 import { NodeType } from '@/types/provider';
 import { PropType, ref } from 'vue';
 import { accountChangeError } from '../account-change-error';

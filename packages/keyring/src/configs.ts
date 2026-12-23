@@ -4,6 +4,7 @@ export default {
     ENCRYPTED_MNEMONIC: "enkrypt_mnemonic",
     ENCRYPTED_EXTRA_WORD: "enkrypt_extra_word",
     ENCRYPTED_PRIVKEYS: "enkrypt_privkey",
+    DELETED_PRIVKEYS: "enkrypt_deleted_privkeys",
     PATH_INDEXES: "enkrypt_path_indexes",
   },
   PRIVEY_BASE_PATH: "/privkey/",
