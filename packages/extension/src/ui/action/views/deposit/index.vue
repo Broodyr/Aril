@@ -13,7 +13,7 @@
         {{ depositCopy }}
       </p>
 
-      <div class="deposit__code">
+      <div class="deposit__code" :class="{ shown: !!deposit }">
         <qrcode-vue v-if="deposit" :value="qrText" :size="150" level="H" />
         <p v-else class="deposit__looking">Finding an unused address…</p>
       </div>
@@ -200,6 +200,11 @@ const qrText = computed(() => {
     margin: 0 0 24px 71px;
     padding: 14px;
     box-sizing: border-box;
+
+    // scanners need a light edge around the code, in the dark theme too
+    &.shown {
+      background: #fff;
+    }
 
     img {
       max-width: 148px;
