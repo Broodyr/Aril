@@ -15,6 +15,11 @@ import { NATIVE_TOKEN_ADDRESS } from '../libs/common';
 import { Erc20Token, Erc20TokenOptions } from './erc20-token';
 import { BNType } from '@/providers/common/types';
 import type { MarketRef } from '@/libs/market-data/types';
+import { inTime } from '@/libs/utils/in-time';
+
+/** How long an account's assets may take, and the balance of one added token. */
+const ASSETS_PATIENCE = 30_000;
+const TOKEN_PATIENCE = 10_000;
 
 export interface EvmNetworkOptions {
   name: NetworkNames;
@@ -110,7 +115,15 @@ export class EvmNetwork extends BaseNetwork {
     });
   }
 
-  public async getAllTokenInfo(address: string): Promise<AssetsType[]> {
+  public getAllTokenInfo(address: string): Promise<AssetsType[]> {
+    return inTime(
+      this.loadAssets(address),
+      ASSETS_PATIENCE,
+      `No answer from ${this.name_long}`,
+    );
+  }
+
+  private async loadAssets(address: string): Promise<AssetsType[]> {
     const api = await this.api();
     const tokensState = new TokensState();
     const marketOf = (contract: string): MarketRef | undefined =>
@@ -195,23 +208,33 @@ export class EvmNetwork extends BaseNetwork {
         });
       });
 
-    const balancePromises = customTokens.map(token =>
-      token.getLatestUserBalance(api as API, address),
+    // One that can't be read is still listed, with "~", and hides nothing else.
+    const balances = await Promise.all(
+      customTokens.map(token =>
+        inTime(
+          token.getLatestUserBalance(api as API, address),
+          TOKEN_PATIENCE,
+          `No balance for ${token.symbol}`,
+        ).catch(e => {
+          console.error(e);
+          return undefined;
+        }),
+      ),
     );
 
-    await Promise.all(balancePromises);
-
-    const customAssets: AssetsType[] = customTokens.map(token => ({
+    const customAssets: AssetsType[] = customTokens.map((token, i) => ({
       name: token.name,
       symbol: token.symbol,
-      balance: token.balance ?? '0',
-      balancef: formatFloatingPointValue(
-        fromBase(token.balance ?? '0', token.decimals),
-      ).value,
+      balance: balances[i] ?? '0',
+      balancef:
+        balances[i] === undefined
+          ? '~'
+          : formatFloatingPointValue(fromBase(balances[i], token.decimals))
+              .value,
       contract: token.contract,
       decimals: token.decimals,
       icon: token.icon,
-      market: marketOf(token.contract),
+      market: balances[i] === undefined ? undefined : marketOf(token.contract),
       hasMarketIcon: true,
     }));
 

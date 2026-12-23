@@ -1,4 +1,6 @@
 import { vi } from 'vitest';
+import { findMarkets } from '..';
+import type { MarketRef } from '../types';
 
 // A price service for tests, behind a stand-in for `fetch`: it can answer, or
 // fail in every way we know of.
@@ -18,6 +20,20 @@ const hang = () =>
 /** Ends the requests that got no answer, which later lookups would share. */
 export const giveUp = () =>
   waiting.splice(0).forEach(end => end(new Error('gave up')));
+
+/**
+ * To be awaited after a test. A lookup it leaves behind would be shared by the
+ * next test, or ask the real price service once the stand-in is gone.
+ */
+export const endLookups = async (...refs: MarketRef[]) => {
+  vi.stubGlobal('fetch', async () => {
+    throw new Error('This test is over');
+  });
+  // what the screens were about to ask for
+  await new Promise(resolve => setTimeout(resolve));
+  giveUp();
+  await findMarkets(refs);
+};
 
 export const outages: [string, () => Response | Promise<Response>][] = [
   ['cannot be reached', () => Promise.reject(new Error('offline'))],

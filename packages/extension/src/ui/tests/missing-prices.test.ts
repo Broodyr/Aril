@@ -6,7 +6,7 @@ import { CoingeckoPlatform, SignerType, WalletType } from '@enkryptcom/types';
 import * as filters from '@action/utils/filters';
 import { clearStored } from '@/libs/common/tests/memory-browser-storage';
 import {
-  giveUp,
+  endLookups,
   outages,
   PriceService,
   startPriceService,
@@ -14,6 +14,8 @@ import {
 import { findMarkets } from '@/libs/market-data';
 import { priceAssets } from '@/libs/market-data/prices';
 import NetworksState from '@/libs/networks-state';
+import { TokensState } from '@/libs/tokens-state';
+import { TokenType } from '@/libs/tokens-state/types';
 import { portfolioCache } from '@/libs/portfolio';
 import ethereum from '@/providers/ethereum/networks/eth';
 import bitcoin from '@/providers/bitcoin/networks/bitcoin';
@@ -170,12 +172,15 @@ const mount = async (component: Component, props = {}, params = {}) => {
   apps.push(app);
   return page;
 };
+/** Screens take a while when the computer is busy with other tests. */
+vi.setConfig({ testTimeout: 30_000 });
+const eventually = (check: () => void) => vi.waitFor(check, 10_000);
 const text = (page: Element) =>
   page.textContent!.replace(/\s+/g, ' ').replace(/ /g, ' ');
 const shows = (page: Element, ...expected: string[]) =>
-  vi.waitFor(() => {
+  eventually(() => {
     for (const part of expected) expect(text(page)).toContain(part);
-  }, 3000);
+  });
 const button = (page: Element, title: string) =>
   Array.from(page.querySelectorAll('a, button')).find(
     el => el.textContent!.trim() === title,
@@ -257,13 +262,17 @@ beforeEach(async () => {
   pinia = createPinia();
 });
 afterEach(async () => {
-  giveUp();
   apps.forEach(app => app.unmount());
   apps = [];
   root.remove();
   document.body.textContent = '';
+  await endLookups(
+    ...nodes.map(([{ coingeckoID }]) => ({ id: coingeckoID ?? '' })),
+    { id: 'token' },
+    { platform: CoingeckoPlatform.Ethereum, contract: TOKEN },
+  );
+  // the stand-in for `fetch` stays: no test may reach the real services
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 // M15
@@ -307,13 +316,13 @@ describe('without prices', () => {
       const accountInfo = header(address, signer, '2');
       const view = await mount(NetworkAssets, { network, accountInfo });
       const send = await mount(Send, { network, accountInfo });
-      await vi.waitFor(() =>
+      await eventually(() =>
         // the header, and the coin's row
         expect(text(view).match(/No price/g)?.length).toBeGreaterThan(1),
       );
       expect(text(view)).toContain(symbol);
       expect(text(view)).not.toContain('$');
-      await vi.waitFor(() =>
+      await eventually(() =>
         expect(text(send.querySelector('.send-input-amount')!)).toContain(
           'No price',
         ),
@@ -325,7 +334,7 @@ describe('without prices', () => {
   it('the detail of a token says so too', async () => {
     const { assets } = await priceAssets(await ethereum.getAllTokenInfo(EVM));
     await mount(AssetDetail, { token: assets[1], modelValue: true });
-    await vi.waitFor(() => expect(text(document.body)).toContain('No price'));
+    await eventually(() => expect(text(document.body)).toContain('No price'));
     expect(text(document.body)).not.toMatch(/\$|≈/);
   });
 
@@ -462,4 +471,85 @@ it('asks for nothing the assets have no market for', async () => {
     failed: false,
   });
   expect(service.asked).toEqual([]);
+});
+
+describe('with a node that never answers', () => {
+  const silent = () => new Promise<never>(() => {});
+  /** What a lookup comes to once every time limit has passed. */
+  const inTheEnd = async <T>(lookup: Promise<T>) => {
+    const settled = lookup.then(
+      value => ({ value, error: undefined }),
+      (error: Error) => ({ value: undefined, error: error.message }),
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    return Promise.race([settled, Promise.resolve('still waiting' as const)]);
+  };
+  const addToken = () =>
+    new TokensState().addErc20Token(added.name, {
+      type: TokenType.ERC20,
+      name: 'Mine',
+      symbol: 'MINE',
+      address: TOKEN,
+      decimals: 0,
+      icon: '',
+    });
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('the coin and the listed tokens still load', async () => {
+    vi.mocked(ethereum.api).mockResolvedValue({ getTokenInfo: silent } as any);
+    const found: any = await inTheEnd(ethereum.getAllTokenInfo(EVM));
+    expect(found.value?.map((a: any) => [a.symbol, a.balancef])).toEqual([
+      ['ETH', '2'],
+      ['LST', '7'],
+    ]);
+  });
+
+  it('an account’s Solana still loads', async () => {
+    vi.mocked(solana.api).mockResolvedValue({
+      getTokenInfoBatch: silent,
+    } as any);
+    const found: any = await inTheEnd(solana.getAllTokenInfo(SOL));
+    expect(found.value?.map((a: any) => a.symbol)).toEqual(['SOL']);
+  });
+
+  it.each([
+    ['never comes', silent],
+    ['fails', () => Promise.reject(new Error('reverted'))],
+  ])(
+    'an added token whose balance %s doesn’t hide the rest',
+    async (_, call) => {
+      await addToken();
+      class Contract {
+        methods = { balanceOf: () => ({ call }) };
+      }
+      vi.mocked(added.api).mockResolvedValue({
+        getBalance: async () => '0x1bc16d674ec80000',
+        web3: { Contract },
+      } as any);
+      const found: any = await inTheEnd(added.getAllTokenInfo(EVM));
+      expect(
+        found.value?.map((a: any) => [a.symbol, a.balancef, a.market]),
+      ).toEqual([
+        ['ADD', '2', undefined],
+        // no balance, so nothing it could be worth either
+        ['MINE', '~', undefined],
+      ]);
+    },
+  );
+
+  it('the coin itself is an error, not an endless wait', async () => {
+    vi.mocked(added.api).mockResolvedValue({ getBalance: silent } as any);
+    expect(await inTheEnd(added.getAllTokenInfo(EVM))).toMatchObject({
+      error: expect.stringContaining('Added'),
+    });
+    const accountInfo = header(EVM, SignerType.secp256k1, '2');
+    const send = await mount(SendEthereum, { network: added, accountInfo });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(text(send)).toContain('Try again');
+  });
 });

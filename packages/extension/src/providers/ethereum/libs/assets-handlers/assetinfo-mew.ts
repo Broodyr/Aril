@@ -16,6 +16,7 @@ import getBlockscoutBalances from './blockscout';
 import getTomoBalances from './tomochain';
 import getSolBalances from './solanachain';
 import { getTokenSymbols, withRealCasing } from '@/libs/token-symbols-state';
+import { inTime } from '@/libs/utils/in-time';
 import type SolAPI from '@/providers/solana/libs/api';
 import { ERC20TokenInfo } from '../../types';
 
@@ -215,7 +216,14 @@ const getTokens = (
     });
 };
 
-/** The tokens the public list doesn't have, in their contracts' own words. */
+/** How long the coin and its tokens wait for what the node says about tokens. */
+const NODE_PATIENCE = 10_000;
+const orNull = <T>(lookup: Promise<T>): Promise<T | null> =>
+  inTime(lookup, NODE_PATIENCE, 'No answer about a token').catch(() => null);
+
+/** The tokens the public list doesn't have, in their contracts' own words. Null
+ * for one the node says nothing about: without its decimals, what is held of it
+ * can't be shown. */
 const lookUpUnlisted = async (
   network: BaseNetwork,
   contracts: string[],
@@ -223,27 +231,26 @@ const lookUpUnlisted = async (
   if (!contracts.length || !network.api) return [];
   const api = await network.api();
   if (network.name !== NetworkNames.Solana)
-    return Promise.all(contracts.map(t => (api as API).getTokenInfo(t)));
+    return Promise.all(
+      contracts.map(t => orNull((api as API).getTokenInfo(t))),
+    );
   // Fork: Solana asks for all of them in one request; a mint with no metadata
   // is still listed, by its address, rather than dropped.
-  return (api as SolAPI)
-    .getTokenInfoBatch(contracts)
-    .then(found =>
-      contracts.map(m => {
-        const info = found[m];
-        if (!info) return null;
-        // A token calling itself SOL (spam) is shown by its address.
-        const borrowsNative =
-          info.symbol.toLowerCase() === network.currencyName.toLowerCase();
-        if (info.symbol && !borrowsNative) return info;
-        return {
-          ...info,
-          name: 'Unknown token',
-          symbol: `${m.slice(0, 4)}…${m.slice(-4)}`,
-        };
-      }),
-    )
-    .catch(() => []);
+  const found = await orNull((api as SolAPI).getTokenInfoBatch(contracts));
+  if (!found) return [];
+  return contracts.map(m => {
+    const info = found[m];
+    if (!info) return null;
+    // A token calling itself SOL (spam) is shown by its address.
+    const borrowsNative =
+      info.symbol.toLowerCase() === network.currencyName.toLowerCase();
+    if (info.symbol && !borrowsNative) return info;
+    return {
+      ...info,
+      name: 'Unknown token',
+      symbol: `${m.slice(0, 4)}…${m.slice(-4)}`,
+    };
+  });
 };
 
 /** The listed tokens' symbols as their contracts write them. The list has them
@@ -317,9 +324,11 @@ export default (
     const listed = tokens.filter(t => known[listKey(t.contract)]);
     const unlisted = tokens.filter(t => !known[listKey(t.contract)]);
     const [symbols, unlistedInfo] = await Promise.all([
-      lookUpSymbols(
-        network,
-        listed.map(t => t.contract),
+      orNull(
+        lookUpSymbols(
+          network,
+          listed.map(t => t.contract),
+        ),
       ),
       lookUpUnlisted(
         network,
@@ -356,7 +365,7 @@ export default (
       assets.push(
         toToken(token, {
           name,
-          symbol: withRealCasing(symbol, symbols[key]), // Fork: real casing
+          symbol: withRealCasing(symbol, symbols?.[key]), // Fork: real casing
           decimals,
           icon: logoURI,
         }),

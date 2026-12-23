@@ -680,7 +680,9 @@ Built 2026-12-22.
 
 **Checked in Firefox 162** (temporary profiles, public test phrase): the portfolio, the assets and Send of Ethereum, Bitcoin, Polkadot and Solana, and an Ethereum and a Solana popup, in both themes, with the price service blocked, answering with errors, not answering, and back. Then an update from `8cd8971b` with two added networks of one symbol, a token and a send on the first, and a site on it: all of it was with the first afterwards, and both networks signed for their own chain. Transactions went only to a pretend node. The conversion is unit-tested cut short after every write.
 
-**Known gaps:** a token the user added whose balance can't be read still hides the network's other assets, as before. An hour-old price isn't marked as old.
+**A node that doesn't answer** (2026-12-22) holds up only what it alone can say. On networks with a balance service the coin and the tokens on the public list still load; after 10 s the rest is left out, since without a token's decimals its amount can't be shown. A token the user added whose balance can't be read is listed with "~" and "No price". If an EVM network's assets aren't there after 30 s, the assets view and Send say so and offer another try.
+
+**Known gaps:** tokens left out because the node didn't answer aren't mentioned. An hour-old price isn't marked as old. Bitcoin, Polkadot and Solana balances have no time limit of their own.
 
 ## 3. Open hands-on checks
 
