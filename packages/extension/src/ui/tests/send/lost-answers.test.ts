@@ -297,80 +297,81 @@ describe('eth_sendRawTransaction', () => {
   });
 });
 
-describe.each([
-  ['Ethereum', chains.evm, ReplaceEthereum],
-  ['Bitcoin', chains.btc, SpeedUpBitcoin],
-] as const)('%s', (_name, chain, Dialog) => {
-  /** a pending send, and what its servers say of it */
-  const pending = async (): Promise<Activity> => {
-    const page = await openSend(chain.network);
-    await settle();
-    await page.setTo(chain.to);
-    await page.setAmount('0.0021');
-    await sendCalmly(page);
-    document.body.textContent = '';
-    const [activity] = await activitiesIn(chain);
-    if (chain === chains.btc) {
-      const raw = chain.sent()[0];
-      const { id, inputs, outputs } = readBitcoin(raw);
-      const { default: network } =
-        await import('@/providers/bitcoin/networks/bitcoin');
-      const { address } = await import('bitcoinjs-lib');
-      const coins = world.bitcoin.coins;
-      const addressOf = (script: string) =>
-        address.fromOutputScript(
-          Buffer.from(script, 'hex'),
-          network.networkInfo,
-        );
-      const spent = inputs.map(input => {
-        const [txid, index] = input.split(':');
-        const i = coins.findIndex(
-          (c, n) => keccak256(`${c.address}:${n}`).slice(2) === txid,
-        );
-        return {
-          txid,
-          output: Number(index),
-          sequence: 0xfffffffd,
-          address: coins[i].address,
-          value: coins[i].value,
-          pkscript: coins[i].script,
-        };
-      });
-      const size = 141;
-      world.bitcoin.known[id] = {
-        txid: id,
-        size,
-        weight: size * 4,
-        fee:
-          spent.reduce((s, i) => s + i.value, 0) -
-          outputs.reduce((s, o) => s + o.value, 0),
-        block: { mempool: 1 },
-        inputs: spent,
-        outputs: outputs.map(({ script, value }) => ({
-          address: addressOf(script),
-          pkscript: script,
-          value,
-          spent: false,
-        })),
+/** a pending send, and what its servers say of it */
+const pending = async (chain: TestChain): Promise<Activity> => {
+  const page = await openSend(chain.network);
+  await settle();
+  await page.setTo(chain.to);
+  await page.setAmount('0.0021');
+  await sendCalmly(page);
+  document.body.textContent = '';
+  const [activity] = await activitiesIn(chain);
+  if (chain === chains.btc) {
+    const raw = chain.sent()[0];
+    const { id, inputs, outputs } = readBitcoin(raw);
+    const { default: network } =
+      await import('@/providers/bitcoin/networks/bitcoin');
+    const { address } = await import('bitcoinjs-lib');
+    const coins = world.bitcoin.coins;
+    const addressOf = (script: string) =>
+      address.fromOutputScript(Buffer.from(script, 'hex'), network.networkInfo);
+    const spent = inputs.map(input => {
+      const [txid, index] = input.split(':');
+      const i = coins.findIndex(
+        (c, n) => keccak256(`${c.address}:${n}`).slice(2) === txid,
+      );
+      return {
+        txid,
+        output: Number(index),
+        sequence: 0xfffffffd,
+        address: coins[i].address,
+        value: coins[i].value,
+        pkscript: coins[i].script,
       };
-    }
-    chain.sent().length = 0;
-    return activity;
-  };
-  const open = async (isCancel: boolean) => {
-    const activity = await pending();
-    const events: string[] = [];
-    const page = mount(Dialog, {
-      activity,
-      network: chain.network,
-      account: (await accountOf(chain)) as EnkryptAccount,
-      isCancel,
-      onClose: () => events.push('close'),
-      onReplaced: () => events.push('replaced'),
     });
-    await settle();
-    return { page, activity, events };
-  };
+    const size = 141;
+    world.bitcoin.known[id] = {
+      txid: id,
+      size,
+      weight: size * 4,
+      fee:
+        spent.reduce((s, i) => s + i.value, 0) -
+        outputs.reduce((s, o) => s + o.value, 0),
+      block: { mempool: 1 },
+      inputs: spent,
+      outputs: outputs.map(({ script, value }) => ({
+        address: addressOf(script),
+        pkscript: script,
+        value,
+        spent: false,
+      })),
+    };
+  }
+  chain.sent().length = 0;
+  return activity;
+};
+/** Speed up or Cancel, for one of those */
+const openDialog = async (chain: TestChain, isCancel: boolean) => {
+  const Dialog = chain === chains.evm ? ReplaceEthereum : SpeedUpBitcoin;
+  const activity = await pending(chain);
+  const events: string[] = [];
+  const page = mount(Dialog, {
+    activity,
+    network: chain.network,
+    account: (await accountOf(chain)) as EnkryptAccount,
+    isCancel,
+    onClose: () => events.push('close'),
+    onReplaced: () => events.push('replaced'),
+  });
+  await settle();
+  return { page, activity, events };
+};
+
+describe.each([
+  ['Ethereum', chains.evm],
+  ['Bitcoin', chains.btc],
+])('%s', (_name, chain) => {
+  const open = (isCancel: boolean) => openDialog(chain, isCancel);
   const statuses = async (original: Activity) => {
     const all = await activitiesIn(chain);
     const is = (a: Activity) => a.transactionHash === original.transactionHash;
@@ -453,6 +454,28 @@ describe.each([
       });
     });
   });
+});
+
+it('Speed up asks about an odd fee before it sends', async () => {
+  const chain = chains.btc;
+  const { page } = await openDialog(chain, false);
+  const field = document.querySelector<HTMLInputElement>('#speed-up-rate')!;
+  const type = async (rate: string) => {
+    field.value = rate;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  };
+  // what the wallet suggests is fine
+  expect(page.isOn('Speed up'), page.text()).toBe(true);
+  await type('100');
+  expect(page.isOn('Speed up')).toBe(false);
+  expect(page.text()).toMatch(/the fee is 0\.\d+ BTC, \d+% of the amount/);
+  document.querySelector<HTMLElement>('.odd-fee input')!.click();
+  await settle();
+  expect(page.isOn('Speed up')).toBe(true);
+  await type('101');
+  expect(page.isOn('Speed up')).toBe(false);
+  expect(chain.sent()).toEqual([]);
 });
 
 it('of a Bitcoin send and its replacements, one that went through ends the others', () => {

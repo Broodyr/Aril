@@ -81,6 +81,10 @@
                 gets: {{ toCoin(plan.recipientReduction) }} less.
               </span>
             </label>
+            <label v-if="oddFee" class="speed-up__consent odd-fee">
+              <input v-model="isFeeAccepted" type="checkbox" />
+              <span>{{ oddFee }} Use this fee anyway.</span>
+            </label>
           </template>
         </template>
 
@@ -123,6 +127,7 @@ import {
   planSpeedUp,
   speedUpRefusal,
 } from '../libs/speed-up';
+import { checkFee } from '../libs/fee-check';
 import { BitcoinNetwork } from '../types/bitcoin-network';
 import { HaskoinTxType, HaskoinUnspentType } from '../types';
 import { portfolioCache } from '@/libs/portfolio';
@@ -215,6 +220,31 @@ const needsConsent = computed(
   () =>
     !!result.value && !isRefusal(result.value) && !!result.value.needsConsent,
 );
+/** the rate the field starts with, which is the wallet's own choice */
+const suggestedRate = ref(0);
+const oddFee = computed(() => {
+  if (!plan.value || feeRate.value === null) return '';
+  const paid = paysBackToSelf.value
+    ? plan.value.outputs[0].value
+    : recipientAmount.value;
+  return checkFee(
+    {
+      rate: feeRate.value,
+      fastest: rates.value?.[GasPriceTypes.FASTEST],
+      fee: plan.value.fee,
+      amount: paid,
+      isShareChecked: feeRate.value > suggestedRate.value,
+    },
+    props.network,
+  );
+});
+const acceptedFee = ref('');
+const isFeeAccepted = computed({
+  get: () => acceptedFee.value === oddFee.value || !oddFee.value,
+  set: isAccepted => {
+    acceptedFee.value = isAccepted ? oddFee.value : '';
+  },
+});
 const recipientAmount = computed(() => {
   if (!plan.value) return 0;
   const change = plan.value.change;
@@ -227,7 +257,8 @@ const sendTitle = computed(() => {
 });
 const canSend = computed(
   () =>
-    (isUnknown.value || (!!plan.value && !needsConsent.value)) &&
+    (isUnknown.value ||
+      (!!plan.value && !needsConsent.value && isFeeAccepted.value)) &&
     !isSending.value &&
     !isBusy.value,
 );
@@ -272,9 +303,11 @@ onMounted(async () => {
     returnAddress.value = await api.getReceiveAddress(props.account.address);
     rates.value = await props.network.feeHandler().catch(() => null);
     const floor = Math.ceil(currentFeeRate(found)) + 1;
-    rateInput.value = String(
-      Math.max(rates.value?.[GasPriceTypes.FASTEST] ?? 0, floor),
+    suggestedRate.value = Math.max(
+      rates.value?.[GasPriceTypes.FASTEST] ?? 0,
+      floor,
     );
+    rateInput.value = String(suggestedRate.value);
     tx.value = found;
   } catch (e: any) {
     loadError.value = `Couldn't load this transaction. ${e?.message ?? e}`;

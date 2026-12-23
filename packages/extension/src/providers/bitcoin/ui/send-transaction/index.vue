@@ -121,6 +121,11 @@
           />
         </transaction-fee-view>
 
+        <label v-if="plan.oddFee" class="send-transaction__odd-fee">
+          <input v-model="isFeeAccepted" type="checkbox" />
+          <span>{{ plan.oddFee }} Use this fee anyway.</span>
+        </label>
+
         <send-alert v-show="problem" :error-msg="problem" />
 
         <send-coins
@@ -152,7 +157,7 @@
                   : titleOf(plan.amount)
               "
               :click="send"
-              :disabled="!plan.canSend"
+              :disabled="!plan.canSend || !isFeeAccepted"
             />
           </div>
         </div>
@@ -311,6 +316,15 @@ const plan = computed(() =>
   }),
 );
 
+/** the text the user agreed to: another fee or amount has to be agreed anew */
+const acceptedFee = ref('');
+const isFeeAccepted = computed({
+  get: () => acceptedFee.value === plan.value.oddFee || !plan.value.oddFee,
+  set: isAccepted => {
+    acceptedFee.value = isAccepted ? plan.value.oddFee : '';
+  },
+});
+
 // A failed fee lookup no longer matters once a custom rate is entered.
 const ratesError = computed(() =>
   ratesFailed.value && customRate.value === null
@@ -427,10 +441,12 @@ const freeability = computed(() => {
   const freeable: Record<string, number> = {};
   const unfreeable: Record<string, string> = {};
   if (!isBitcoin(network)) return { freeable, unfreeable };
+  const mustAgree = !isFeeAccepted.value;
   coinsOf.value?.coins.filter(isAssetCoin).forEach(coin => {
     const key = `${coin.txid}:${coin.index}`;
     const split = splitFor(coin);
-    if (isPlan(split) && split.freed > 0) freeable[key] = split.freed;
+    if (mustAgree) unfreeable[key] = 'Agree to the unusual fee first.';
+    else if (isPlan(split) && split.freed > 0) freeable[key] = split.freed;
     else if (isPlan(split))
       unfreeable[key] =
         'Nothing to free: at this fee the whole coin is what the asset keeps.';
@@ -460,7 +476,7 @@ const freeCoin = (coin: WalletCoin) => confirmSplit(splitFor(coin));
 
 const send = () => {
   const { canSend, split, selection } = plan.value;
-  if (!canSend || !coinsOf.value) return;
+  if (!canSend || !isFeeAccepted.value || !coinsOf.value) return;
   if (split !== undefined) return confirmSplit(split);
   const to = view.value.recipient.address!;
   const { txInfo, change } = buildSend(selection!, to, coinsOf.value.change);
@@ -550,6 +566,26 @@ const send = () => {
 
   &__warning {
     color: @warningText;
+  }
+
+  &__odd-fee {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 0 28px 8px 28px;
+    padding: 10px 12px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 10px;
+    background: rgba(245, 158, 11, 0.1);
+    font-size: 13px;
+    line-height: 18px;
+    color: @primaryLabel;
+    cursor: pointer;
+
+    input {
+      flex-shrink: 0;
+      margin: 2px 0 0;
+    }
   }
 
   &__buttons {

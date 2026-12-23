@@ -8,6 +8,7 @@ import type { BitcoinNetwork } from '../types/bitcoin-network';
 import type { BTCToken } from '../types/btc-token';
 import type { BTCTxInfo } from '../ui/types';
 import type BitcoinAPI from './api';
+import { checkFee } from './fee-check';
 import { buildAssetSplit, SplitError, SplitPlan } from './asset-split';
 import {
   BTCSendPlan,
@@ -112,6 +113,9 @@ export interface BitcoinPlan {
   /** move mode, with coins that carry assets: decides every output itself */
   split?: Split;
   problem: string;
+  /** what is unusual about a fee rate the user typed; it can be sent only once
+   * they have agreed to it */
+  oddFee: string;
   /** how many sats are missing */
   short: number;
   canSend: boolean;
@@ -216,12 +220,27 @@ export const planSend = (
       ? BigInt(selection.plan.amount)
       : undefined
     : entered.base;
+  const fee = split && isPlan(split) ? split.fee : selection?.plan.fee;
+  const paid = split && isPlan(split) ? split.freed : Number(amount ?? 0);
+  const isPayable = split !== undefined || !selection?.plan.insufficient;
+  const oddFee =
+    customRate === null
+      ? ''
+      : checkFee(
+          {
+            rate: customRate,
+            fastest: rates?.[GasPriceTypes.FASTEST],
+            ...(isPayable && paid > 0 && { fee, amount: paid }),
+          },
+          network,
+        );
   const common = {
+    oddFee,
     feeRate,
     amount,
     selection,
     tierFees,
-    fee: split && isPlan(split) ? split.fee : selection?.plan.fee,
+    fee,
     spendable,
     spendableSats,
     split,
