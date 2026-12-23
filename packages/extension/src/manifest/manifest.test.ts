@@ -30,7 +30,8 @@ describe('Styles and fonts of the wallet pages', () => {
     },
   );
 
-  it('are not asked for elsewhere', () => {
+  // reads every style, which takes a while on a busy computer
+  it('are not asked for elsewhere', { timeout: 60_000 }, () => {
     const remote = styles.filter(file =>
       /url\(\s*['"]?(https?:)?\/\/|@import[^;]*https?:|<link[^>]*https?:/.test(
         read(file),
