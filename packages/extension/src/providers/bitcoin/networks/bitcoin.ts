@@ -30,6 +30,7 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   feeHandler: BTCFeeHandler,
   apiType: BitcoinAPI,
   dust: 0.00000546,
+  uriScheme: 'bitcoin',
   networkInfo: {
     name: NetworkNames.Bitcoin,
     messagePrefix: '\x18Bitcoin Signed Message:\n',

@@ -16,20 +16,27 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  /** how long it is shown, in ms; 0 for as long as it is there */
+  stay: {
+    type: Number,
+    default: 1000,
+  },
   hide: {
     type: Function as PropType<() => void>,
     default: () => ({}),
   },
 });
 
-const timers = [
-  setTimeout(() => {
-    visible.value = false;
-  }, 1000),
-  setTimeout(() => {
-    props.hide();
-  }, 1300),
-];
+const timers = props.stay
+  ? [
+      setTimeout(() => {
+        visible.value = false;
+      }, props.stay),
+      setTimeout(() => {
+        props.hide();
+      }, props.stay + 300),
+    ]
+  : [];
 // or it would hide the next one early
 onUnmounted(() => timers.forEach(clearTimeout));
 </script>

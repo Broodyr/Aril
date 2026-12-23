@@ -4,6 +4,7 @@
       v-if="!!accountInfo.selectedAccount"
       :name="accountInfo.selectedAccount.name"
       :address="network.displayAddress(accountInfo.selectedAccount.address)"
+      :account="accountInfo.selectedAccount"
       :toggle-accounts="toggleAccounts"
       :active="showAccounts"
       :network="network"

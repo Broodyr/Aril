@@ -48,6 +48,7 @@ export interface EvmNetworkOptions {
   customTokens?: boolean;
   displayAddress?: (address: string, chainId?: BNType) => string;
   isAddress?: (address: string, chainId?: BNType) => boolean;
+  uriScheme?: string;
 }
 
 export class EvmNetwork extends BaseNetwork {

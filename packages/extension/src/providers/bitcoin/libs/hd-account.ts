@@ -1,6 +1,7 @@
 import { BTCAddressPath, EnkryptAccount, SignerType } from '@enkryptcom/types';
 import { deriveChildPublicKey } from '@enkryptcom/signer-bitcoin';
 import BrowserStorage from '@/libs/common/browser-storage';
+import { getExposedKeys } from '@/libs/exposed-keys';
 import PublicKeyRing from '@/libs/keyring/public-keyring';
 import { InternalStorageNamespace } from '@/types/provider';
 import { BitcoinNetworkInfo } from '../types';
@@ -216,6 +217,25 @@ export const markHDAddressUsed = async (
     key,
     path.change === 0 ? [path.index, -1] : [-1, path.index],
   );
+};
+
+/** Without asking a server: the first receive address after those that were
+ * used when the account was last scanned, skipping any whose key is out. */
+export const getLikelyReceiveAddress = async (
+  account: EnkryptAccount,
+  networkInfo: BitcoinNetworkInfo,
+): Promise<string> => {
+  const xpub = account.extendedPublicKey!;
+  const stored: { lastUsed: LastUsed } | null = await storage().get(
+    storageKey(networkInfo, xpub),
+  );
+  const exposed = await getExposedKeys();
+  const next = (stored?.lastUsed[0] ?? -1) + 1;
+  const addressAt = (index: number) =>
+    getAddress(childPublicKey(xpub, { change: 0, index }), networkInfo);
+  for (let index = next; index < next + GAP_LIMIT; index++)
+    if (!(addressAt(index).toLowerCase() in exposed)) return addressAt(index);
+  return addressAt(next);
 };
 
 /** BIP-44 account discovery: whether the account's receive chain has any

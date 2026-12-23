@@ -3,8 +3,13 @@ import BitcoinAPI from '@/providers/bitcoin/libs/api';
 import { AssetsType } from '@/types/provider';
 import { BaseToken, BaseTokenOptions } from '@/types/base-token';
 import { ProviderName } from '@/types/provider';
-import { NetworkNames, SignerType } from '@enkryptcom/types';
+import {
+  type EnkryptAccount,
+  NetworkNames,
+  SignerType,
+} from '@enkryptcom/types';
 import createIcon from '../libs/blockies';
+import { getLikelyReceiveAddress } from '../libs/hd-account';
 import { Activity } from '@/types/activity';
 import { BitcoinNetworkInfo } from '.';
 import { payments } from '@/providers/bitcoin/libs/bitcoinjs';
@@ -41,6 +46,7 @@ export interface BitcoinNetworkOptions {
     address: string,
   ) => Promise<Activity[]>;
   apiType: typeof HaskoinAPI | typeof SSAPI;
+  uriScheme: string;
 }
 
 export const getAddress = (pubkey: string, network: BitcoinNetworkInfo) => {
@@ -117,6 +123,14 @@ export class BitcoinNetwork extends BaseNetwork {
    * own address. */
   public async getReceiveAddress(pubkey: string): Promise<string> {
     return ((await this.api()) as BitcoinAPI).getReceiveAddress(pubkey);
+  }
+  /** The same as far as this device knows, for when no server answers. It may
+   * have been used since the last scan. */
+  public async getLikelyReceiveAddress(
+    account: EnkryptAccount,
+  ): Promise<string> {
+    if (!account.extendedPublicKey) return this.displayAddress(account.address);
+    return getLikelyReceiveAddress(account, this.networkInfo);
   }
   public getAllActivity(address: string): Promise<Activity[]> {
     return this.activityHandler(this, address);

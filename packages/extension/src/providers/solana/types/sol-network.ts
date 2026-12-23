@@ -27,6 +27,7 @@ export interface SolanaNetworkOptions {
   coingeckoID?: string;
   coingeckoPlatform: CoingeckoPlatform;
   basePath: string;
+  uriScheme?: string;
   activityHandler: (
     network: BaseNetwork,
     address: string,

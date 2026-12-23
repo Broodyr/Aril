@@ -31,6 +31,7 @@ const litecoinOptions: BitcoinNetworkOptions = {
   feeHandler: () => {
     return SSFeeHandler('https://partners.mewapi.io/nodes/ss/ltc/api/v1/fees');
   },
+  uriScheme: 'litecoin',
   networkInfo: {
     name: NetworkNames.Litecoin,
     messagePrefix: '\x19Litecoin Signed Message:\n',

@@ -14,11 +14,8 @@
       </p>
 
       <div class="deposit__code">
-        <qrcode-vue
-          :value="network.provider + ':' + depositAddress"
-          :size="150"
-          level="H"
-        />
+        <qrcode-vue v-if="deposit" :value="qrText" :size="150" level="H" />
+        <p v-else class="deposit__looking">Finding an unused address…</p>
       </div>
 
       <div class="deposit__account">
@@ -28,34 +25,50 @@
 
         <div class="deposit__account-info">
           <h4>{{ account.name }}</h4>
-          <p>{{ depositAddress }}</p>
+          <p>{{ deposit?.address ?? '…' }}</p>
         </div>
 
-        <a class="deposit__account-copy" @click="copy(depositAddress)">
+        <a
+          v-if="deposit"
+          class="deposit__account-copy"
+          @click="copy(deposit.address)"
+        >
           <CopyIcon /><span>copy</span>
         </a>
 
         <notification
           v-if="isCopied"
           :hide="toggleNotification"
-          text="Address copied"
+          :text="copyText"
           class="deposit__notification"
         />
+      </div>
+
+      <div v-if="deposit && !deposit.isChecked" class="deposit__unchecked">
+        <p>
+          The network didn't answer, so this address may have been used before.
+          It is yours, and what you receive there is safe.
+        </p>
+        <a @click="find">Look for an unused one</a>
       </div>
     </div>
   </app-dialog>
 </template>
 
 <script setup lang="ts">
-import { PropType, ref, computed, watch } from 'vue';
+import { PropType, ref, computed, onUnmounted, watch } from 'vue';
 import CopyIcon from '@action/icons/header/copy_icon.vue';
 import QrcodeVue from 'qrcode.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
 import Notification from '@action/components/notification/index.vue';
-import { ProviderName } from '@/types/provider';
 import { BaseNetwork } from '@/types/base-network';
 import AppDialog from '@action/components/app-dialog/index.vue';
-import type { BitcoinNetwork } from '@/providers/bitcoin/types/bitcoin-network';
+import {
+  findReceiveAddress,
+  hasManyAddresses,
+  type ReceiveAddress,
+} from '@action/utils/receive-address';
+import { DEPOSIT_PATIENCE } from '@action/utils/receive-waits';
 
 const isCopied = ref(false);
 const props = defineProps({
@@ -77,13 +90,17 @@ const props = defineProps({
 const emit = defineEmits<{
   (e: 'toggle:deposit'): void;
 }>();
-const copy = (address: string) => {
-  navigator.clipboard.writeText(address);
-  toggleNotification();
+const copyText = ref('');
+const copy = async (address: string) => {
+  copyText.value = await navigator.clipboard
+    .writeText(address)
+    .then(() => 'Address copied')
+    .catch(() => "Couldn't copy the address");
+  isCopied.value = true;
 };
 
 const toggleNotification = () => {
-  isCopied.value = !isCopied.value;
+  isCopied.value = false;
 };
 
 const depositCopy = computed(() => {
@@ -105,25 +122,38 @@ watch(
 );
 
 // Fork: a BIP-84 Bitcoin account shows its first unused receive address, so
-// each payment can land on a fresh one. Until that's known (or if the lookup
-// fails) it shows the account's own address, which is always valid.
-const depositAddress = ref('');
+// each payment can land on a fresh one. There is no address until that is
+// known, and the one that is shown stays: it may be being copied or scanned.
+const deposit = ref<ReceiveAddress | null>(null);
+let latest = 0;
+const find = async () => {
+  const run = ++latest;
+  const { account, network } = props;
+  deposit.value = null;
+  if (!account.address) return;
+  if (!hasManyAddresses(network, account)) {
+    deposit.value = {
+      address: network.displayAddress(account.address),
+      isChecked: true,
+    };
+    return;
+  }
+  if (!props.showDeposit) return;
+  const found = await findReceiveAddress(network, account, DEPOSIT_PATIENCE);
+  if (run === latest) deposit.value = found;
+};
 watch(
   () => [props.account.address, props.network.name, props.showDeposit],
-  async () => {
-    const { account, network } = props;
-    depositAddress.value = account.address
-      ? network.displayAddress(account.address)
-      : '';
-    if (!props.showDeposit || network.provider !== ProviderName.bitcoin) return;
-    const fresh = await (network as BitcoinNetwork)
-      .getReceiveAddress(account.address)
-      .catch(() => null);
-    if (fresh && account === props.account && network === props.network)
-      depositAddress.value = fresh;
-  },
+  find,
   { immediate: true },
 );
+onUnmounted(() => latest++);
+
+const qrText = computed(() => {
+  const { uriScheme } = props.network;
+  const address = deposit.value?.address ?? '';
+  return uriScheme ? `${uriScheme}:${address}` : address;
+});
 </script>
 
 <style lang="less" scoped>
@@ -173,6 +203,37 @@ watch(
 
     img {
       max-width: 148px;
+    }
+  }
+
+  &__looking {
+    height: 100%;
+    margin: 0;
+    display: flex;
+    align-items: center;
+    text-align: center;
+  }
+
+  &__unchecked {
+    margin-top: 16px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: @orange01;
+
+    p {
+      font-size: 13px;
+      line-height: 18px;
+      color: @warningText;
+      margin: 0 0 4px 0;
+    }
+
+    a {
+      font-size: 13px;
+      line-height: 18px;
+      font-weight: 500;
+      color: @warningText;
+      text-decoration: underline;
+      cursor: pointer;
     }
   }
 

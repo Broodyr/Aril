@@ -33,6 +33,10 @@ export interface BaseNetworkOptions {
     | Promise<BitcoinAPI>
     | Promise<SolanaAPI>;
   customTokens?: boolean;
+  /** Fork: what a payment link to an address starts with, where that is a
+   * standard that wallets read (BIP 21, EIP-681, Solana Pay). Without one, a QR
+   * code holds the plain address, which all of them read. */
+  uriScheme?: string;
 }
 
 /**
@@ -73,6 +77,7 @@ export abstract class BaseNetwork {
     | Promise<BitcoinAPI>
     | Promise<SolanaAPI>;
   public customTokens: boolean;
+  public uriScheme: string | undefined;
 
   constructor(options: BaseNetworkOptions) {
     this.name = options.name;
@@ -95,6 +100,7 @@ export abstract class BaseNetwork {
     this.customTokens = options.customTokens ?? false;
     this.coingeckoPlatform = options.coingeckoPlatform;
     this.currencyNameLong = options.currencyNameLong;
+    this.uriScheme = options.uriScheme;
   }
 
   public abstract getAllTokens(address: string): Promise<BaseToken[]>;

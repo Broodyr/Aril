@@ -29,6 +29,7 @@ const bitcoinOptions: BitcoinNetworkOptions = {
   basePath: "m/84'/1'",
   apiType: EsploraAPI,
   feeHandler: mempoolFeeHandler('https://mempool.space/testnet4/api'),
+  uriScheme: 'bitcoin',
   networkInfo: {
     name: NetworkNames.BitcoinTest,
     messagePrefix: '\x18Bitcoin Signed Message:\n',

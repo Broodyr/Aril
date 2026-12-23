@@ -22,9 +22,11 @@
 
     <div class="account__actions">
       <notification
-        v-if="isCopied"
-        :hide="toggleNotification"
-        text="Address copied"
+        v-if="notice"
+        :key="notice.id"
+        :hide="() => (notice = null)"
+        :text="notice.text"
+        :stay="notice.stay"
         class="account__notification"
       />
 
@@ -40,8 +42,10 @@
         </a>
       </tooltip>
 
-      <tooltip text="Copy address">
-        <a class="account__actions--copy" @click="copy(address)">
+      <tooltip
+        :text="isManyAddresses ? 'Copy an unused address' : 'Copy address'"
+      >
+        <a class="account__actions--copy" @click="copy">
           <icon-copy />
         </a>
       </tooltip>
@@ -73,9 +77,15 @@ import IconDisconnect from '@action/icons/header/disconnect_icon.vue';
 import IconExternal from '@action/icons/header/external-icon.vue';
 import IconQr from '@action/icons/header/qr_icon.vue';
 import SwitchArrow from '@action/icons/header/switch_arrow.vue';
-import { PropType, computed, onMounted, ref } from 'vue';
+import { PropType, computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import type { EnkryptAccount } from '@enkryptcom/types';
+import {
+  findReceiveAddress,
+  hasManyAddresses,
+} from '@action/utils/receive-address';
+import { COPY_PATIENCE } from '@action/utils/receive-waits';
+import { replaceWithEllipsis } from '@action/utils/filters';
 
-const isCopied = ref(false);
 const domainState = new DomainState();
 const isConnectedDomain = ref(false);
 const currentDomain = ref('');
@@ -95,6 +105,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  account: {
+    type: Object as PropType<EnkryptAccount>,
+    default: () => ({}),
+  },
   active: Boolean,
   toggleAccounts: {
     type: Function,
@@ -109,19 +123,57 @@ defineEmits<{
   (e: 'toggle:deposit'): void;
 }>();
 
-const copy = (address: string) => {
-  navigator.clipboard.writeText(address);
-  toggleNotification();
+// Fork: a Bitcoin account gets a new address for each payment, so this copies
+// the one that Deposit would show, and names it: the header shows the first.
+const isManyAddresses = computed(() =>
+  hasManyAddresses(props.network, props.account),
+);
+const notice = ref<{ id: number; text: string; stay: number } | null>(null);
+let noticeId = 0;
+const show = (text: string, stay: number) => {
+  notice.value = { id: ++noticeId, text, stay };
 };
+let latestCopy = 0;
+let isCopying = false;
+const copy = async () => {
+  if (isCopying) return;
+  const run = ++latestCopy;
+  const isMany = isManyAddresses.value;
+  isCopying = true;
+  if (isMany) show('Finding an unused address…', 0);
+  try {
+    const { address, isChecked } = await findReceiveAddress(
+      props.network,
+      props.account,
+      COPY_PATIENCE,
+    );
+    // another account or network is on screen now
+    if (run !== latestCopy) return;
+    await navigator.clipboard.writeText(address);
+    const name = replaceWithEllipsis(address, 8, 6);
+    if (!isMany) show('Address copied', 1000);
+    else if (isChecked) show(`Copied ${name}`, 2000);
+    else show(`Copied ${name}. It may have been used before.`, 4000);
+  } catch (e) {
+    console.error(e);
+    if (run === latestCopy) show("Couldn't copy the address", 2000);
+  } finally {
+    if (run === latestCopy) isCopying = false;
+  }
+};
+const stopCopying = () => {
+  latestCopy++;
+  isCopying = false;
+  notice.value = null;
+};
+watch(() => [props.account.address, props.network.name], stopCopying);
+onUnmounted(stopCopying);
 const showAccounts = () => {
   props.toggleAccounts();
 };
 const externalLink = computed(() => {
   return props.network.blockExplorerAddr.replace('[[address]]', props.address);
 });
-const toggleNotification = () => {
-  isCopied.value = !isCopied.value;
-};
 const checkAndSetConnectedDapp = () => {
   Promise.all(
     allAccountStates.map(as => as.isConnected(currentDomain.value)),

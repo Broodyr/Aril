@@ -31,6 +31,7 @@ const dogeOptions: BitcoinNetworkOptions = {
   feeHandler: () => {
     return SSFeeHandler('https://partners.mewapi.io/nodes/ss/doge/api/v1/fees');
   },
+  uriScheme: 'dogecoin',
   networkInfo: {
     name: NetworkNames.Dogecoin,
     messagePrefix: '\x19Dogecoin Signed Message:\n',

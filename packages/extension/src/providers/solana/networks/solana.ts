@@ -22,6 +22,7 @@ const solanaOptions: SolanaNetworkOptions = {
   basePath: "m/44'/501'",
   assetsInfoHandler,
   coingeckoPlatform: CoingeckoPlatform.Solana,
+  uriScheme: 'solana',
 };
 
 const solana = new SolanaNetwork(solanaOptions);

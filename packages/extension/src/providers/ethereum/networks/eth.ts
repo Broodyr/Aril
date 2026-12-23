@@ -20,6 +20,9 @@ const ethOptions: EvmNetworkOptions = {
   coingeckoID: 'ethereum',
   coingeckoPlatform: CoingeckoPlatform.Ethereum,
   assetsInfoHandler,
+  // Only here: without a chain ID (EIP-681) it means Ethereum to some wallets,
+  // and not all of them read one with a chain ID.
+  uriScheme: 'ethereum',
   activityHandler: wrapActivityHandler(EtherscanActivity),
 };
 
