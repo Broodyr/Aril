@@ -144,6 +144,28 @@ describe('MEW says "sent"', () => {
     expect(page.text()).toContain('Not sent');
   });
 
+  it.each([
+    ['stay out while only the second server has it', true],
+    ['are free again once nobody has it', false],
+  ])('but never shows it: its coins %s', async (_what, isThere) => {
+    echo();
+    await send();
+    const old = world.before;
+    world.before = async (what, params) =>
+      isThere && what === 'btc second' && /^tx\/|\/tx\//.test(String(params))
+        ? { txid: 'x', vin: [], vout: [], status: { confirmed: false } }
+        : old?.(what, params);
+    await new BrowserStorage(
+      InternalStorageNamespace.bitcoinSpentCoins,
+    ).update<any>(bitcoin.networkInfo.name, ({ spends }: any) => ({
+      spends: spends.map((s: any) => ({ ...s, time: s.time - 11 * 60_000 })),
+    }));
+    const spent = readBitcoin(world.bitcoin.sent[0]).inputs;
+    const coins = await (await apiOf(bitcoin)).getCoins(await first(bitcoin));
+    const back = coins.filter(c => spent.includes(`${c.txid}:${c.index}`));
+    expect(back).toHaveLength(isThere ? 0 : spent.length);
+  });
+
   it('and shows it a little later: nobody else hears of it', async () => {
     const { pool } = world.bitcoin;
     const add = pool.add.bind(pool);

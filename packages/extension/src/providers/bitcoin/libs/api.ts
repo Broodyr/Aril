@@ -154,7 +154,7 @@ class API implements ProviderAPIInterface {
    * already have been sent. */
   async send(rawtx: string, txid: string, mayBeOut: boolean): Promise<Outcome> {
     return judge(await this.postTransaction(rawtx), mayBeOut, () =>
-      this.getTransaction(txid).then(tx => !!tx),
+      this.isKnown(txid),
     );
   }
 
@@ -194,8 +194,13 @@ class API implements ProviderAPIInterface {
     return withoutSpent(
       this.networkInfo.name,
       await this.getListedCoins(pubkey),
-      txid => this.getTransaction(txid).then(tx => !!tx),
+      txid => this.isKnown(txid),
     );
+  }
+
+  /** Fork: whether the network has a transaction, waiting or confirmed. */
+  protected async isKnown(txid: string): Promise<boolean> {
+    return !!(await this.getTransaction(txid));
   }
 
   private async getListedCoins(pubkey: string): Promise<WalletCoin[]> {

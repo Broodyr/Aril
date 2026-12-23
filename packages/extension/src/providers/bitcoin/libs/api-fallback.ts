@@ -102,7 +102,7 @@ class FallbackAPI extends HaskoinAPI {
     if (isSure) return judge(verdict, mayBeOut, () => this.isThere(txid));
     // the first may have passed it on without saying so
     return judge(await this.fallback.postTransaction(rawtx), true, () =>
-      this.isThere(txid),
+      this.isKnown(txid),
     );
   }
 
@@ -121,6 +121,14 @@ class FallbackAPI extends HaskoinAPI {
 
   private isThere(txid: string): Promise<boolean> {
     return this.getTransaction(txid).then(tx => !!tx);
+  }
+
+  /** Only the second node may have it: the first can pass one on, or leave it to
+   * the second, without keeping it. */
+  protected async isKnown(txid: string): Promise<boolean> {
+    return (
+      (await this.isThere(txid)) || !!(await this.fallback.getTransaction(txid))
+    );
   }
 }
 

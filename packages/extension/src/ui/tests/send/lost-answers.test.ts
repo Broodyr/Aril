@@ -44,6 +44,7 @@ import SolanaPopup from '@/providers/solana/ui/sol-verify-transaction.vue';
 import ReplaceEthereum from '@/providers/ethereum/ui/replace-transaction.vue';
 import SpeedUpBitcoin from '@/providers/bitcoin/ui/speed-up-transaction.vue';
 import sendRaw from '@/providers/ethereum/methods/eth_sendRawTransaction';
+import { FORWARD } from '@/libs/dapp-gate';
 
 const AGAIN = 'Send the same again';
 const lose = () => {
@@ -313,6 +314,15 @@ describe('eth_sendRawTransaction', () => {
       code: -32000,
       message: 'intrinsic gas too low',
     });
+  });
+
+  it('leaves one with blobs to the node, whose hash it can’t work out', async () => {
+    const answer = await (sendRaw as any).run({
+      params: `0x03${'ab'.repeat(40)}`,
+      network: chains.evm.network,
+    });
+    expect(answer).toBe(FORWARD);
+    expect(world.evm.sent).toEqual([]);
   });
 
   it('refuses what isn’t a transaction', () => {
