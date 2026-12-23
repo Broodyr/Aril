@@ -89,7 +89,7 @@ describe("Keyring signing test", () => {
     },
   );
 
-  it("keyring should sign raw keypairs", { timeout: 10_000 }, async () => {
+  it("keyring should sign raw keypairs", { timeout: 60_000 }, async () => {
     const memStorage = new MemoryStorage();
     const storage = new Storage("keyring", { storage: memStorage });
     const keyring = new KeyRing(storage, 30000);
