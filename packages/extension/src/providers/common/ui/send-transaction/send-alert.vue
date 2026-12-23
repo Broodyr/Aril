@@ -1,18 +1,22 @@
 <template>
-  <div class="send-alert" role="alert" aria-live="polite">
+  <div ref="box" class="send-alert" role="alert" aria-live="polite">
     <alert-icon />
     <p aria-label="Error message">{{ errorMsg }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
+import { useInView } from './in-view';
 import AlertIcon from '@action/icons/send/alert-icon.vue';
 
 interface IProps {
   errorMsg: string;
 }
 
-defineProps<IProps>();
+const props = defineProps<IProps>();
+const box = ref<HTMLElement>();
+useInView(box, () => props.errorMsg);
 </script>
 
 <style lang="less" scoped>
@@ -25,6 +29,8 @@ defineProps<IProps>();
   padding: 12px 16px 12px 48px;
   position: relative;
   box-sizing: border-box;
+  // clear of the buttons
+  scroll-margin-bottom: 96px;
   animation: alertSlideIn 200ms ease-out;
 
   @keyframes alertSlideIn {

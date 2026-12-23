@@ -305,7 +305,6 @@ const send = () => {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding-bottom: 88px;
   overflow-y: auto;
   overflow-x: hidden;
   z-index: 1;
@@ -335,10 +334,12 @@ const send = () => {
     border-radius: 4px;
   }
 
+  // always in view, and what is above can be scrolled clear of them
   &__buttons {
-    position: absolute;
-    left: 0;
+    position: sticky;
     bottom: 0;
+    flex-shrink: 0;
+    margin-top: auto;
     padding: 16px 24px 24px 24px;
     display: flex;
     justify-content: space-between;

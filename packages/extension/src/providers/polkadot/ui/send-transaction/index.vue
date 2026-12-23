@@ -261,6 +261,8 @@ const send = () => {
   height: 100%;
   box-sizing: border-box;
   position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
 
   &__header {
     position: relative;
@@ -291,8 +293,10 @@ const send = () => {
   }
 
   &__buttons {
-    left: 0;
+    position: sticky;
     bottom: 0;
+    z-index: 10;
+    background: @primaryBg;
     padding: 5px 32px 32px 32px;
     display: flex;
     justify-content: space-between;

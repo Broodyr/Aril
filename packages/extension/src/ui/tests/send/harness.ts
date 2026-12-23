@@ -519,6 +519,8 @@ const forgetScans = async () => {
 };
 beforeEach(async () => {
   await forgetScans();
+  // a transaction that an earlier test left pending can be the same as this one's
+  await new BrowserStorage(InternalStorageNamespace.activityState).clear();
   world = state.world = startWorld();
   substrate = state.substrate = Object.assign(state.substrate, {
     accounts: {},

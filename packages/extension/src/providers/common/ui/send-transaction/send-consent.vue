@@ -1,18 +1,23 @@
 <template>
-  <label class="send-consent" role="alert">
+  <label ref="box" class="send-consent" role="alert">
     <input v-model="isAgreed" type="checkbox" />
     <span>{{ text }} {{ agree }}</span>
   </label>
 </template>
 
 <script setup lang="ts">
-defineProps<{
+import { ref } from 'vue';
+import { useInView } from './in-view';
+
+const props = defineProps<{
   /** what is unusual */
   text: string;
   /** what a tick stands for */
   agree: string;
 }>();
 const isAgreed = defineModel<boolean>();
+const box = ref<HTMLElement>();
+useInView(box, () => props.text);
 </script>
 
 <style lang="less" scoped>
@@ -32,6 +37,8 @@ const isAgreed = defineModel<boolean>();
   color: @primaryLabel;
   overflow-wrap: anywhere;
   cursor: pointer;
+  // clear of the buttons
+  scroll-margin-bottom: 96px;
 
   input {
     flex-shrink: 0;
