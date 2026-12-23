@@ -104,6 +104,13 @@ class ActivityState {
     );
   }
 
+  /** Fork: whether this transaction was sent before and is still waiting. */
+  async isPending(hash: string, options: ActivityOptions): Promise<boolean> {
+    return (await this.getAllActivities(options)).some(
+      a => a.transactionHash === hash && a.status === ActivityStatus.pending,
+    );
+  }
+
   /** Fork: a send that was saved before it left, and then refused. Nothing is
    * changed if it turned out otherwise meanwhile. */
   async markRefused(hash: string, options: ActivityOptions): Promise<void> {

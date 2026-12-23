@@ -253,6 +253,30 @@ describe.each(Object.entries(pages))('%s', (_name, { chain, open }) => {
   });
 });
 
+it('the same payment again, refused: the first may still be out', async () => {
+  const { chain, open } = pages['an Ethereum site'];
+  const send = async () => {
+    const page = await open();
+    await settle();
+    await vi.waitFor(() => expect(page.isOn('Send')).toBe(true));
+    await page.press('Send');
+    await settle();
+    return page;
+  };
+  const restore = loseAnswers(chain);
+  await (await send()).press('Close');
+  restore();
+  document.body.textContent = '';
+  refuse(chain, () => {
+    throw new NodeError('replacement transaction underpriced');
+  });
+  const page = await send();
+  expect(page.text()).toContain(AGAIN);
+  expect((await activitiesIn(chain)).map(a => a.status)).toEqual([
+    ActivityStatus.pending,
+  ]);
+});
+
 describe('eth_sendRawTransaction', () => {
   const raw = `0x02${'ab'.repeat(40)}`;
   const run = () =>

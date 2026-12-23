@@ -45,6 +45,11 @@ export interface ActivityStore {
     activities: Activity[],
     owner: { address: string; network: Activity['network'] },
   ) => Promise<void>;
+  /** whether this very transaction was sent before, and is still pending */
+  isPending: (
+    hash: string,
+    owner: { address: string; network: Activity['network'] },
+  ) => Promise<boolean>;
   /** marks one failed, unless more is known about it by now */
   markRefused: (
     hash: string,
@@ -73,6 +78,8 @@ export class Delivery {
   async deliver(): Promise<void> {
     const run = ++this.#run;
     if (!this.#isSaved) {
+      // the same payment signed again can be the same transaction
+      this.#mayBeOut = await this.store.isPending(this.send.hash, this.owner);
       await this.store.addActivities(
         [
           {

@@ -89,6 +89,7 @@ vi.mock('@/libs/market-data', () => ({
 }));
 vi.mock('@/libs/activity-state', () => ({
   default: class {
+    isPending = async () => false;
     addActivities = async (activities: any[]) =>
       state.activities.push(...activities);
   },

@@ -16,7 +16,7 @@ const activity = {
   type: ActivityType.transaction,
 };
 
-const start = (answers: (() => Promise<Outcome>)[]) => {
+const start = (answers: (() => Promise<Outcome>)[], isPending = false) => {
   const log: string[] = [];
   const outcomes: Outcome[] = [];
   const delivery = new Delivery(
@@ -34,6 +34,7 @@ const start = (answers: (() => Promise<Outcome>)[]) => {
       addActivities: async ([{ status, transactionHash }]) => {
         log.push(`save ${transactionHash} ${status}`);
       },
+      isPending: async () => isPending,
       markRefused: async hash => {
         log.push(`refuse ${hash}`);
       },
@@ -53,6 +54,12 @@ afterEach(() => {
 });
 
 describe('Delivery', () => {
+  it('the same transaction signed again may be out already', async () => {
+    const { delivery, log } = start([async () => unknown('?')], true);
+    await delivery.deliver();
+    expect(log).toContain('broadcast true');
+  });
+
   it('saves before it sends', async () => {
     const { delivery, log, outcomes } = start([async () => accepted]);
     await delivery.deliver();
@@ -74,6 +81,7 @@ describe('Delivery', () => {
         addActivities: async () => {
           throw new Error('the disk is full');
         },
+        isPending: async () => false,
         markRefused: vi.fn(),
       },
       () => {},
