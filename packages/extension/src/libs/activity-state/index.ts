@@ -31,6 +31,34 @@ export const isOvertaken = (a: Activity, all: Activity[]): boolean => {
   );
 };
 
+/** Hex addresses are the same in any case, others aren't. */
+const isSameAddress = (a: string | undefined, b: string | undefined) =>
+  !!a &&
+  !!b &&
+  (a === b ||
+    (/^0x[0-9a-f]+$/i.test(a) && a.toLowerCase() === b.toLowerCase()));
+
+const isSameNumber = (a: string | undefined, b: string | undefined) => {
+  if (!a || !b) return false;
+  try {
+    return BigInt(a) === BigInt(b);
+  } catch {
+    return a === b;
+  }
+};
+
+/**
+ * Fork: whether `b` went through in place of `a`: an account's nonce is used
+ * once. Every other account has the same numbers, so an incoming transaction
+ * with this one says nothing.
+ */
+export const tookPlaceOf = (b: Activity, a: Activity): boolean =>
+  a.status === ActivityStatus.pending &&
+  (b.status === ActivityStatus.success || b.status === ActivityStatus.failed) &&
+  a.transactionHash !== b.transactionHash &&
+  isSameNumber(a.nonce, b.nonce) &&
+  isSameAddress(a.from, b.from);
+
 class ActivityState {
   #storage: NetworkNameStorage;
   constructor() {
@@ -55,7 +83,6 @@ class ActivityState {
 
   #combine(activities: Activity[], activity: Activity[]): Activity[] {
     const liveHashesToRemove: string[] = [];
-    const oldHashesToRemove: string[] = [];
     activities.forEach(act => {
       activity.forEach(lact => {
         if (act.transactionHash === lact.transactionHash) {
@@ -64,22 +91,14 @@ class ActivityState {
           act.isSelfTransfer ||= lact.isSelfTransfer;
           liveHashesToRemove.push(lact.transactionHash);
         }
-        if (
-          act.nonce &&
-          act.nonce === lact.nonce &&
-          act.transactionHash !== lact.transactionHash &&
-          (lact.status === ActivityStatus.success ||
-            lact.status === ActivityStatus.failed)
-        ) {
-          oldHashesToRemove.push(act.transactionHash);
+        if (tookPlaceOf(lact, act)) {
+          act.status = ActivityStatus.dropped;
+          act.replaced = true;
         }
       });
     });
     activity = activity.filter(
       a => !liveHashesToRemove.includes(a.transactionHash),
-    );
-    activities = activities.filter(
-      a => !oldHashesToRemove.includes(a.transactionHash),
     );
     let combined = activities.concat(activity);
     combined.sort((a, b) => {
