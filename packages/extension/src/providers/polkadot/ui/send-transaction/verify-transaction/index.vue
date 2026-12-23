@@ -1,39 +1,49 @@
 <template>
   <div class="container">
-    <div v-if="!!selectedNetwork" class="verify-transaction">
+    <div class="verify-transaction">
       <custom-scrollbar
         ref="verifyScrollRef"
         class="verify-transaction__scroll-area"
       >
         <div class="verify-transaction__header">
           <h3>Verify Transaction</h3>
-          <a class="verify-transaction__close" @click="close">
+          <a class="verify-transaction__close" @click="back">
             <close-icon />
           </a>
         </div>
-        <p class="verify-transaction__description" style="color: red">
-          {{ errorMsg }}
+        <p
+          v-if="message"
+          class="verify-transaction__description"
+          style="color: red"
+          role="alert"
+        >
+          {{ message }}
         </p>
         <p class="verify-transaction__description">
           Double check the information and confirm transaction
         </p>
         <div
+          v-if="shown"
           class="verify-transaction__info"
           :class="{ border: isHasScroll() }"
         >
           <verify-transaction-network :network="network" />
           <verify-transaction-account
-            :name="txData.fromAddressName"
-            :address="network.displayAddress(txData.fromAddress)"
+            :name="params.fromAddressName"
+            :address="network.displayAddress(params.fromAddress)"
             :from="true"
             :network="network"
           />
           <verify-transaction-account
-            :address="network.displayAddress(txData.toAddress)"
+            :address="shown.toAddress"
+            :found-by="params.toName"
             :network="network"
           />
-          <verify-transaction-amount :token="txData.toToken" />
-          <verify-transaction-fee :fee="txData.txFee" />
+          <verify-transaction-amount
+            :token="shown.token"
+            :is-everything="shown.isEverything"
+          />
+          <verify-transaction-fee :fee="shown.fee" />
         </div>
       </custom-scrollbar>
 
@@ -43,36 +53,31 @@
       >
         <div class="verify-transaction__buttons-cancel">
           <base-button
-            title="Back"
-            :click="close"
+            :title="backTitle"
+            :click="back"
             :gray="true"
-            :disabled="isProcessing"
+            :disabled="isBusy"
           />
         </div>
         <div class="verify-transaction__buttons-send">
-          <base-button
-            title="Confirm and send"
-            :click="sendAction"
-            :disabled="isProcessing"
-          />
+          <base-button :title="sendTitle" :click="send" :disabled="isBlocked" />
         </div>
       </div>
     </div>
 
     <send-process
-      v-if="isProcessing"
-      v-model="isProcessing"
-      :is-done="isSendDone"
-      :to-address="txData.toAddress"
+      v-if="isDialogOpen && shown"
+      v-model="isDialogOpen"
+      :to-address="shown.toAddress"
       :network="network"
-      :token="txData.toToken"
+      :token="shown.token"
+      :is-done="isDone"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onBeforeMount, ref, ComponentPublicInstance } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { ref, ComponentPublicInstance } from 'vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import VerifyTransactionNetwork from '@/providers/common/ui/verify-transaction/verify-transaction-network.vue';
@@ -80,142 +85,38 @@ import VerifyTransactionAccount from '@/providers/common/ui/verify-transaction/v
 import VerifyTransactionAmount from '@/providers/common/ui/verify-transaction/verify-transaction-amount.vue';
 import VerifyTransactionFee from '@/providers/common/ui/verify-transaction/verify-transaction-fee.vue';
 import SendProcess from '@action/views/send-process/index.vue';
-import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { VerifyTransactionParams } from '@/providers/polkadot/ui/types';
-import { ApiPromise } from '@polkadot/api';
-import { u8aToHex } from '@polkadot/util';
-import type { SignerResult } from '@polkadot/api/types';
-import {
-  DEFAULT_SUBSTRATE_NETWORK,
-  getNetworkByName,
-} from '@/libs/utils/networks';
-import { TypeRegistry } from '@polkadot/types';
-import { TransactionSigner } from '../../libs/signer';
-import { Activity, ActivityStatus, ActivityType } from '@/types/activity';
-import ActivityState from '@/libs/activity-state';
-import { EnkryptAccount } from '@enkryptcom/types';
 import CustomScrollbar from '@action/components/custom-scrollbar/index.vue';
-import { BaseNetwork } from '@/types/base-network';
-import { trackSendEvents } from '@/libs/metrics';
-import { SendEventType } from '@/libs/metrics/types';
+import { DEFAULT_SUBSTRATE_NETWORK } from '@/libs/utils/networks';
+import { useConfirm } from '@/providers/common/ui/verify-transaction/use-confirm';
+import { SubstrateNetwork } from '../../../types/substrate-network';
+import type { SubstrateConfirmParams } from '../../types';
+import {
+  ShownSubstrateSend,
+  showSend,
+  signSend,
+} from '../../libs/confirm-send';
 
-const isSendDone = ref(false);
-const account = ref<EnkryptAccount>();
-const KeyRing = new PublicKeyRing();
-const route = useRoute();
-const router = useRouter();
-const selectedNetwork: string = route.query.id as string;
-const txData: VerifyTransactionParams = JSON.parse(
-  Buffer.from(route.query.txData as string, 'base64').toString('utf8'),
-);
-const errorMsg = ref('');
-const isProcessing = ref(false);
 const verifyScrollRef = ref<ComponentPublicInstance<HTMLElement>>();
 defineExpose({ verifyScrollRef });
 
-const network = ref<BaseNetwork>(DEFAULT_SUBSTRATE_NETWORK);
-onBeforeMount(async () => {
-  network.value = (await getNetworkByName(selectedNetwork))!;
-  trackSendEvents(SendEventType.SendVerify, { network: network.value.name });
-  account.value = await KeyRing.getAccount(txData.fromAddress);
+const {
+  params,
+  network,
+  shown,
+  message,
+  isDialogOpen,
+  isDone,
+  isBusy,
+  isBlocked,
+  sendTitle,
+  backTitle,
+  send,
+  back,
+} = useConfirm<SubstrateConfirmParams, SubstrateNetwork, ShownSubstrateSend>({
+  network: DEFAULT_SUBSTRATE_NETWORK,
+  load: showSend,
+  sign: signSend,
 });
-const close = () => {
-  trackSendEvents(SendEventType.SendDecline, {
-    network: network.value.name,
-  });
-  router.go(-1);
-};
-
-const sendAction = async () => {
-  isProcessing.value = true;
-  trackSendEvents(SendEventType.SendApprove, {
-    network: network.value.name,
-  });
-  const api = await network.value.api();
-  const tx = (api.api as ApiPromise).tx(txData.TransactionData.data);
-  try {
-    const signedTx = await tx.signAsync(account.value!.address, {
-      signer: {
-        signPayload: (signPayload): Promise<SignerResult> => {
-          const registry = new TypeRegistry();
-          registry.setSignedExtensions(signPayload.signedExtensions);
-          const extType = registry.createType('ExtrinsicPayload', signPayload, {
-            version: signPayload.version,
-          });
-          return TransactionSigner({
-            account: account.value!,
-            network: network.value,
-            payload: extType,
-          }).then(res => {
-            if (res.error) return Promise.reject(res.error);
-            else
-              return {
-                id: 0,
-                signature: JSON.parse(res.result as string),
-              };
-          });
-        },
-      },
-    });
-    const txActivity: Activity = {
-      from: txData.fromAddress,
-      to: txData.toAddress,
-      isIncoming: txData.fromAddress === txData.toAddress,
-      network: network.value.name,
-      status: ActivityStatus.pending,
-      timestamp: new Date().getTime(),
-      token: {
-        decimals: txData.toToken.decimals,
-        icon: txData.toToken.icon,
-        name: txData.toToken.name,
-        symbol: txData.toToken.symbol,
-        price: txData.toToken.price,
-      },
-      type: ActivityType.transaction,
-      value: txData.toToken.amount,
-      transactionHash: '',
-    };
-    const activityState = new ActivityState();
-    signedTx
-      .send()
-      .then(async hash => {
-        trackSendEvents(SendEventType.SendComplete, {
-          network: network.value.name,
-        });
-        txActivity.transactionHash = u8aToHex(hash);
-        await activityState.addActivities([txActivity], {
-          address: network.value.displayAddress(txData.fromAddress),
-          network: network.value.name,
-        });
-        isSendDone.value = true;
-        setTimeout(() => {
-          isProcessing.value = false;
-          router.go(-2);
-        }, 2500);
-      })
-      .catch(error => {
-        isProcessing.value = false;
-        errorMsg.value = error.message;
-        trackSendEvents(SendEventType.SendFailed, {
-          network: network.value.name,
-          error: error.message,
-        });
-        txActivity.status = ActivityStatus.failed;
-        activityState.addActivities([txActivity], {
-          address: network.value.displayAddress(txData.fromAddress),
-          network: network.value.name,
-        });
-      });
-  } catch (error: any) {
-    isProcessing.value = false;
-    console.error(error);
-    errorMsg.value = JSON.stringify(error);
-    trackSendEvents(SendEventType.SendFailed, {
-      network: network.value.name,
-      error: errorMsg.value,
-    });
-  }
-};
 
 const isHasScroll = () => {
   if (verifyScrollRef.value) {

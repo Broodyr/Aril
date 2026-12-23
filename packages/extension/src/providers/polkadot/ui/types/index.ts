@@ -1,30 +1,17 @@
 import { BaseNetwork } from '@/types/base-network';
-import { ToTokenData } from '@/ui/action/types/token';
 import { EnkryptAccount } from '@enkryptcom/types';
-import type { GasFeeInfo } from '@/providers/common/types';
+import type { Price } from '@/libs/market-data/types';
+import type { ConfirmParams } from '@/providers/common/ui/send-transaction/use-send';
 import { ExtrinsicPayload } from '@polkadot/types/interfaces';
 
-export enum AlertType {
-  ED_WARN,
-  DESTINATION_BALANCE,
-  FEE_FUNDS,
-  ERROR,
-}
-
-export interface SendTransactionDataType {
-  from: string;
-  value: string;
-  to: string;
-  data: `0x${string}`;
-}
-
-export interface VerifyTransactionParams {
-  fromAddress: string;
-  fromAddressName: string;
+/** What Send passes on to be confirmed. */
+export interface SubstrateConfirmParams extends ConfirmParams {
+  /** the encoded call, which says what is sent and to whom */
+  call: `0x${string}`;
   toAddress: string;
-  toToken: ToTokenData;
-  txFee: GasFeeInfo;
-  TransactionData: SendTransactionDataType;
+  /** in the network's coin, base units */
+  fee: string;
+  coinPrice: Price;
 }
 
 export interface SignerTransactionOptions {

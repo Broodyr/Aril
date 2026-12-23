@@ -77,11 +77,7 @@ const address = computed({
       return props.value;
     }
   },
-  set: value => {
-    if (value) {
-      emit('update:inputAddress', value);
-    }
-  },
+  set: value => emit('update:inputAddress', value),
 });
 
 const isAddress = computed(() => {

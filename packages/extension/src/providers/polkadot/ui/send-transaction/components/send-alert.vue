@@ -1,7 +1,7 @@
 <template>
   <div class="send-alert">
     <alert-icon />
-    <p v-if="alertType === AlertType.ED_WARN">
+    <p v-if="problem.kind === 'leavesTooLittle'">
       Your balance will go the minimum balance, which will drop your remaining
       balance to 0.<br />
       <a
@@ -11,40 +11,23 @@
         >What is Existential Deposit?</a
       >
     </p>
-    <p v-if="alertType === AlertType.FEE_FUNDS">
+    <p v-else-if="problem.kind === 'noFee'">
       Not enough {{ currency }} for the network fee. Fees are paid in
-      {{ currency }}, and {{ existentialBalance }} must stay in the account.
+      {{ currency }}, and {{ problem.minimum }} must stay in the account.
     </p>
-    <p v-if="alertType === AlertType.ERROR">{{ message }}</p>
-    <p v-if="alertType === AlertType.DESTINATION_BALANCE">
+    <p v-else-if="problem.kind === 'text'">{{ problem.text }}</p>
+    <p v-else-if="problem.kind === 'recipientTooLow'">
       Destination address doesnt have minimum balance, please send
-      {{ existentialBalance }} before sending any tokens.<br />
+      {{ problem.minimum }} before sending any tokens.<br />
     </p>
   </div>
 </template>
 
 <script setup lang="ts">
 import AlertIcon from '@action/icons/send/alert-icon.vue';
-import { AlertType } from '../../types';
-import { PropType } from 'vue';
-defineProps({
-  alertType: {
-    type: Number as PropType<AlertType>,
-    default: () => 0,
-  },
-  existentialBalance: {
-    type: String,
-    default: () => '0',
-  },
-  message: {
-    type: String,
-    default: () => '',
-  },
-  currency: {
-    type: String,
-    default: () => 'DOT',
-  },
-});
+import type { SubstrateProblem } from '../../../libs/send';
+
+defineProps<{ problem: SubstrateProblem; currency: string }>();
 </script>
 
 <style lang="less">

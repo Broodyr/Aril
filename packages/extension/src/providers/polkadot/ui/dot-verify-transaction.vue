@@ -75,8 +75,8 @@
         <send-alert
           v-if="shortage"
           style="margin: 0 0 8px"
-          :alert-type="AlertType.ERROR"
-          :message="shortage"
+          :problem="{ kind: 'text', text: shortage }"
+          :currency="network.currencyName"
         />
         <signing-rows :rows="shown.rows" />
         <signing-rows :rows="feeRows" />
@@ -124,7 +124,6 @@ import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import SendAlert from './send-transaction/components/send-alert.vue';
 import { formatFloatingPointValue } from '@action/utils/filters';
-import { AlertType } from './types';
 import { WindowPromiseHandler } from '@/libs/window-promise';
 import { DetailRow } from '@/libs/signing/types';
 import { useDescription } from '@/libs/signing/use-description';

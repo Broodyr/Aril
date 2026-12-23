@@ -1,6 +1,6 @@
 <template>
   <div class="container">
-    <div v-if="!!selected" class="send-transaction">
+    <div class="send-transaction">
       <div class="send-transaction__header">
         <h3>Send</h3>
         <a class="send-transaction__close" @click="close">
@@ -11,153 +11,144 @@
       <send-address-input
         ref="addressInputFrom"
         :from="true"
-        :value="addressFrom"
+        :value="view.from"
         :network="network"
         :disable-direct-input="true"
-        @click="toggleSelectContactFrom(true)"
-        @update:input-address="inputAddressFrom"
-        @toggle:show-contacts="toggleSelectContactFrom"
+        @click="open.from = true"
+        @toggle:show-contacts="open.from = $event"
       />
 
       <send-from-contacts-list
-        :show-accounts="isOpenSelectContactFrom"
+        :show-accounts="open.from"
         :account-info="accountInfo"
-        :address="addressFrom"
+        :address="view.from"
         :network="network"
-        @selected:account="selectAccountFrom"
-        @close="toggleSelectContactFrom"
+        @selected:account="selectFrom"
+        @close="open.from = $event"
       />
 
-      <send-address-input
-        ref="addressInputTo"
-        :value="addressTo"
-        :network="network"
-        @update:input-address="inputAddressTo"
-        @toggle:show-contacts="toggleSelectContactTo"
+      <send-load-error
+        v-if="view.loadError"
+        :error="view.loadError"
+        :cancel="close"
+        :retry="() => state.retry()"
       />
 
-      <send-contacts-list
-        :show-accounts="isOpenSelectContactTo"
-        :account-info="accountInfo"
-        :address="addressTo"
-        :network="network"
-        @selected:account="selectAccountTo"
-        @update:paste-from-clipboard="addressInputTo.pasteFromClipboard()"
-        @close="toggleSelectContactTo"
-      />
+      <template v-else>
+        <send-address-input
+          ref="addressInputTo"
+          :value="view.recipient.text"
+          :network="network"
+          @update:input-address="state.setRecipient($event)"
+          @toggle:show-contacts="open.to = $event"
+        />
 
-      <send-token-select
-        :token="selectedAsset"
-        @update:toggle-token-select="toggleSelectToken"
-      />
+        <send-contacts-list
+          :show-accounts="open.to"
+          :account-info="accountInfo"
+          :address="view.recipient.text"
+          :network="network"
+          @selected:account="selectTo"
+          @update:paste-from-clipboard="addressInputTo.pasteFromClipboard()"
+          @close="open.to = $event"
+        />
 
-      <assets-select-list
-        v-model="isOpenSelectToken"
-        :assets="accountAssets"
-        :is-loading="isLoadingAssets"
-        @update:select-asset="selectToken"
-      />
+        <send-name-note :recipient="view.recipient" :network="network" />
 
-      <send-input-amount
-        :amount="amount"
-        :show-max="true"
-        :price="selectedAsset.price"
-        :has-enough-balance="hasEnough"
-        @update:input-amount="inputAmount"
-        @update:input-set-max="setSendMax"
-      />
+        <send-token-select
+          :token="view.token ?? loadingToken"
+          @update:toggle-token-select="open.token = !open.token"
+        />
 
-      <send-fee-select
-        v-if="!edWarn"
-        :fee="fee ?? { nativeSymbol: props.network.currencyName }"
-      />
+        <assets-select-list
+          v-model="open.token"
+          :assets="view.tokens"
+          :is-loading="view.isLoading"
+          @update:select-asset="selectToken"
+        />
 
-      <send-alert
-        v-if="edWarn"
-        :alert-type="AlertType.ED_WARN"
-        :existential-balance="existentialBalance"
-      ></send-alert>
-      <send-alert
-        v-if="!destinationBalanceCheck"
-        :alert-type="AlertType.DESTINATION_BALANCE"
-        :existential-balance="nativeExistentialBalance"
-      ></send-alert>
-      <send-alert
-        v-if="!hasFeeFunds && !edWarn"
-        :alert-type="AlertType.FEE_FUNDS"
-        :existential-balance="nativeExistentialBalance"
-        :currency="network.currencyName"
-      ></send-alert>
-      <send-alert
-        v-if="loadError"
-        :alert-type="AlertType.ERROR"
-        :message="loadError"
-      ></send-alert>
+        <send-input-amount
+          :amount="fieldOf(plan.amount)"
+          :show-max="!!view.token"
+          :price="view.token?.price"
+          :value="
+            view.token
+              ? fromBase((plan.amount ?? 0n).toString(), view.token.decimals)
+              : '0'
+          "
+          :has-enough-balance="plan.hasEnough"
+          @update:input-amount="state.setAmount($event)"
+          @update:input-set-max="state.setMax()"
+        />
 
-      <div class="send-transaction__buttons">
-        <div class="send-transaction__buttons-cancel">
-          <base-button title="Cancel" :click="close" :no-background="true" />
+        <send-fee-select
+          v-if="!plan.problems.some(p => p.kind === 'leavesTooLittle')"
+          :fee="fee ?? { nativeSymbol: network.currencyName }"
+        />
+
+        <send-alert
+          v-for="problem in plan.problems"
+          :key="problem.kind"
+          :problem="problem"
+          :currency="network.currencyName"
+        />
+
+        <div class="send-transaction__buttons">
+          <div class="send-transaction__buttons-cancel">
+            <base-button title="Cancel" :click="close" :no-background="true" />
+          </div>
+          <div class="send-transaction__buttons-send">
+            <base-button
+              v-if="canRetry"
+              title="Try again"
+              :click="() => state.retry()"
+            />
+            <base-button
+              v-else
+              :title="titleOf(plan.amount)"
+              :click="send"
+              :disabled="!plan.canSend"
+            />
+          </div>
         </div>
-        <div class="send-transaction__buttons-send">
-          <base-button
-            :title="sendButtonTitle"
-            :click="sendAction"
-            :disabled="isDisabled"
-          />
-        </div>
-      </div>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, PropType, ref, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { debounce } from 'lodash';
+import { computed, PropType, ref } from 'vue';
 import CloseIcon from '@action/icons/common/close-icon.vue';
 import SendAddressInput from './components/send-address-input.vue';
 import SendContactsList from '@/providers/common/ui/send-transaction/send-contacts-list.vue';
 import SendFromContactsList from '@/providers/common/ui/send-transaction/send-from-contacts-list.vue';
+import SendLoadError from '@/providers/common/ui/send-transaction/send-load-error.vue';
+import SendNameNote from '@/providers/common/ui/send-transaction/send-name-note.vue';
 import SendTokenSelect from './components/send-token-select.vue';
 import AssetsSelectList from '@action/views/assets-select-list/index.vue';
 import SendInputAmount from '@/providers/common/ui/send-transaction/send-input-amount.vue';
 import SendFeeSelect from './components/send-fee-select.vue';
 import SendAlert from './components/send-alert.vue';
 import BaseButton from '@action/components/base-button/index.vue';
-import SubstrateApi from '@/providers/polkadot/libs/api';
-import { ApiPromise } from '@polkadot/api';
 import { AccountsHeaderData } from '@action/types/account';
-import { GasFeeInfo } from '@/providers/ethereum/ui/types';
-import { SubstrateNetwork } from '../../types/substrate-network';
-import { toBN } from 'web3-utils';
+import { fromBase, polkadotEncodeAddress } from '@enkryptcom/utils';
+import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
+import { toFeeInfo } from '@/providers/common/libs/fee-info';
+import { LONG_PATIENCE } from '@/providers/common/libs/send/waits';
 import {
-  formatFloatingPointValue,
-  isNumericPositive,
-} from '@/libs/utils/number-formatter';
-import { fromBase, toBase, isValidDecimals } from '@enkryptcom/utils';
-import BigNumber from 'bignumber.js';
-import { AlertType, VerifyTransactionParams } from '../types';
-import { routes as RouterNames } from '@/ui/action/router';
-import { SendOptions } from '@/types/base-token';
+  ConfirmParams,
+  useSend,
+} from '@/providers/common/ui/send-transaction/use-send';
+import { SubstrateNetwork } from '../../types/substrate-network';
 import { SubstrateToken } from '../../types/substrate-token';
 import { SubstrateNativeToken } from '../../types/substrate-native-token';
-import PublicKeyRing from '@/libs/keyring/public-keyring';
-import { polkadotEncodeAddress } from '@enkryptcom/utils';
-import { GenericNameResolver, CoinType } from '@/libs/name-resolver';
-import { trackSendEvents } from '@/libs/metrics';
-import { SendEventType } from '@/libs/metrics/types';
-import { BNType } from '@/providers/common/types';
-import RecentlySentAddressesState from '@/libs/recently-sent-addresses';
-import { fillPrices, worth } from '@/libs/market-data/prices';
-import { toFeeInfo } from '@/providers/common/libs/fee-info';
 import {
-  SubstrateAccountInfo,
-  canPayFee,
-  getChainExistentialDeposit,
-  getSendAllAmount,
-  getSpendable,
-  parseAccountInfo,
-} from '../../libs/transferable';
+  loadTokens,
+  planSend,
+  prepareSend,
+  SubstrateTerms,
+} from '../../libs/send';
+import type { SubstrateConfirmParams } from '../types';
 
 const props = defineProps({
   network: {
@@ -170,484 +161,81 @@ const props = defineProps({
   },
 });
 
-const route = useRoute();
-const router = useRouter();
-const nameResolver = new GenericNameResolver();
-
+const { network } = props;
 const addressInputTo = ref();
-const addressInputFrom = ref();
-const isOpenSelectContactFrom = ref(false);
-const isOpenSelectContactTo = ref(false);
-const addressFrom = ref(props.accountInfo.selectedAccount!.address);
-const addressTo = ref('');
-const isOpenSelectToken = ref(false);
-const amount = ref<string>();
-const accountAssets = ref<SubstrateToken[]>([]);
-/** in the network's coin */
-const networkFee = ref<string | null>(null);
-const fee = computed<GasFeeInfo | null>(() => {
-  const [coin] = accountAssets.value;
-  if (networkFee.value === null) return null;
-  return toFeeInfo(networkFee.value, coin?.symbol ?? '', coin?.price);
-});
-const selectedAsset = ref<SubstrateToken | Partial<SubstrateToken>>(
-  new SubstrateNativeToken({
-    icon: props.network.icon,
-    balance: '0',
-    name: 'loading',
-    symbol: 'loading',
-    decimals: 12,
-  }),
-);
-const hasEnough = ref(false);
-const destinationHasEnough = ref(true);
-const sendMax = ref(false);
-// Fork: the sender's system.account, for locks, ED and fee checks.
-const fromAccountInfo = ref<SubstrateAccountInfo | null>(null);
-const hasFeeFunds = ref(true);
-const loadError = ref('');
-// Fork: identify DOT by its class; upstream compared names and symbols,
-// which any Asset Hub asset can copy ("Polkadot" / "DOT").
-const isNative = computed(
-  () => selectedAsset.value instanceof SubstrateNativeToken,
-);
-// Fork: read from the chain; the configured values had drifted (Kusama's by a
-// factor of 10 too low, which let through sends the chain then refused).
-const chainEd = ref<BNType | null>(null);
-const networkEd = computed(
-  () => (chainEd.value ?? props.network.existentialDeposit)!,
-);
-const nativeExistentialBalance = computed(
-  () =>
-    `${fromBase(networkEd.value.toString(), props.network.decimals)} ${
-      props.network.currencyName
-    }`,
-);
-// Fork: what a send of the selected token can move; an ORML token's locks
-// count in its balance, and a send above them fails.
-const spendableAsset = computed(() =>
-  toBN(
-    (selectedAsset.value as SubstrateToken).spendable ??
-      selectedAsset.value.balance ??
-      0,
-  ),
-);
-// Fork: the minimum of the asset being sent (an asset's minBalance, not DOT's).
-const existentialBalance = computed(() =>
-  isNative.value
-    ? nativeExistentialBalance.value
-    : `${fromBase(
-        (selectedAsset.value.existentialDeposit ?? toBN(0)).toString(),
-        selectedAsset.value.decimals ?? 0,
-      )} ${selectedAsset.value.symbol ?? ''}`,
-);
-const selected: string = route.params.id as string;
-const isLoadingAssets = ref(true);
-
-const edWarn = computed(() => {
-  if (!fee.value) {
-    return undefined;
-  }
-
-  if (!amount.value) {
-    return false;
-  }
-
-  if (!isValidDecimals(amount.value ?? '0', selectedAsset.value.decimals!)) {
-    return false;
-  }
-
-  const rawAmount = toBN(
-    toBase(
-      isNumericPositive(amount.value.toString())
-        ? amount.value.toString()
-        : '0',
-      selectedAsset.value.decimals ?? 0,
-    ),
-  );
-  const ed = isNative.value
-    ? networkEd.value
-    : (selectedAsset.value.existentialDeposit ?? toBN(0));
-  const userBalance =
-    isNative.value && fromAccountInfo.value
-      ? getSpendable(fromAccountInfo.value)
-      : spendableAsset.value;
-
-  if (!sendMax.value && userBalance.sub(rawAmount).lte(ed)) {
-    return true;
-  }
-
-  // Fork: the fee is paid in DOT, so it only counts against a DOT send
-  // (upstream subtracted it in the asset's own units).
-  if (!isNative.value) return false;
-  const txFee = toBN(toBase(fee.value.nativeValue, props.network.decimals));
-  if (!sendMax.value && userBalance.sub(txFee).sub(rawAmount).lt(ed)) {
-    return true;
-  } else {
-    return false;
-  }
+const nameResolver = new GenericNameResolver();
+const loadingToken = new SubstrateNativeToken({
+  icon: network.icon,
+  balance: '0',
+  name: 'loading',
+  symbol: 'loading',
+  decimals: 12,
 });
 
-const isAddress = computed(() => {
+const isAddress = (text: string) => {
   try {
-    polkadotEncodeAddress(addressTo.value);
+    polkadotEncodeAddress(text);
     return true;
   } catch {
     return false;
   }
-});
-
-onMounted(() => {
-  isLoadingAssets.value = true;
-  trackSendEvents(SendEventType.SendOpen, { network: props.network.name });
-  fetchTokens();
-});
-
-const FEE_ERROR = "Couldn't get the network fee or your balance:";
-const validateFields = async () => {
-  try {
-    await validate();
-    if (loadError.value.startsWith(FEE_ERROR)) loadError.value = '';
-  } catch (e: any) {
-    // Fork: a failed balance or fee lookup used to leave Send greyed out
-    // with no reason given.
-    console.error(e);
-    hasEnough.value = false;
-    loadError.value = `${FEE_ERROR} ${e?.message ?? e}`;
-  }
 };
+/** Assets have a number; what is left are the coin and named tokens. */
+const tokenId = (token: SubstrateToken): string =>
+  token instanceof SubstrateNativeToken
+    ? 'coin'
+    : JSON.stringify([
+        (token as any).id,
+        (token as any).assetType,
+        (token as any).lookupValue,
+      ]);
 
-const validate = async () => {
-  if (selectedAsset.value && isAddress.value) {
-    destinationHasEnough.value = true;
-    if (!isValidDecimals(amount.value || '0', selectedAsset.value.decimals!)) {
-      hasEnough.value = false;
-      return;
-    }
+const {
+  state,
+  view,
+  open,
+  canRetry,
+  confirm,
+  close,
+  selectFrom,
+  selectTo,
+  selectToken,
+  fieldOf,
+  titleOf,
+} = useSend<SubstrateToken, SubstrateTerms>(
+  {
+    loadTokens: from => loadTokens(network, from),
+    tokenId,
+    isAddress,
+    lookUpName: name =>
+      nameResolver.resolveName(name, [network.name as CoinType, 'DOT', 'KSM']),
+    loadTerms: question => prepareSend(network, question),
+    patience: LONG_PATIENCE,
+  },
+  { network, accountInfo: () => props.accountInfo },
+);
 
-    const api = (await props.network.api()).api as ApiPromise;
-    await api.isReady;
-    const ed = getChainExistentialDeposit(
-      api,
-      props.network.existentialDeposit!,
-    );
-    chainEd.value = ed;
-
-    let rawAmount = toBN(
-      toBase(
-        amount.value && isNumericPositive(amount.value.toString())
-          ? amount.value.toString()
-          : '0',
-        selectedAsset.value.decimals!,
+const plan = computed(() => planSend(view.value, network));
+const fee = computed(() =>
+  plan.value.fee === undefined
+    ? null
+    : toFeeInfo(
+        fromBase(plan.value.fee.toString(), network.decimals),
+        network.currencyName,
+        view.value.coin?.price,
       ),
-    );
+);
 
-    const sendOptions: SendOptions | undefined = sendMax.value
-      ? { type: 'all' }
-      : undefined;
-    const info = parseAccountInfo(
-      await api.query.system.account(addressFrom.value),
-    );
-    fromAccountInfo.value = info;
-    const addressToBalance = await api.query.system
-      .account(addressTo.value)
-      .then((res: any) => {
-        const {
-          data: { free: currentFree },
-        } = res;
-        return currentFree as BNType;
-      });
-    if (addressToBalance.lt(ed)) {
-      destinationHasEnough.value = false;
-    }
-    const tx = await selectedAsset.value.send!(
-      api,
-      addressTo.value,
-      rawAmount.toString(),
-      sendOptions,
-    );
-    const { partialFee } = (
-      await tx.paymentInfo(props.accountInfo.selectedAccount!.address)
-    ).toJSON();
-    const rawFee = toBN(partialFee?.toString() ?? '0');
-    // Fork: DOT sends are checked against the spendable balance (free minus
-    // locks), and Max shows what transferAll will actually move.
-    const rawBalance = isNative.value
-      ? getSpendable(info)
-      : spendableAsset.value;
-    if (sendMax.value && isNative.value) {
-      rawAmount = getSendAllAmount(info, ed, rawFee);
-      amount.value = fromBase(
-        rawAmount.toString(),
-        selectedAsset.value.decimals!,
-      );
-    }
-    const nativeAsset = accountAssets.value[0];
-    // Fork: every send's fee is paid in DOT, keeping locks and the ED;
-    // upstream never checked this for asset (USDC) sends.
-    hasFeeFunds.value = canPayFee(info, ed, rawFee);
-    if (rawAmount.lten(0)) {
-      hasEnough.value = false;
-    } else if (isNative.value && sendMax.value) {
-      hasEnough.value = hasFeeFunds.value;
-    } else if (isNative.value && rawAmount.add(rawFee).gt(rawBalance)) {
-      hasEnough.value = false;
-    } else if (!isNative.value && rawAmount.gt(rawBalance)) {
-      hasEnough.value = false;
-    } else {
-      hasEnough.value = true;
-    }
-
-    const txFeeHuman = fromBase(
-      partialFee?.toString() ?? '',
-      nativeAsset.decimals!,
-    );
-
-    networkFee.value = txFeeHuman;
-  }
-};
-watch([selectedAsset, addressTo], validateFields);
-
-watch(addressFrom, () => {
-  fetchTokens();
-});
-
-const fetchTokens = async () => {
-  loadError.value = '';
-  // Fork: a failed lookup used to leave the token selector loading forever.
-  const onError = (e: any) => {
-    console.error(e);
-    isLoadingAssets.value = false;
-    loadError.value = `Couldn't load your balances: ${e?.message ?? e}`;
+const send = () => {
+  const { terms, coin } = view.value;
+  if (!plan.value.canSend || !terms) return;
+  const transaction: Omit<SubstrateConfirmParams, keyof ConfirmParams> = {
+    call: terms.call,
+    toAddress: view.value.recipient.address!,
+    fee: terms.fee.toString(),
+    coinPrice: coin?.price ?? null,
   };
-  let networkApi: SubstrateApi;
-  let networkAssets: SubstrateToken[];
-  try {
-    networkApi = (await props.network.api()) as SubstrateApi;
-    networkAssets = (await props.network.getAllTokens(
-      addressFrom.value,
-    )) as SubstrateToken[];
-  } catch (e) {
-    return onError(e);
-  }
-  const balancePromises = networkAssets.map(asset => {
-    if (!asset.balance) {
-      return asset.getLatestUserBalance(networkApi.api, addressFrom.value);
-    }
-
-    return Promise.resolve(asset.balance);
-  });
-
-  Promise.all(balancePromises).then(() => {
-    const nonZeroAssets = networkAssets.filter(
-      asset => !toBN(asset.balance ?? '0').isZero(),
-    );
-
-    if (nonZeroAssets.length == 0) {
-      nonZeroAssets.push(networkAssets[0]);
-    }
-
-    selectedAsset.value = nonZeroAssets[0];
-    accountAssets.value = nonZeroAssets;
-    fillPrices(accountAssets.value);
-
-    isLoadingAssets.value = false;
-  }, onError);
-};
-
-const close = () => {
-  trackSendEvents(SendEventType.SendDecline, {
-    network: props.network.name,
-  });
-  router.go(-1);
-};
-
-const inputAddressFrom = (text: string) => {
-  addressFrom.value = text;
-};
-
-const inputAddressTo = (text: string) => {
-  const debounceResolve = debounce(() => {
-    nameResolver
-      .resolveName(text, [props.network.name as CoinType, 'DOT', 'KSM'])
-      .then(resolved => {
-        if (resolved) {
-          addressTo.value = resolved;
-        }
-      });
-  }, 500);
-  debounceResolve();
-  addressTo.value = text;
-};
-
-const toggleSelectContactFrom = (open: boolean) => {
-  isOpenSelectContactFrom.value = open;
-};
-
-const toggleSelectContactTo = (open: boolean) => {
-  isOpenSelectContactTo.value = open;
-};
-
-const toggleSelectToken = () => {
-  isOpenSelectToken.value = !isOpenSelectToken.value;
-};
-
-const selectAccountFrom = (account: string) => {
-  addressFrom.value = account;
-  isOpenSelectContactFrom.value = false;
-};
-
-const selectAccountTo = (account: string) => {
-  addressTo.value = account;
-  isOpenSelectContactTo.value = false;
-};
-
-const selectToken = (token: SubstrateToken | Partial<SubstrateToken>) => {
-  selectedAsset.value = token;
-  isOpenSelectToken.value = false;
-};
-
-const inputAmount = (inputAmount: string) => {
-  if (inputAmount === '') {
-    inputAmount = '0';
-  }
-  const inputAmountBn = new BigNumber(inputAmount);
-  sendMax.value = false;
-  amount.value = inputAmountBn.lt(0) ? '0' : inputAmount;
-  validateFields();
-};
-
-const sendButtonTitle = computed(() => {
-  let title = 'Send';
-  if (Number(amount.value ?? '0') > 0)
-    title =
-      'Send ' +
-      formatFloatingPointValue(amount.value!).value +
-      ' ' +
-      selectedAsset.value?.symbol!.toUpperCase();
-  return title;
-});
-
-const setSendMax = () => {
-  if (selectedAsset.value) {
-    const humanBalance = fromBase(
-      isNative.value
-        ? selectedAsset.value.balance!
-        : spendableAsset.value.toString(),
-      selectedAsset.value.decimals!,
-    );
-    amount.value = humanBalance;
-    sendMax.value = true;
-    validateFields();
-  }
-};
-
-const destinationBalanceCheck = computed(() => {
-  if (
-    selectedAsset.value &&
-    accountAssets.value &&
-    accountAssets.value.length
-  ) {
-    if (!isNative.value) return destinationHasEnough.value;
-    else {
-      const checkedValue = amount.value?.toString() ?? '0';
-      const rawAmount = toBN(
-        toBase(
-          isNumericPositive(checkedValue) ? checkedValue : '0',
-          selectedAsset.value.decimals ?? 0,
-        ),
-      );
-      return destinationHasEnough.value || rawAmount.gte(networkEd.value);
-    }
-  }
-  return true;
-});
-const isDisabled = computed(() => {
-  let isDisabled = true;
-
-  let addressIsValid = false;
-  try {
-    props.network.displayAddress(addressTo.value);
-    addressIsValid = true;
-  } catch {
-    addressIsValid = false;
-  }
-  if (
-    amount.value !== undefined &&
-    amount.value !== '' &&
-    isNumericPositive(amount.value) &&
-    hasEnough.value &&
-    addressIsValid &&
-    !edWarn.value &&
-    edWarn.value !== undefined &&
-    destinationBalanceCheck.value &&
-    hasFeeFunds.value &&
-    !loadError.value
-  )
-    isDisabled = false;
-  return isDisabled;
-});
-
-const recentlySentAddresses = new RecentlySentAddressesState();
-
-const sendAction = async () => {
-  await recentlySentAddresses.addRecentlySentAddress(
-    props.network,
-    addressTo.value,
-  );
-
-  const sendAmount = toBase(amount.value!, selectedAsset.value.decimals!);
-
-  const sendOptions: SendOptions | undefined = sendMax.value
-    ? { type: 'all' }
-    : undefined;
-
-  const api = (await props.network.api()).api as ApiPromise;
-  await api.isReady;
-
-  const tx = await selectedAsset.value?.send!(
-    api,
-    addressTo.value,
-    sendAmount,
-    sendOptions,
-  );
-  const keyring = new PublicKeyRing();
-  const fromAccount = await keyring.getAccount(
-    polkadotEncodeAddress(addressFrom.value),
-  );
-  const txVerifyInfo: VerifyTransactionParams = {
-    TransactionData: {
-      from: fromAccount.address,
-      to: addressTo.value,
-      data: tx.toHex() as `0x{string}`,
-      value: amount.value!,
-    },
-    toToken: {
-      amount: toBase(amount.value!, selectedAsset.value.decimals!),
-      decimals: selectedAsset.value.decimals!,
-      icon: selectedAsset.value.icon as string,
-      symbol: selectedAsset.value.symbol || 'unknown',
-      valueUSD: worth(amount.value!, selectedAsset.value.price) ?? null,
-      name: selectedAsset.value.name || '',
-      price: selectedAsset.value.price ?? null,
-    },
-    fromAddress: fromAccount.address,
-    fromAddressName: fromAccount.name,
-    txFee: fee.value!,
-    toAddress: addressTo.value,
-  };
-
-  const routedRoute = router.resolve({
-    name: RouterNames.verify.name,
-    query: {
-      id: selected,
-      txData: Buffer.from(JSON.stringify(txVerifyInfo), 'utf8').toString(
-        'base64',
-      ),
-    },
-  });
-
-  router.push(routedRoute);
+  confirm(transaction);
 };
 </script>
 
