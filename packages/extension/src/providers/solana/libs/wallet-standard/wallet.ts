@@ -31,7 +31,7 @@ import {
   type StandardEventsOnMethod,
 } from '@wallet-standard/features';
 import { EnkryptWalletAccount } from './account.js';
-import { icon } from './icon.js';
+import { WALLET_ICON } from '@/libs/wallet-icon';
 import { isSolanaChain, SOLANA_CHAINS } from './solana.js';
 import type { Enkrypt } from './window.js';
 import { EmitEvent } from '@/providers/ethereum/types/index.js';
@@ -62,7 +62,7 @@ export class EnkryptWallet implements Wallet {
   } = {};
   readonly #version = '1.0.0' as const;
   readonly #name = 'Enkrypt' as const;
-  readonly #icon = icon;
+  readonly #icon = WALLET_ICON;
   #accounts: EnkryptWalletAccount[] | null = null;
   readonly #enkrypt: Enkrypt;
 

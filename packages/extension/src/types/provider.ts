@@ -89,7 +89,7 @@ export interface ProviderOptions {
 export interface EIP6963ProviderInfo {
   uuid: string;
   name: string;
-  icon: `data:image/svg+xml;base64,${string}`;
+  icon: `data:image/${string}`;
   rdns: string;
 }
 
