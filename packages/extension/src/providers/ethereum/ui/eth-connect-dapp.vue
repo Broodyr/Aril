@@ -43,6 +43,17 @@
         </div>
 
         <div
+          v-if="isChecking || keyWarning"
+          class="provider-connect-dapp__key-warning"
+        >
+          <p v-if="isChecking">
+            Checking what this account holds and whether its public key has been
+            seen before…
+          </p>
+          <p v-else>{{ keyWarning }}</p>
+        </div>
+
+        <div
           class="provider-connect-dapp__permissions"
           :class="{ restricted: isRestricted }"
         >
@@ -66,16 +77,6 @@
               for assistance.
             </p>
           </div>
-        </div>
-        <div
-          v-if="isChecking || keyWarning"
-          class="provider-connect-dapp__key-warning"
-        >
-          <p v-if="isChecking">
-            Checking what this account holds and whether its public key has been
-            seen before…
-          </p>
-          <p v-else>{{ keyWarning }}</p>
         </div>
       </div>
 
@@ -286,6 +287,11 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
     align-items: center;
     gap: 4px;
     margin-bottom: 20px;
+  }
+
+  // Fork: above the permissions, where it is in view
+  &__connection-viz + &__key-warning {
+    margin: 0 0 12px 0;
   }
 
   &__card {

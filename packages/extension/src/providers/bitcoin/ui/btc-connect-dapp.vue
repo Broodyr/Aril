@@ -34,14 +34,6 @@
         />
       </div>
 
-      <div class="provider-connect-dapp__info">
-        <info-icon-gray />
-        <p>
-          This will reveal your public address, its public key, your wallet
-          balance and activity to {{ Options.site }}
-        </p>
-      </div>
-
       <div
         v-if="isChecking || keyWarning"
         class="provider-connect-dapp__key-warning"
@@ -51,6 +43,14 @@
           seen before…
         </p>
         <p v-else>{{ keyWarning }}</p>
+      </div>
+
+      <div class="provider-connect-dapp__info">
+        <info-icon-gray />
+        <p>
+          This will reveal your public address, its public key, your wallet
+          balance and activity to {{ Options.site }}
+        </p>
       </div>
 
       <modal-accounts
