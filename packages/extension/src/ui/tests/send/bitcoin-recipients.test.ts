@@ -71,6 +71,10 @@ describe.each(RECIPIENTS)('to %s', (_type, to, minimum) => {
     );
     await page.setAmount(`0.00000${minimum}`);
     await settle();
+    expect(page.text()).not.toContain('Minimum amount');
+    // the fee is a large part of so little
+    page.all('.send-consent input')[0].click();
+    await settle();
     expect(page.isOn()).toBe(true);
   });
 });
