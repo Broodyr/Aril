@@ -1,6 +1,6 @@
 <template>
   <div class="lock-screen-timer">
-    <logo-big class="lock-screen-timer__logo" />
+    <logo :height="40" class="lock-screen-timer__logo" />
     <p>You need to wait until entering password again</p>
     <h4>
       {{ timer == 60 ? '1:00' : '0:' + (timer > 9 ? timer : '0' + timer) }}
@@ -10,7 +10,7 @@
 
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue';
-import LogoBig from '@action/icons/common/logo-big.vue';
+import Logo from '@action/icons/common/logo.vue';
 const timer = ref(60);
 onMounted(() => {
   updateTimer();

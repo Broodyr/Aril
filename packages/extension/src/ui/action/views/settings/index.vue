@@ -7,7 +7,6 @@
         @action:reset="resetAction"
         @action:general="generalAction"
         @action:recovery-phrase="recoveryPhraseAction"
-        @action:support="supportAction"
         @window:close="close"
       />
       <settings-general
@@ -67,10 +66,6 @@ const recoveryPhraseAction = (phrase: MnemonicWithExtraWord) => {
 const resetAction = () => {
   setAllToFalse();
   isReset.value = true;
-};
-
-const supportAction = () => {
-  window.open('mailto:support@enkrypt.com', '_blank', 'noopener');
 };
 
 const generalAction = () => {

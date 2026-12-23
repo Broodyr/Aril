@@ -412,7 +412,7 @@ onMounted(() => {
 
     &:hover {
       background: @primaryBg;
-      border-color: rgba(98, 126, 234, 0.2);
+      border-color: @black02;
       box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
       transform: translateY(-1px);
     }
@@ -465,7 +465,7 @@ onMounted(() => {
           gap: 4px;
 
           .error {
-            color: #dc2626;
+            color: @dangerText;
             font-weight: 500;
           }
           .dropped {
@@ -476,7 +476,7 @@ onMounted(() => {
           &.network-activity__transaction-info-lookalike {
             display: block;
             margin-top: 2px;
-            color: #d97706;
+            color: @warningText;
             font-weight: 500;
           }
         }

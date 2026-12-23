@@ -2,7 +2,7 @@
   <div class="unlock-keyring">
     <common-popup>
       <template #header>
-        <sign-logo class="common-popup__logo" />
+        <logo class="common-popup__logo" />
       </template>
       <template #content>
         <div class="unlock-keyring__content">
@@ -70,7 +70,7 @@ import { WindowPromiseHandler } from '@/libs/window-promise';
 import { InternalMethods } from '@/types/messenger';
 import { ProviderRequestOptions } from '@/types/provider';
 import CommonPopup from '@action/views/common-popup/index.vue';
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import LockScreenPasswordInput from '@action/views/lock-screen/components/lock-screen-password-input.vue';
 import ModalForgot from '@action/views/modal-forgot/index.vue';
@@ -143,12 +143,12 @@ const toggleForgot = () => {
     width: 72px;
     height: 72px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #7c3aed 0%, #6366f1 50%, #8b5cf6 100%);
+    background: @primaryGradient;
     display: flex;
     align-items: center;
     justify-content: center;
     margin-bottom: 24px;
-    box-shadow: 0 8px 24px rgba(124, 58, 237, 0.3);
+    box-shadow: 0 8px 24px color-mix(in srgb, @primary 30%, transparent);
 
     svg {
       color: white;
@@ -220,11 +220,6 @@ const toggleForgot = () => {
       max-width: 100% !important;
     }
 
-    &__logo {
-      width: 80px !important;
-      height: auto !important;
-    }
-
     &__buttons {
       display: none !important;
       height: 0 !important;
@@ -251,8 +246,8 @@ const toggleForgot = () => {
     transition: all 0.2s ease;
 
     &:focus-within {
-      border-color: @primary;
-      box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.1);
+      border-color: @focus;
+      box-shadow: 0 0 0 3px @gray01;
     }
 
     &__input {

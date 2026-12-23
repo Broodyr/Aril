@@ -427,8 +427,8 @@ onUnmounted(() => {
     height: 180px;
     background: linear-gradient(
       180deg,
-      rgba(98, 126, 234, 0.06) 0%,
-      rgba(138, 100, 220, 0.04) 50%,
+      color-mix(in srgb, @primary 6%, transparent) 0%,
+      color-mix(in srgb, @primary 4%, transparent) 50%,
       transparent 100%
     );
     pointer-events: none;

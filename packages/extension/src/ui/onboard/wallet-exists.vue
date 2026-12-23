@@ -7,8 +7,8 @@
     </p>
     <p v-else>Nothing was changed.</p>
     <p>
-      Open Enkrypt from the toolbar to use your wallet. To set up a different
-      one, reset this one there first.
+      Open Aril from the toolbar to use your wallet. To set up a different one,
+      reset this one there first.
     </p>
     <base-button title="Close" :click="close" />
   </div>

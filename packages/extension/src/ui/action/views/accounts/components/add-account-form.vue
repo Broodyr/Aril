@@ -177,7 +177,7 @@ const addAccount = async () => {
     flex-direction: row;
     margin-bottom: 16px;
     &.focus {
-      border: 2px solid @primary;
+      border: 2px solid @focus;
     }
     img {
       width: 32px;

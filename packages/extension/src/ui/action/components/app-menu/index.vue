@@ -6,7 +6,7 @@
     <!-- Networks Search  -->
     <div class="app__menu-row" :class="{ border: orderedNetworks.length > 9 }">
       <div class="app__menu-row">
-        <logo-min v-if="isExpanded" class="app__menu-logo" />
+        <logo v-if="isExpanded" class="app__menu-logo" />
         <button
           v-else
           @click="setExpanded(true)"
@@ -42,7 +42,7 @@
             class="app__menu-dropdown-link"
             @click="emit('action:lock-enkrypt')"
           >
-            <hold-icon /> <span>Lock Enkrypt</span>
+            <hold-icon /> <span>Lock Aril</span>
           </button>
           <button class="app__menu-dropdown-link" @click="settingsAction">
             <settings-icon /> <span>Settings</span>
@@ -178,7 +178,7 @@ import AppMenuSort from './components/app-menu-sort.vue';
 import BaseSearch from '@action/components/base-search/index.vue';
 import MoreIcon from '@action/icons/actions/more.vue';
 import HoldIcon from '@action/icons/common/hold-icon.vue';
-import LogoMin from '@action/icons/common/logo-min.vue';
+import Logo from '@action/icons/common/logo.vue';
 import ManageNetworksIcon from '@action/icons/common/manage-networks-icon.vue';
 import SettingsIcon from '@action/icons/common/settings-icon.vue';
 import draggable from 'vuedraggable';
@@ -513,7 +513,7 @@ const updateGradient = (newGradient: string) => {
   //hack may be there is a better way. less.modifyVars doesnt work
   if (appMenuRef.value)
     (appMenuRef.value as HTMLElement).style.background =
-      `var(--enkrypt-radialBg), linear-gradient(180deg, ${newGradient} 80%, #684CFF 100%)`;
+      `var(--enkrypt-radialBg), linear-gradient(180deg, ${newGradient} 80%, var(--enkrypt-primary) 100%)`;
 };
 </script>
 

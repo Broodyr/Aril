@@ -117,7 +117,7 @@ const model = defineModel<boolean>();
     flex-direction: row;
     background: linear-gradient(
       180deg,
-      rgba(98, 126, 234, 0.06) 0%,
+      color-mix(in srgb, @primary 6%, transparent) 0%,
       transparent 100%
     );
     position: relative;
@@ -133,7 +133,7 @@ const model = defineModel<boolean>();
       background: linear-gradient(
         90deg,
         transparent,
-        rgba(98, 126, 234, 0.3),
+        color-mix(in srgb, @primary 30%, transparent),
         transparent
       );
       border-radius: 2px;

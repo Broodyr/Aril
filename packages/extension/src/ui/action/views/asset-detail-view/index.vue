@@ -122,7 +122,7 @@ const props = defineProps({
 });
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
 const color = computed(() =>
-  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#ef4444',
+  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#e5431a',
 );
 // prices come after the balances
 const option = computed(() => ({
@@ -243,8 +243,8 @@ const model = defineModel<boolean>();
     padding: 16px;
     background: linear-gradient(
       135deg,
-      rgba(117, 89, 209, 0.04) 0%,
-      rgba(117, 89, 209, 0.02) 100%
+      color-mix(in srgb, @primary 4%, transparent) 0%,
+      color-mix(in srgb, @primary 2%, transparent) 100%
     );
     border-radius: 12px;
     margin-bottom: 16px;
@@ -292,8 +292,8 @@ const model = defineModel<boolean>();
     }
 
     &.is-negative {
-      background: rgba(239, 68, 68, 0.12);
-      color: #dc2626;
+      background: color-mix(in srgb, @error 12%, transparent);
+      color: @dangerText;
     }
   }
 
@@ -371,7 +371,7 @@ const model = defineModel<boolean>();
 
     svg {
       flex-shrink: 0;
-      color: #d97706;
+      color: @warningText;
       margin-top: 1px;
     }
 

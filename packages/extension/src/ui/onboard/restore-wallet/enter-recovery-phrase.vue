@@ -141,7 +141,7 @@ store.setExtraWord('');
 
     &:active,
     &:focus {
-      border: 2px solid @primary;
+      border: 2px solid @focus;
     }
   }
 
@@ -202,7 +202,7 @@ store.setExtraWord('');
 
       &:active,
       &:focus {
-        border: 2px solid @primary;
+        border: 2px solid @focus;
       }
     }
   }

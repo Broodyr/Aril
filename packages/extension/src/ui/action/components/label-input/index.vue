@@ -101,7 +101,7 @@ const changeFocus = () => {
     box-sizing: border-box;
 
     &.focus {
-      border: 2px solid @primary;
+      border: 2px solid @focus;
       padding: 9px 11px 9px 11px;
     }
     &.error {

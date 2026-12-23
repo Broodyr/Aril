@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
       <div class="common-popup__network">
         <img :src="network.icon" />
         <p>{{ network.name_long }}</p>
@@ -124,7 +124,7 @@
 
 <script setup lang="ts">
 import { ref, computed, ComponentPublicInstance, onBeforeMount } from 'vue';
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SigningNotices from '@action/views/common-popup/signing-notices.vue';
@@ -492,7 +492,7 @@ const deny = async () => {
 @import '@action/styles/theme.less';
 @import '@/providers/common/ui/styles/verify-transaction.less';
 .make-me-red {
-  color: #f0580c !important;
+  color: @dangerText !important;
 }
 .mint,
 .no-changes {

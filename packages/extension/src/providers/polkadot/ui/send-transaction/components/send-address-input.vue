@@ -112,17 +112,17 @@ const changeFocus = (val: FocusEvent) => {
   flex-direction: row;
   position: relative;
   transition: all 200ms ease-in-out;
-  box-shadow: 0 2px 8px rgba(98, 126, 234, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 
   &:hover {
-    border-color: rgba(98, 126, 234, 0.25);
-    box-shadow: 0 2px 8px rgba(98, 126, 234, 0.08);
+    border-color: @black02;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   }
 
   &.focus {
-    border: 2px solid @primary;
+    border: 2px solid @focus;
     padding: 15px;
-    box-shadow: 0 0 0 3px rgba(98, 126, 234, 0.12);
+    box-shadow: 0 0 0 3px @gray01;
     width: calc(~'100% - 62px');
     margin: 12px 31px 8px 31px;
     z-index: 104;

@@ -292,7 +292,7 @@ const pasteFromClipboard = () => {
       justify-content: center;
       align-items: center;
       padding: 8px 14px;
-      background: rgba(98, 126, 234, 0.08);
+      background: color-mix(in srgb, @primary 8%, transparent);
       border-radius: 10px;
       font-style: normal;
       font-weight: 600;
@@ -310,7 +310,7 @@ const pasteFromClipboard = () => {
       }
 
       &:hover {
-        background: rgba(98, 126, 234, 0.15);
+        background: color-mix(in srgb, @primary 15%, transparent);
       }
     }
   }
@@ -321,8 +321,8 @@ const pasteFromClipboard = () => {
       height: 56px;
       background: linear-gradient(
         135deg,
-        rgba(98, 126, 234, 0.08) 0%,
-        rgba(138, 100, 220, 0.05) 100%
+        color-mix(in srgb, @primary 8%, transparent) 0%,
+        color-mix(in srgb, @primary 5%, transparent) 100%
       );
       box-sizing: border-box;
       padding: 14px 56px;

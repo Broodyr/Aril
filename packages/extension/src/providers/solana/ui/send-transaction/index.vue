@@ -375,12 +375,12 @@ const send = () => {
       :deep(.base-button) {
         border-radius: 12px;
         font-weight: 600;
-        box-shadow: 0 4px 12px rgba(98, 126, 234, 0.3);
+        box-shadow: 0 4px 12px color-mix(in srgb, @primary 30%, transparent);
         transition: all 200ms ease-in-out;
 
         &:hover:not(:disabled) {
           transform: translateY(-1px);
-          box-shadow: 0 6px 16px rgba(98, 126, 234, 0.4);
+          box-shadow: 0 6px 16px color-mix(in srgb, @primary 40%, transparent);
         }
 
         &:active:not(:disabled) {
@@ -413,8 +413,8 @@ const send = () => {
     &-spinner {
       width: 48px;
       height: 48px;
-      border: 3px solid rgba(98, 126, 234, 0.15);
-      border-top-color: #627eea;
+      border: 3px solid color-mix(in srgb, @primary 15%, transparent);
+      border-top-color: @primary;
       border-radius: 50%;
       animation: spin 1s linear infinite;
     }

@@ -18,8 +18,8 @@
     />
     <div class="settings__label">
       <p>
-        Pause Enkrypt interactions with Ethereum DApps if you are using other
-        web3 extensions
+        Pause Aril interactions with Ethereum DApps if you are using other web3
+        extensions
       </p>
     </div>
 
@@ -38,7 +38,7 @@
       @update:check="toggleUnisatEnable"
     />
     <div class="settings__label">
-      <p>Enable Enkrypt act like Unisat wallet for dapps</p>
+      <p>Let Aril act like the Unisat wallet for DApps</p>
     </div>
 
     <!-- <base-select
@@ -49,7 +49,7 @@
     ></base-select> -->
 
     <!-- <div class="settings__label">
-      <p>Set the idle time in minutes before Enkrypt will become locked.</p>
+      <p>Set the idle time in minutes before Aril will become locked.</p>
     </div> -->
   </div>
 </template>

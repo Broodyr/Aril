@@ -105,7 +105,7 @@ const changeFocus = () => {
   height: 96px;
   margin: 4px 24px 8px 24px;
   box-sizing: border-box;
-  border: 1.5px solid rgba(98, 126, 234, 0.15);
+  border: 1.5px solid @black01;
   border-radius: 16px;
   width: calc(~'100% - 48px');
   padding: 16px 20px;
@@ -115,15 +115,15 @@ const changeFocus = () => {
   flex-direction: column;
   position: relative;
   transition: all 200ms ease-in-out;
-  box-shadow: 0 2px 8px rgba(98, 126, 234, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 
   &:hover {
-    border-color: rgba(98, 126, 234, 0.25);
+    border-color: @black02;
   }
 
   &.focus {
-    border: 2px solid @primary;
-    box-shadow: 0 0 0 3px rgba(98, 126, 234, 0.12);
+    border: 2px solid @focus;
+    box-shadow: 0 0 0 3px @gray01;
     padding: 15px 19px;
   }
 
@@ -209,7 +209,7 @@ const changeFocus = () => {
     padding: 0 14px;
     right: 16px;
     top: 20px;
-    background: linear-gradient(135deg, #627eea 0%, #8a64dc 100%);
+    background: @primaryGradient;
     border-radius: 10px;
     font-style: normal;
     font-weight: 600;
@@ -223,18 +223,18 @@ const changeFocus = () => {
     cursor: pointer;
     display: block;
     transition: all 200ms ease-in-out;
-    box-shadow: 0 2px 6px rgba(98, 126, 234, 0.3);
+    box-shadow: 0 2px 6px color-mix(in srgb, @primary 30%, transparent);
     z-index: 10;
     pointer-events: auto;
 
     &:hover {
       transform: translateY(-1px);
-      box-shadow: 0 4px 12px rgba(98, 126, 234, 0.4);
+      box-shadow: 0 4px 12px color-mix(in srgb, @primary 40%, transparent);
     }
 
     &:active {
       transform: translateY(0);
-      box-shadow: 0 1px 4px rgba(98, 126, 234, 0.3);
+      box-shadow: 0 1px 4px color-mix(in srgb, @primary 30%, transparent);
     }
   }
 }

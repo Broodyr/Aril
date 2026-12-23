@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
       <div class="common-popup__network">
         <img :src="network.icon" />
         <p>{{ network.name_long }}</p>
@@ -206,7 +206,7 @@
 
 <script setup lang="ts">
 import { ref, computed, ComponentPublicInstance, onBeforeMount } from 'vue';
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import RightChevron from '@action/icons/common/right-chevron.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
@@ -615,8 +615,8 @@ const toggleData = () => {
     padding: 10px 14px;
     background: linear-gradient(
       135deg,
-      rgba(117, 89, 209, 0.08) 0%,
-      rgba(117, 89, 209, 0.03) 100%
+      color-mix(in srgb, @primary 8%, transparent) 0%,
+      color-mix(in srgb, @primary 3%, transparent) 100%
     );
     border-radius: 10px;
     width: 100%;
@@ -668,12 +668,12 @@ const toggleData = () => {
   // Amount Card
   &__amount-card {
     width: 100%;
-    background: linear-gradient(135deg, #7c3aed 0%, #6366f1 50%, #8b5cf6 100%);
+    background: @primaryGradient;
     border-radius: 16px;
     padding: 16px;
     margin-bottom: 14px;
     box-sizing: border-box;
-    box-shadow: 0 4px 20px rgba(124, 58, 237, 0.25);
+    box-shadow: 0 4px 20px color-mix(in srgb, @primary 25%, transparent);
   }
 
   &__amount-label {
@@ -821,7 +821,7 @@ const toggleData = () => {
     letter-spacing: 0.05em;
 
     &.from {
-      background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+      background: @primaryGradient;
       color: white;
     }
 
@@ -912,8 +912,8 @@ const toggleData = () => {
       transition: all 0.2s ease;
 
       &:hover {
-        border-color: @primary;
-        box-shadow: 0 0 0 3px rgba(117, 89, 209, 0.08);
+        border-color: @black02;
+        box-shadow: 0 0 0 3px @gray01;
       }
     }
   }
@@ -984,11 +984,6 @@ const toggleData = () => {
 
   &__content {
     max-width: 100% !important;
-  }
-
-  &__logo {
-    width: 70px !important;
-    height: auto !important;
   }
 
   &__network {

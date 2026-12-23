@@ -3,9 +3,9 @@
     <settings-inner-header v-bind="$attrs" :is-reset="true" />
     <div class="reset-wallet__wrap">
       <p class="reset-wallet__description">
-        Resetting your wallet will clear all information from Enkrypt and take
-        you back to create/recover wallet screen. You will be able to fully
-        restore your wallet with your recovery phrase.
+        Resetting your wallet will clear all information from Aril and take you
+        back to create/recover wallet screen. You will be able to fully restore
+        your wallet with your recovery phrase.
       </p>
 
       <div class="reset-wallet__alert">

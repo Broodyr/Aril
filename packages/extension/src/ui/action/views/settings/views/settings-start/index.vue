@@ -5,15 +5,15 @@
     <div class="settings__block">
       <settings-button title="General" @click="$emit('action:general')" />
       <settings-button
-        title="Contact support"
+        title="Source code"
         :is-link="true"
-        @click="contactSupport"
+        @click="openSource"
       />
     </div>
 
     <div class="settings__block">
       <settings-button
-        title="Privacy and terms"
+        title="MyEtherWallet's privacy policy"
         :is-link="true"
         @click="privacyAction"
       />
@@ -30,7 +30,7 @@
 
     <div class="settings__copyright">
       <p>Version {{ version }} ({{ buildTime }})</p>
-      <p>© {{ new Date().getFullYear() }} by MyEtherWallet Inc.</p>
+      <p>Based on Enkrypt by MyEtherWallet Inc.</p>
     </div>
 
     <modal-sign
@@ -62,10 +62,10 @@ const version = __PACKAGE_VERSION__;
 const buildTime = __BUILD_TIME__;
 defineEmits<{
   (e: 'action:reset'): void;
-  (e: 'action:support'): void;
   (e: 'action:general'): void;
 }>();
 
+// its servers give the balances and pass on the transactions
 const privacyAction = () => {
   window.open(
     'https://www.myetherwallet.com/privacy-policy',
@@ -74,9 +74,9 @@ const privacyAction = () => {
   );
 };
 
-const contactSupport = () => {
+const openSource = () => {
   window.open(
-    'https://www.enkrypt.com/?ref=enkrypt_help',
+    'https://github.com/Broodyr/Enkrypt-Minified',
     '_blank',
     'noopener',
   );

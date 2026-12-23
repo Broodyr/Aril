@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo"></sign-logo>
+      <logo class="common-popup__logo" />
       <div class="common-popup__network">
         <img :src="network.icon" />
         <p>{{ network.name_long }}</p>
@@ -118,7 +118,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeMount, ref, toRaw } from 'vue';
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
 import { DEFAULT_EVM_NETWORK, getNetworkByName } from '@/libs/utils/networks';
@@ -226,7 +226,7 @@ const addToken = async () => {
         position: relative;
 
         &.focus {
-          border: 2px solid @primary;
+          border: 2px solid @focus;
           width: calc(~'100% - 62px');
           margin: 12px 31px 8px 31px;
         }

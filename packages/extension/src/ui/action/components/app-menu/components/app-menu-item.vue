@@ -367,7 +367,7 @@ onUnmounted(() => {
       }
       .app-menu__button-network__block__pin__visible {
         svg path {
-          fill: #684cff;
+          fill: @primary;
           fill-opacity: 1;
         }
         opacity: 1 !important;
@@ -410,7 +410,7 @@ onUnmounted(() => {
       }
       .app-menu__button-network__block__pin__visible {
         svg path {
-          fill: #684cff !important;
+          fill: @primary !important;
           fill-opacity: 1;
         }
         opacity: 1 !important;

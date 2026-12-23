@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
     </template>
 
     <template #content>
@@ -97,7 +97,7 @@
 </template>
 
 <script setup lang="ts">
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import { EnkryptAccount } from '@enkryptcom/types';
@@ -241,8 +241,8 @@ const deny = async () => {
     padding: 10px 14px;
     background: linear-gradient(
       135deg,
-      rgba(117, 89, 209, 0.08) 0%,
-      rgba(117, 89, 209, 0.03) 100%
+      color-mix(in srgb, @primary 8%, transparent) 0%,
+      color-mix(in srgb, @primary 3%, transparent) 100%
     );
     border-radius: 10px;
     width: 100%;
@@ -284,8 +284,8 @@ const deny = async () => {
     align-items: flex-start;
     gap: 10px;
     padding: 10px 12px;
-    background: rgba(139, 92, 246, 0.06);
-    border: 1px solid rgba(139, 92, 246, 0.15);
+    background: color-mix(in srgb, @primary 6%, transparent);
+    border: 1px solid color-mix(in srgb, @primary 15%, transparent);
     border-radius: 10px;
     margin-bottom: 12px;
   }
@@ -294,7 +294,7 @@ const deny = async () => {
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: rgba(139, 92, 246, 0.1);
+    background: color-mix(in srgb, @primary 10%, transparent);
     color: @primaryText;
     display: flex;
     align-items: center;

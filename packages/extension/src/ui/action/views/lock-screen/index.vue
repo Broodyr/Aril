@@ -4,7 +4,7 @@
       v-show="!isForgot && !isLocked && !isUnlocking"
       class="lock-screen__wrap"
     >
-      <logo-big class="lock-screen__logo" />
+      <logo :height="40" class="lock-screen__logo" />
       <h4>Unlock with password</h4>
       <lock-screen-password-input
         :is-error="isError"
@@ -43,7 +43,7 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import LogoBig from '@action/icons/common/logo-big.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import LockScreenPasswordInput from './components/lock-screen-password-input.vue';
 import LockScreenForgot from './components/lock-screen-forgot.vue';

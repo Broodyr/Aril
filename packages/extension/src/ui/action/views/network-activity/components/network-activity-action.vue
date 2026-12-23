@@ -103,11 +103,11 @@ defineEmits<{
       border: none;
 
       &:hover {
-        background: rgba(98, 126, 234, 0.1);
+        background: color-mix(in srgb, @primary 10%, transparent);
       }
 
       &:active {
-        background: rgba(98, 126, 234, 0.15);
+        background: color-mix(in srgb, @primary 15%, transparent);
       }
 
       svg {
@@ -125,7 +125,7 @@ defineEmits<{
         background: @black003;
 
         &:hover {
-          background: rgba(98, 126, 234, 0.1);
+          background: color-mix(in srgb, @primary 10%, transparent);
         }
       }
     }

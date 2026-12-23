@@ -49,8 +49,8 @@ defineProps({
     }
 
     &.danger {
-      background: rgba(249, 89, 89, 0.1);
-      border-color: rgba(249, 89, 89, 0.4);
+      background: color-mix(in srgb, @error 10%, transparent);
+      border-color: color-mix(in srgb, @error 40%, transparent);
       color: @dangerText;
     }
   }

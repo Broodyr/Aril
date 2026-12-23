@@ -70,7 +70,7 @@ defineProps({
   background: @primaryBg;
   margin: 4px 24px 8px 24px;
   box-sizing: border-box;
-  border: 1.5px solid rgba(98, 126, 234, 0.15);
+  border: 1.5px solid @black01;
   border-radius: 14px;
   width: calc(~'100% - 48px');
   padding: 12px 16px;
@@ -83,12 +83,12 @@ defineProps({
   cursor: pointer;
   text-decoration: none;
   transition: all 200ms ease-in-out;
-  box-shadow: 0 2px 8px rgba(98, 126, 234, 0.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 
   &:hover {
-    border-color: rgba(98, 126, 234, 0.25);
-    background: rgba(98, 126, 234, 0.02);
-    box-shadow: 0 2px 8px rgba(98, 126, 234, 0.08);
+    border-color: @black02;
+    background: color-mix(in srgb, @primary 2%, transparent);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
   }
 
   &.swap {

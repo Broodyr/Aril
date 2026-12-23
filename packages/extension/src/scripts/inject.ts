@@ -39,4 +39,4 @@ const loadInjectedProviders = () => {
 const { providers } = window.enkrypt;
 listen(({ provider, message }) => providers[provider].handleMessage(message));
 loadInjectedProviders();
-console.info('Enkrypt: Hello from IN');
+console.info('Aril: Hello from IN');

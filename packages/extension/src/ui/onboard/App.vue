@@ -1,6 +1,6 @@
 <template>
   <div class="onboard__container">
-    <logo class="onboard__logo" />
+    <logo :height="24" class="onboard__logo" />
     <div class="onboard__wrap" :class="wrapClassObject()">
       <a v-if="isShowBackButton()" class="onboard__back" @click="router.go(-1)">
         <arrow-back />
@@ -13,10 +13,10 @@
     </div>
 
     <div v-if="isReady" class="onboard__info">
-      <h4>Pin the Enkrypt extension</h4>
+      <h4>Pin the Aril extension</h4>
       <p>Click on <extension-icon /> in your browser</p>
       <p>
-        Find <online-icon class="onboard__online" /> Enkrypt and click
+        Find <online-icon class="onboard__online" /> Aril and click
         <pin-icon /> to pin it
       </p>
     </div>

@@ -29,8 +29,8 @@ defineEmits<{ (e: 'close'): void }>();
     padding: 20px 24px 16px 24px;
     background: linear-gradient(
       135deg,
-      rgba(98, 126, 234, 0.08) 0%,
-      rgba(138, 100, 220, 0.05) 100%
+      color-mix(in srgb, @primary 8%, transparent) 0%,
+      color-mix(in srgb, @primary 5%, transparent) 100%
     );
     border-bottom: 1px solid @black004;
   }
@@ -75,13 +75,6 @@ defineEmits<{ (e: 'close'): void }>();
     padding: 4px 8px 4px 0;
     border-radius: 8px;
     transition: background 200ms ease-in-out;
-
-    span {
-      background: linear-gradient(135deg, #627eea 0%, #8a64dc 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-    }
 
     svg {
       opacity: 0.7;
@@ -140,7 +133,7 @@ defineEmits<{ (e: 'close'): void }>();
       transition: background 150ms ease-in-out;
 
       &:hover {
-        background: rgba(98, 126, 234, 0.08);
+        background: color-mix(in srgb, @primary 8%, transparent);
       }
 
       p {

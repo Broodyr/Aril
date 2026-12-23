@@ -80,7 +80,7 @@ const toggleVisibility = () => {
   box-sizing: border-box;
 
   &:focus {
-    border: 2px solid @primary;
+    border: 2px solid @focus;
     line-height: 38px;
   }
 

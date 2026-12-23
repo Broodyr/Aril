@@ -4,11 +4,17 @@
 :root {
   color-scheme: light dark;
 
-  --enkrypt-primary: #684cff;
-  --enkrypt-primaryDark: #573cff;
-  --enkrypt-primary01: rgba(5, 192, 165, 0.1);
-  --enkrypt-primaryLight: rgba(104, 76, 255, 0.1);
-  --enkrypt-primary007: rgba(104, 76, 255, 0.07);
+  --enkrypt-primary: #d81e5b;
+  // White text stays readable all the way across.
+  --enkrypt-primaryGradient: linear-gradient(
+    135deg,
+    #a01549 0%,
+    #d81e5b 60%,
+    #df2a63 100%
+  );
+  --enkrypt-seed: #f0a070; // the seed in the logo
+  --enkrypt-primaryLight: rgba(216, 30, 91, 0.1);
+  --enkrypt-primary007: rgba(216, 30, 91, 0.07);
 
   --enkrypt-primaryLabel: #202124;
   --enkrypt-secondaryLabel: #5f6368;
@@ -32,8 +38,10 @@
   --enkrypt-gray02: rgba(95, 99, 104, 0.2);
   --enkrypt-white07: rgba(255, 255, 255, 0.7);
   --enkrypt-white09: rgba(255, 255, 255, 0.9);
-  --enkrypt-error: #f4432c;
-  --enkrypt-error01: rgba(244, 67, 44, 0.05);
+  // Three hues kept apart: crimson is the wallet's own, vermilion says danger
+  // and amber warns.
+  --enkrypt-error: #d93a0f;
+  --enkrypt-error01: rgba(217, 58, 15, 0.05);
   --enkrypt-elevation: rgba(0, 0, 0, 0.87);
   --enkrypt-success: #05c0a5;
 
@@ -56,8 +64,8 @@
 
   --enkrypt-networkGradientColor: linear-gradient(
     180deg,
-    #c549ff 0%,
-    #684cff 100%
+    #ff7fa3 0%,
+    #d81e5b 100%
   );
   --enkrypt-radialBg: radial-gradient(
     137.35% 97% at 100% 50%,
@@ -74,19 +82,27 @@
     ),
     var(--enkrypt-networkGradientColor);
 
-  --enkrypt-orange: #ff6d00;
-  --enkrypt-orange01: rgba(255, 109, 0, 0.1);
+  --enkrypt-orange: #d98200;
+  --enkrypt-orange01: rgba(245, 158, 11, 0.12);
 
   // Accent-coloured text that has to stay readable on a tinted card.
-  --enkrypt-primaryText: #573cff;
+  --enkrypt-primaryText: #c2154f;
+  // The outline of the field being typed in: in crimson it would look wrong.
+  --enkrypt-focus: #5f6368;
   --enkrypt-infoText: #1d4ed8;
   --enkrypt-successText: #15803d;
-  --enkrypt-warningText: #b45309;
-  --enkrypt-dangerText: #dc2626;
+  --enkrypt-warningText: #8a5a00;
+  --enkrypt-dangerText: #c7370b;
 }
 
 .enkrypt-dark-vars() {
   color-scheme: dark;
+
+  --enkrypt-primary: #df2a63;
+  --enkrypt-primaryLight: rgba(255, 127, 163, 0.12);
+  --enkrypt-primary007: rgba(255, 127, 163, 0.08);
+  --enkrypt-error: #f0532a;
+  --enkrypt-error01: rgba(240, 83, 42, 0.08);
 
   --enkrypt-primaryLabel: #e8eaed;
   --enkrypt-secondaryLabel: #9aa0a6;
@@ -128,11 +144,12 @@
   --enkrypt-default: #5f6368;
   --enkrypt-white09: rgba(255, 255, 255, 0.08);
 
-  --enkrypt-primaryText: #a594ff;
+  --enkrypt-primaryText: #ff8fb0;
+  --enkrypt-focus: #bdc1c6;
   --enkrypt-infoText: #60a5fa;
   --enkrypt-successText: #4ade80;
   --enkrypt-warningText: #fbbf24;
-  --enkrypt-dangerText: #f87171;
+  --enkrypt-dangerText: #ff8a65;
 
   --enkrypt-radialBg: radial-gradient(
     137.35% 97% at 100% 50%,

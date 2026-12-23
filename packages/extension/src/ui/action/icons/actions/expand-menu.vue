@@ -17,39 +17,13 @@
       />
     </svg>
     <div v-else class="logo" ref="target">
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 18 18"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
+      <img
         v-show="!isHovered"
-      >
-        <g clip-path="url(#clip0_7430_6683)">
-          <path
-            fill-rule="evenodd"
-            clip-rule="evenodd"
-            d="M0 3.46372C0 1.55063 1.55079 0 3.46372 0H17.9998V2.65771C17.9998 4.03269 16.8853 5.14724 15.5103 5.14724H8.67603C6.76294 5.14724 5.21231 6.69803 5.21231 8.61112V9.49244C5.21231 11.4055 6.76294 12.9562 8.67603 12.9562H15.5103C16.8853 12.9562 17.9998 14.0709 17.9998 15.4459V18H3.46372C1.55079 18 0 16.4491 0 14.5361V3.46372ZM8.82701 6.59568H15.8365C17.0321 6.59568 18.0013 7.56498 18.0013 8.76049V9.34274C18.0013 10.5384 17.0321 11.5077 15.8365 11.5077H8.82701C7.63134 11.5077 6.66204 10.5384 6.66204 9.34274V8.76049C6.66204 7.56498 7.63134 6.59568 8.82701 6.59568Z"
-            fill="url(#paint0_radial_7430_6683)"
-          />
-        </g>
-        <defs>
-          <radialGradient
-            id="paint0_radial_7430_6683"
-            cx="0"
-            cy="0"
-            r="1"
-            gradientUnits="userSpaceOnUse"
-            gradientTransform="translate(0.499683 -0.499682) rotate(55.3758) scale(25.5035 101.911)"
-          >
-            <stop offset="0.051483" stop-color="#C549FF" />
-            <stop offset="0.815643" stop-color="#704BFF" />
-          </radialGradient>
-          <clipPath id="clip0_7430_6683">
-            <rect width="18" height="18" fill="white" />
-          </clipPath>
-        </defs>
-      </svg>
+        :src="LOGO_IMAGE"
+        width="22"
+        height="22"
+        alt=""
+      />
       <svg
         v-show="!isHovered"
         class="caret"
@@ -90,6 +64,7 @@
 <script setup lang="ts">
 import { useElementHover } from '@vueuse/core';
 import { ref, computed } from 'vue';
+import { LOGO_IMAGE } from '@action/icons/common/logo-image';
 import Tooltip from '@/ui/action/components/tooltip/index.vue';
 
 const props = defineProps({
@@ -111,10 +86,7 @@ const tooltipText = computed(() => {
 
 .logo {
   position: relative;
-  padding-top: 8px;
-  padding-bottom: 8px;
-  padding-left: 11px;
-  padding-right: 11px;
+  padding: 6px 9px;
   text-decoration: none;
   cursor: pointer;
   font-size: 0;
@@ -124,8 +96,7 @@ const tooltipText = computed(() => {
 
   &:hover {
     background: @black007;
-    padding-left: 8px;
-    padding-right: 8px;
+    padding: 5px 8px;
     margin-left: -4px;
   }
 }

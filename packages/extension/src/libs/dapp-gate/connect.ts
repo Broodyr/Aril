@@ -41,7 +41,7 @@ export const connectSite = async <P extends GatedProvider>(
   if (connected.length) return connected;
   if (!(await provider.KeyRing.isInitialized())) {
     throttledOpenOnboard();
-    throw getCustomError('Enkrypt not initialized', ErrorCodes.internal);
+    throw getCustomError('Aril not initialized', ErrorCodes.internal);
   }
   return enqueue(async () => {
     // or its popup would come up over another page

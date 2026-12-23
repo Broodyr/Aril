@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
     </template>
 
     <template #content>
@@ -99,7 +99,7 @@
 </template>
 
 <script setup lang="ts">
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import { getError } from '@/libs/error';
@@ -250,8 +250,8 @@ const deny = async () => {
     padding: 10px 14px;
     background: linear-gradient(
       135deg,
-      rgba(117, 89, 209, 0.08) 0%,
-      rgba(117, 89, 209, 0.03) 100%
+      color-mix(in srgb, @primary 8%, transparent) 0%,
+      color-mix(in srgb, @primary 3%, transparent) 100%
     );
     border-radius: 10px;
     width: 100%;

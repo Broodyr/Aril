@@ -101,7 +101,7 @@ const isDetail = ref(props.openDetail);
 use([SVGRenderer, LineChart, TooltipComponent, GridComponent]);
 
 const color = computed(() =>
-  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#ef4444',
+  (props.token.priceChangePercentage ?? 0) >= 0 ? '#22c55e' : '#e5431a',
 );
 // prices come after the balances
 const option = computed(() => ({
@@ -217,8 +217,8 @@ const toggleDetail = () => {
   &:hover {
     background: linear-gradient(
       135deg,
-      rgba(117, 89, 209, 0.04) 0%,
-      rgba(117, 89, 209, 0.02) 100%
+      color-mix(in srgb, @primary 4%, transparent) 0%,
+      color-mix(in srgb, @primary 2%, transparent) 100%
     );
   }
 
@@ -315,7 +315,7 @@ const toggleDetail = () => {
     }
 
     &.is-negative {
-      color: #dc2626;
+      color: @dangerText;
 
       svg {
         width: 10px;

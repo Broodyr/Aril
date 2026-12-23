@@ -1,13 +1,13 @@
 <template>
   <div class="wallet-ready">
-    <logo-big class="wallet-ready__logo" />
+    <logo :height="40" class="wallet-ready__logo" />
     <h3>Your wallet is ready</h3>
     <base-button title="Finish" :click="finishAction" />
   </div>
 </template>
 <script setup lang="ts">
 import BaseButton from '@action/components/base-button/index.vue';
-import LogoBig from '@action/icons/common/logo-big.vue';
+import Logo from '@action/icons/common/logo.vue';
 import { useRestoreStore } from '../restore-wallet/store';
 import { useOnboardStore } from './store';
 import { onMounted } from 'vue';

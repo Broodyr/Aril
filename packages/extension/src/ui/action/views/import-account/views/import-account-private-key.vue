@@ -128,7 +128,7 @@ const importAction = async () => {
     color: @primaryLabel;
     outline: none !important;
     padding: 10px 12px;
-    border: 2px solid @primary;
+    border: 2px solid @focus;
     &.error {
       border: 2px solid @error;
     }

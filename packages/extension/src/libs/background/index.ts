@@ -111,7 +111,7 @@ class BackgroundHandler {
         });
       }
       return {
-        error: JSON.stringify(getCustomError('Enkrypt: not implemented')),
+        error: JSON.stringify(getCustomError('Aril: not implemented')),
       };
     }
     // Fork: the page names the provider, so it can be anything
@@ -126,7 +126,7 @@ class BackgroundHandler {
       return {
         error: JSON.stringify(
           getCustomError(
-            'Enkrypt: Geo restricted https://www.myetherwallet.com/blocked',
+            'Aril: Geo restricted https://www.myetherwallet.com/blocked',
           ),
         ),
       };

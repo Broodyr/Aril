@@ -176,8 +176,8 @@ onClickOutside(
       font-size: 11px;
       line-height: 16px;
       font-weight: 500;
-      color: @primary;
-      background: @primary01;
+      color: @primaryText;
+      background: @primaryLight;
     }
 
     &-amount {

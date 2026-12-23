@@ -161,7 +161,7 @@ const renameAccount = async () => {
       line-height: 38px;
     }
     &.focus {
-      border: 2px solid @primary;
+      border: 2px solid @focus;
     }
     img {
       width: 32px;

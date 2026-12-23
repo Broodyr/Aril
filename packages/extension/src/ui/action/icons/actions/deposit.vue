@@ -12,7 +12,7 @@
       width="7.5"
       height="7.5"
       rx="1.75"
-      stroke="#684CFF"
+      stroke="var(--enkrypt-primary)"
       stroke-width="2.5"
     />
     <rect
@@ -21,7 +21,7 @@
       width="7.5"
       height="7.5"
       rx="1.75"
-      stroke="#684CFF"
+      stroke="var(--enkrypt-primary)"
       stroke-width="2.5"
     />
     <rect
@@ -30,16 +30,44 @@
       width="7.5"
       height="7.5"
       rx="1.75"
-      stroke="#684CFF"
+      stroke="var(--enkrypt-primary)"
       stroke-width="2.5"
     />
-    <rect x="15" y="15" width="4" height="4" rx="1" fill="#684CFF" />
-    <rect x="21" y="21" width="4" height="4" rx="1" fill="#684CFF" />
-    <rect x="21" y="15" width="4" height="4" rx="1" fill="#684CFF" />
-    <rect x="15" y="21" width="4" height="4" rx="1" fill="#684CFF" />
-    <rect x="7" y="7" width="2" height="2" fill="#684CFF" />
-    <rect x="7" y="19" width="2" height="2" fill="#684CFF" />
-    <rect x="19" y="7" width="2" height="2" fill="#684CFF" />
+    <rect
+      x="15"
+      y="15"
+      width="4"
+      height="4"
+      rx="1"
+      fill="var(--enkrypt-primary)"
+    />
+    <rect
+      x="21"
+      y="21"
+      width="4"
+      height="4"
+      rx="1"
+      fill="var(--enkrypt-primary)"
+    />
+    <rect
+      x="21"
+      y="15"
+      width="4"
+      height="4"
+      rx="1"
+      fill="var(--enkrypt-primary)"
+    />
+    <rect
+      x="15"
+      y="21"
+      width="4"
+      height="4"
+      rx="1"
+      fill="var(--enkrypt-primary)"
+    />
+    <rect x="7" y="7" width="2" height="2" fill="var(--enkrypt-primary)" />
+    <rect x="7" y="19" width="2" height="2" fill="var(--enkrypt-primary)" />
+    <rect x="19" y="7" width="2" height="2" fill="var(--enkrypt-primary)" />
   </svg>
 </template>
 <style scoped>

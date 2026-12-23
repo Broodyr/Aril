@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
     </template>
 
     <template #content>
@@ -55,7 +55,7 @@
 </template>
 
 <script setup lang="ts">
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import CommonPopup from '@action/views/common-popup/index.vue';
 import SigningNotices from '@action/views/common-popup/signing-notices.vue';

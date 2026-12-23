@@ -318,7 +318,7 @@ const addToken = async () => {
     position: relative;
 
     &.focus {
-      border: 2px solid @primary;
+      border: 2px solid @focus;
       width: calc(~'100% - 62px');
       margin: 12px 31px 8px 31px;
     }

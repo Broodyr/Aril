@@ -57,7 +57,7 @@ const apply = () => {
   border-radius: 12px;
 
   &.active {
-    border-color: @primary;
+    border-color: @focus;
   }
 
   &__label {
@@ -89,7 +89,7 @@ const apply = () => {
       appearance: textfield;
 
       &:focus {
-        border-color: @primary;
+        border-color: @focus;
       }
 
       &::placeholder {

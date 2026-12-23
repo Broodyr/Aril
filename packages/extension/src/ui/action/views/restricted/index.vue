@@ -1,6 +1,6 @@
 <template>
   <div class="blocked-page">
-    <logo-big class="blocked-page__logo" />
+    <logo :height="40" class="blocked-page__logo" />
     <h3>Access restricted</h3>
     <p v-if="!isAddressRestricted">
       Your IP has been flagged as originating from a restricted jurisdiction.
@@ -83,7 +83,7 @@
 </template>
 <script setup lang="ts">
 import arrowNext from '@action/icons/common/arrow-next.vue';
-import LogoBig from '@action/icons/common/logo-big.vue';
+import Logo from '@action/icons/common/logo.vue';
 import ModalSign from '@action/views/modal-sign/index.vue';
 import ModalForgot from '@action/views/modal-forgot/index.vue';
 import SettingsRecovery from '@action/views/settings/views/settings-recovery/index.vue';

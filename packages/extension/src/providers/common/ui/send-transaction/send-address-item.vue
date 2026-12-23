@@ -72,7 +72,7 @@ defineProps({
   box-sizing: border-box;
 
   &:hover {
-    background: rgba(98, 126, 234, 0.08);
+    background: color-mix(in srgb, @primary 8%, transparent);
   }
 
   &__number {

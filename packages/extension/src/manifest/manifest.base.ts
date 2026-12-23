@@ -5,9 +5,9 @@ const { version } = packageJson;
 export default {
   homepage_url: 'https://github.com/Broodyr/Enkrypt-Minified',
   version,
-  name: 'Enkrypt Minified',
-  short_name: 'Enkrypt Minified',
-  description: 'A trimmed-down fork of the Enkrypt multichain wallet',
+  name: 'Aril',
+  short_name: 'Aril',
+  description: 'A trimmed-down multichain wallet, forked from Enkrypt',
   permissions: [
     'storage',
     'unlimitedStorage',
@@ -22,7 +22,7 @@ export default {
       '64': 'assets/img/icons/icon64.png',
       '192': 'assets/img/icons/icon192.png',
     },
-    default_title: 'Enkrypt Minified',
+    default_title: 'Aril',
     default_popup: 'action.html',
   },
   content_scripts: [],

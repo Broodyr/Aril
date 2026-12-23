@@ -1,7 +1,7 @@
 <template>
   <common-popup>
     <template #header>
-      <sign-logo class="common-popup__logo" />
+      <logo class="common-popup__logo" />
       <div class="common-popup__network">
         <img :src="network.icon" />
         <p>{{ network.name_long }}</p>
@@ -105,7 +105,7 @@
 
 <script setup lang="ts">
 import { onBeforeMount, ref, type Ref } from 'vue';
-import SignLogo from '@action/icons/common/sign-logo.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import commonPopup from '@action/views/common-popup/index.vue';
 import LinkIcon from '@action/icons/connect/link-icon.vue';
@@ -473,11 +473,6 @@ const onSelectedAddressChanged = async (newAccount: EnkryptAccount) => {
 
   &__content {
     max-width: 100% !important;
-  }
-
-  &__logo {
-    width: 80px !important;
-    height: auto !important;
   }
 
   &__network {

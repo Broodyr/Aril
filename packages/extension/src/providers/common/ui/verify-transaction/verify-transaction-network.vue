@@ -38,8 +38,8 @@ defineProps({
   border-bottom: 1px solid @black006;
   background: linear-gradient(
     135deg,
-    rgba(98, 126, 234, 0.04) 0%,
-    rgba(138, 100, 220, 0.02) 100%
+    color-mix(in srgb, @primary 4%, transparent) 0%,
+    color-mix(in srgb, @primary 2%, transparent) 100%
   );
 
   img {

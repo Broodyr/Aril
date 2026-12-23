@@ -27,7 +27,7 @@ defineProps<{ error: string; cancel: () => void; retry: () => void }>();
     position: relative;
     margin: 4px 24px 8px 24px;
     padding: 12px 16px 12px 48px;
-    border: 1.5px solid rgba(239, 68, 68, 0.2);
+    border: 1.5px solid color-mix(in srgb, @error 20%, transparent);
     border-radius: 12px;
     font-weight: 500;
     font-size: 13px;

@@ -1,15 +1,13 @@
 <template>
   <div class="new-wallet">
-    <logo-big class="new-wallet__logo" />
+    <logo :height="40" class="new-wallet__logo" />
     <h3>Multiple Chains.<br />One Wallet.</h3>
     <p>
-      Enkrypt is a wallet that gives you easy access to all things crypto and
-      web3.
+      Aril is a wallet that gives you easy access to all things crypto and web3.
     </p>
     <p>
       Switch accounts and chains with 1 click.<br />
-      Enkrypt currently supports the Ethereum and Polkadot ecosystems with more
-      chains on the way!
+      Aril supports Bitcoin, Ethereum, Solana, Polkadot and many more chains.
     </p>
 
     <div class="new-wallet__buttons">
@@ -23,7 +21,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import LogoBig from '@action/icons/common/logo-big.vue';
+import Logo from '@action/icons/common/logo.vue';
 import BaseButton from '@action/components/base-button/index.vue';
 import { routes as cwalletRoutes } from './create-wallet/routes';
 import { routes as rwalletRoutes } from './restore-wallet/routes';

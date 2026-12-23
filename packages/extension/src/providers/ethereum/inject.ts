@@ -170,7 +170,8 @@ const injectDocument = (
     const info: EIP6963ProviderInfo = {
       uuid: ENKRYPT_UUID_V4,
       icon: WALLET_ICON,
-      name: 'Enkrypt',
+      name: 'Aril',
+      // what sites remember the wallet by: a new one would drop their connections
       rdns: 'com.enkrypt',
     };
     document.dispatchEvent(

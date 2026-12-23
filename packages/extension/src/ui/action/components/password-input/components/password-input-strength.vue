@@ -174,11 +174,11 @@ const toggleTooltip = () => {
     }
 
     &.strong {
-      background: @primary;
+      background: @success;
     }
 
     &.very-strong {
-      background: @primary;
+      background: @success;
     }
   }
 
@@ -209,11 +209,11 @@ const toggleTooltip = () => {
     }
 
     &.strong {
-      color: @primary;
+      color: @successText;
     }
 
     &.very-strong {
-      color: @primary;
+      color: @successText;
     }
   }
 
@@ -275,7 +275,7 @@ const toggleTooltip = () => {
         }
 
         &.strong {
-          color: @primary;
+          color: @successText;
         }
       }
     }

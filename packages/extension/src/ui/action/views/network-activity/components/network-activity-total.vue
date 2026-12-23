@@ -105,7 +105,7 @@ watch(
 onUnmounted(() => clearTimeout(timer));
 
 const chartColor = computed(() =>
-  (props.priceChangePercentage ?? 0) >= 0 ? '#16a34a' : '#dc2626',
+  (props.priceChangePercentage ?? 0) >= 0 ? '#16a34a' : '#e5431a',
 );
 const chartOption = computed(() => ({
   width: 90,
@@ -164,8 +164,8 @@ const chartOption = computed(() => ({
   &__total-error {
     padding: 16px 24px;
     margin: 0 24px 16px 24px;
-    background: rgba(239, 68, 68, 0.08);
-    border: 1.5px solid rgba(239, 68, 68, 0.2);
+    background: color-mix(in srgb, @error 8%, transparent);
+    border: 1.5px solid color-mix(in srgb, @error 20%, transparent);
     border-radius: 16px;
     animation: fadeInUp 300ms ease-out;
 
@@ -176,7 +176,7 @@ const chartOption = computed(() => ({
       font-weight: 500;
 
       span {
-        color: #dc2626;
+        color: @dangerText;
         font-weight: 600;
       }
     }
@@ -206,8 +206,8 @@ const chartOption = computed(() => ({
       bottom: 0;
       background: linear-gradient(
         135deg,
-        rgba(98, 126, 234, 0.03) 0%,
-        rgba(138, 100, 220, 0.02) 100%
+        color-mix(in srgb, @primary 3%, transparent) 0%,
+        color-mix(in srgb, @primary 2%, transparent) 100%
       );
       pointer-events: none;
     }
@@ -218,10 +218,7 @@ const chartOption = computed(() => ({
       font-size: 26px;
       line-height: 32px;
       letter-spacing: -0.3px;
-      background: linear-gradient(135deg, #627eea 0%, #8a64dc 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
+      color: @primaryLabel;
       margin: 0;
       position: relative;
       z-index: 1;
@@ -230,13 +227,7 @@ const chartOption = computed(() => ({
         font-size: 15px;
         font-weight: 600;
         margin-left: 4px;
-        background: linear-gradient(
-          135deg,
-          rgba(98, 126, 234, 0.65) 0%,
-          rgba(138, 100, 220, 0.65) 100%
-        );
-        -webkit-background-clip: text;
-        background-clip: text;
+        color: @secondaryLabel;
       }
     }
 
@@ -313,8 +304,8 @@ const chartOption = computed(() => ({
     }
 
     &.is-negative {
-      color: #dc2626;
-      background: rgba(239, 68, 68, 0.08);
+      color: @dangerText;
+      background: color-mix(in srgb, @error 8%, transparent);
     }
   }
 

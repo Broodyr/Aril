@@ -4,7 +4,7 @@
       <close-icon />
     </a>
     <h2>Forgot password?</h2>
-    <p>Enkrypt cannot recover your password for you.</p>
+    <p>Aril cannot recover your password for you.</p>
     <p>
       If you're having trouble unlocking your account, you will need to reset
       your wallet.
@@ -39,10 +39,6 @@
       class="lock-screen-forgot__reset"
       :disabled="isDisabled"
     />
-
-    <p class="lock-screen-forgot__info">
-      Still need help? <a href="mailto:support@enkrypt.com">Contact support</a>
-    </p>
   </div>
 </template>
 
@@ -129,17 +125,6 @@ const resetAction = async () => {
   &__reset {
     width: 100%;
     margin-bottom: 24px;
-  }
-  &__info {
-    font-size: 14px !important;
-    line-height: 20px !important;
-    margin: 0 !important;
-    a {
-      color: @secondaryLabel;
-      &:hover {
-        text-decoration: none;
-      }
-    }
   }
   &__alert {
     background: @error01;
